@@ -1,0 +1,15 @@
+[package]
+name = "vortex-dualis"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "AOT/JIT Duality (single-binary AOT image + lazy JIT, Speculation Ledger)"
+
+[dependencies]
+vortex-ir = { path = "../vortex-ir" }
+vortex-tier = { path = "../vortex-tier" }
+vortex-ugb = { path = "../vortex-ugb" }
+
+[lints]
+workspace = true

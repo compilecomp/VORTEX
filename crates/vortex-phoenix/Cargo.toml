@@ -1,0 +1,15 @@
+[package]
+name = "vortex-phoenix"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Live Hot Code Swapping (versioned dispatch, natural-exit migration)"
+
+[dependencies]
+vortex-ir = { path = "../vortex-ir" }
+vortex-tier = { path = "../vortex-tier" }
+vortex-ugb = { path = "../vortex-ugb" }
+
+[lints]
+workspace = true

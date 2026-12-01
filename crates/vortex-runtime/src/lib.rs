@@ -16,11 +16,16 @@
 
 pub mod barriers;
 pub mod caps;
+pub mod caps_ext;
 pub mod concurrent_gc;
+pub mod eh;
 pub mod gc;
 pub mod heap;
+pub mod monitor;
 pub mod profile;
+pub mod replay_gc;
 pub mod safepoint;
+pub mod side_tables;
 pub mod trap;
 
 pub use caps::{CapError, Environment, Gct, Status, Token, GCT_INVALID, MAX_CAP_SLOTS};

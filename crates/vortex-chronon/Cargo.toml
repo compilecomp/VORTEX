@@ -1,0 +1,10 @@
+[package]
+name = "vortex-chronon"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Deterministic Execution Replay (semantic and bit-exact replay, undo log)"
+
+[lints]
+workspace = true

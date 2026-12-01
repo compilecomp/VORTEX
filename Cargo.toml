@@ -14,6 +14,14 @@ members = [
     "crates/vortex-tier",
     "crates/vortex-cli",
     "tools/cep_lint",
+    "crates/vortex-dice",
+    "crates/vortex-camt",
+    "crates/vortex-dualis",
+    "crates/vortex-kernelis",
+    "crates/vortex-aegis",
+    "crates/vortex-chronon",
+    "crates/vortex-babel",
+    "crates/vortex-phoenix",
 ]
 
 [workspace.package]

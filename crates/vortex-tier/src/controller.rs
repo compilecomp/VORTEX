@@ -154,25 +154,19 @@ impl Request {
 /// submission sequence. The queue is a sorted Vec, so no ordering traits
 /// are derived on foreign-ish fields.
 #[derive(Debug)]
-struct QueueEntry {
-    priority: f64,
-    seq: u64,
-    request: Request,
+pub(crate) struct QueueEntry {
+    pub(crate) priority: f64,
+    pub(crate) seq: u64,
+    pub(crate) request: Request,
 }
 
-/// Shared controller internals.
-struct Inner {
-    functions: HashMap<u32, FunctionState>,
-    next_id: u64,
-    seq: u64,
-}
-
-/// The tier controller with its worker pool.
+/// Shared controller internals accessible to same-crate extension
+/// modules (forcing hooks).
 pub struct Controller {
-    inner: Arc<Mutex<Inner>>,
-    queue: Arc<Mutex<Vec<QueueEntry>>>,
-    cache: Arc<RwLock<HashMap<u32, Tier>>>,
-    backlog: Arc<AtomicUsize>,
+    pub(crate) inner: Arc<Mutex<Inner>>,
+    pub(crate) queue: Arc<Mutex<Vec<QueueEntry>>>,
+    pub(crate) cache: Arc<RwLock<HashMap<u32, Tier>>>,
+    pub(crate) backlog: Arc<AtomicUsize>,
     shutdown: Arc<AtomicBool>,
     workers: Vec<std::thread::JoinHandle<()>>,
 }

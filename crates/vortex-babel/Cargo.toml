@@ -1,0 +1,10 @@
+[package]
+name = "vortex-babel"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Polyglot Shared Heap (VOM object model, per-language lenses, token identity)"
+
+[lints]
+workspace = true

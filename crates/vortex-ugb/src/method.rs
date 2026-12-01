@@ -12,7 +12,9 @@
 // CEP:EVIDENCE cargo test -p vortex-ugb
 //! Method and program containers.
 
+use crate::effects::{AllocEffect, FfiEffectSummary};
 use crate::ops::CapReq;
+use std::collections::BTreeMap;
 use vortex_nv1::Value;
 
 /// Resource bounds enforced by the verifier (UGB design 6.9 item 8).
@@ -108,6 +110,10 @@ pub struct Method {
     pub code: Vec<u8>,
     /// Capabilities the method's environment grants on entry.
     pub env_caps: Vec<CapReq>,
+    /// Declared allocation effect (the allocation-effect bit; Kernelis
+    /// owned UGB extension). Front ends declare it; defaults to
+    /// `may_alloc`, the conservative declaration.
+    pub alloc_effect: AllocEffect,
 }
 
 impl Method {
@@ -129,6 +135,7 @@ impl Method {
                 param_count,
                 code: Vec::new(),
                 env_caps: Vec::new(),
+                alloc_effect: AllocEffect::MayAlloc,
             },
         }
     }
@@ -168,6 +175,19 @@ impl MethodBuilder {
         }
     }
 
+    /// Declares the method's allocation effect (the allocation-effect
+    /// bit). Heapless verification checks only `no_alloc` declarations.
+    // CEP:WHAT Records the front end's allocation-effect declaration.
+    // CEP:WHY The declaration drives the unit-level heapless check.
+    // CEP:STATUS complete
+    // CEP:FAILURE Cannot fail.
+    // CEP:ASSUMES None.
+    // CEP:COST O(1).
+    // CEP:EVIDENCE cargo test -p vortex-ugb
+    pub fn declare_alloc_effect(&mut self, effect: AllocEffect) {
+        self.method.alloc_effect = effect;
+    }
+
     /// Returns the current code byte length.
     // CEP:WHAT Reports the current encoded code length.
     // CEP:WHY Assemblers compute label offsets from emitted sizes.
@@ -194,6 +214,10 @@ pub struct Program {
     pub languages: Vec<u8>,
     /// Verifier bounds for this image.
     pub bounds: Bounds,
+    /// Optional FFI effect summaries keyed by descriptor id (the
+    /// FFIDescriptor `effect_summary` owned extension). A descriptor
+    /// without an entry keeps the conservative recorder contract.
+    pub ffi_effect_summaries: BTreeMap<u32, FfiEffectSummary>,
 }
 
 impl Program {

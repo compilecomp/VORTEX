@@ -1,0 +1,17 @@
+[package]
+name = "vortex-kernelis"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Embeddable JIT Interface (C-ABI env_create/compile/execute, bounded budgets)"
+
+[lints]
+workspace = true
+
+[dependencies]
+vortex-nv1 = { path = "../vortex-nv1" }
+vortex-ugb = { path = "../vortex-ugb" }
+vortex-runtime = { path = "../vortex-runtime" }
+vortex-t0 = { path = "../vortex-t0" }
+vortex-t1 = { path = "../vortex-t1" }

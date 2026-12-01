@@ -345,6 +345,22 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
+name = "vortex-aegis"
+version = "0.1.0"
+
+[[package]]
+name = "vortex-babel"
+version = "0.1.0"
+
+[[package]]
+name = "vortex-camt"
+version = "0.1.0"
+
+[[package]]
+name = "vortex-chronon"
+version = "0.1.0"
+
+[[package]]
 name = "vortex-cli"
 version = "0.1.0"
 dependencies = [
@@ -360,7 +376,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "vortex-dice"
+version = "0.1.0"
+
+[[package]]
+name = "vortex-dualis"
+version = "0.1.0"
+
+[[package]]
 name = "vortex-ir"
+version = "0.1.0"
+
+[[package]]
+name = "vortex-kernelis"
 version = "0.1.0"
 
 [[package]]
@@ -373,6 +401,10 @@ version = "0.1.0"
 dependencies = [
  "vortex-ir",
 ]
+
+[[package]]
+name = "vortex-phoenix"
+version = "0.1.0"
 
 [[package]]
 name = "vortex-runtime"

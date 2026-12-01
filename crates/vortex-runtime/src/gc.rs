@@ -100,6 +100,13 @@ pub struct Collector {
     cycle: u64,
     /// Counters.
     stats: GcStats,
+    /// Barrier-fed undo log (Chronon 6.5 owned extension); appends happen
+    /// in write_barrier while recording is enabled.
+    pub undo: crate::replay_gc::UndoLog,
+    /// GC trigger overrides and the sealed-mode switch (Chronon 6.6).
+    pub triggers: crate::replay_gc::TriggerOverrides,
+    /// Evacuation-activity signal (CAMT 6.4 item 5 owned GC extension).
+    pub evacuation: crate::replay_gc::EvacuationSignal,
 }
 
 impl Collector {
@@ -121,6 +128,9 @@ impl Collector {
             safepoint: false,
             cycle: 0,
             stats: GcStats::default(),
+            undo: crate::replay_gc::UndoLog::new(),
+            triggers: crate::replay_gc::TriggerOverrides::default(),
+            evacuation: crate::replay_gc::EvacuationSignal::default(),
         }
     }
 
@@ -214,6 +224,10 @@ impl Collector {
         value: u64,
     ) -> RtResult<()> {
         let src_kind = heap.region_kind_of(slot_offset);
+        let old = heap.read_slot(slot_offset)?;
+        // Chronon 6.5 owned barrier extension: the barrier path appends
+        // the pre-write value to the undo log while recording is enabled.
+        let _ = self.undo.append(slot_offset, old);
         heap.write_slot(slot_offset, value)?;
         // Generational part: old-to-young stores dirty the card.
         if src_kind == Some(RegionKind::Old)
