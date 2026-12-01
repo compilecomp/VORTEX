@@ -1,0 +1,122 @@
+{
+  "AEGIS-a01": {
+    "domain": "AEGIS",
+    "function": "build_check_node",
+    "path": "crates/vortex-aegis/src/checks.rs"
+  },
+  "AEGIS-a02": {
+    "domain": "AEGIS",
+    "function": "candidates",
+    "path": "crates/vortex-aegis/src/checks.rs"
+  },
+  "AEGIS-a03": {
+    "domain": "AEGIS",
+    "function": "facts_for",
+    "path": "crates/vortex-aegis/src/facts.rs"
+  },
+  "AEGIS-a04": {
+    "domain": "AEGIS",
+    "function": "scope_current",
+    "path": "crates/vortex-aegis/src/facts.rs"
+  },
+  "AEGIS-a05": {
+    "domain": "AEGIS",
+    "function": "no_attenuation_violation",
+    "path": "crates/vortex-aegis/src/lease.rs"
+  },
+  "AEGIS-a06": {
+    "domain": "AEGIS",
+    "function": "revoke",
+    "path": "crates/vortex-aegis/src/lease.rs"
+  },
+  "AEGIS-a07": {
+    "domain": "AEGIS",
+    "function": "solve",
+    "path": "crates/vortex-aegis/src/solve.rs"
+  },
+  "AEGIS-a08": {
+    "domain": "AEGIS",
+    "function": "solve_bounds",
+    "path": "crates/vortex-aegis/src/solve.rs"
+  },
+  "AEGIS-a09": {
+    "domain": "AEGIS",
+    "function": "solve_null",
+    "path": "crates/vortex-aegis/src/solve.rs"
+  },
+  "AEGIS-a10": {
+    "domain": "AEGIS",
+    "function": "solve_type",
+    "path": "crates/vortex-aegis/src/solve.rs"
+  },
+  "AEGIS-a11": {
+    "domain": "AEGIS",
+    "function": "solve_capability",
+    "path": "crates/vortex-aegis/src/solve.rs"
+  },
+  "AEGIS-a12": {
+    "domain": "AEGIS",
+    "function": "plan_speculative",
+    "path": "crates/vortex-aegis/src/solve.rs"
+  },
+  "AEGIS-a13": {
+    "domain": "AEGIS",
+    "function": "state_reaches",
+    "path": "crates/vortex-aegis/src/guards.rs"
+  },
+  "AEGIS-a14": {
+    "domain": "AEGIS",
+    "function": "insert_guard",
+    "path": "crates/vortex-aegis/src/guards.rs"
+  },
+  "AEGIS-a15": {
+    "domain": "AEGIS",
+    "function": "fuse_member",
+    "path": "crates/vortex-aegis/src/guards.rs"
+  },
+  "AEGIS-a16": {
+    "domain": "AEGIS",
+    "function": "verify_guard_barriers",
+    "path": "crates/vortex-aegis/src/guards.rs"
+  },
+  "AEGIS-a17": {
+    "domain": "AEGIS",
+    "function": "record_failure",
+    "path": "crates/vortex-aegis/src/guards.rs"
+  },
+  "AEGIS-a18": {
+    "domain": "AEGIS",
+    "function": "record_proven",
+    "path": "crates/vortex-aegis/src/ledger.rs"
+  },
+  "AEGIS-a19": {
+    "domain": "AEGIS",
+    "function": "record_speculative",
+    "path": "crates/vortex-aegis/src/ledger.rs"
+  },
+  "AEGIS-a20": {
+    "domain": "AEGIS",
+    "function": "audit",
+    "path": "crates/vortex-aegis/src/ledger.rs"
+  },
+  "AEGIS-a21": {
+    "domain": "AEGIS",
+    "function": "to_text",
+    "path": "crates/vortex-aegis/src/ledger.rs"
+  },
+  "AEGIS-a22": {
+    "domain": "AEGIS",
+    "function": "run_elimination",
+    "path": "crates/vortex-aegis/src/eliminate.rs"
+  },
+  "AEGIS-a23": {
+    "domain": "AEGIS",
+    "function": "prepare_capability_leases",
+    "path": "crates/vortex-aegis/src/eliminate.rs"
+  },
+  "AEGIS-a27": {
+    "domain": "AEGIS",
+    "function": "fact_references",
+    "path": "crates/vortex-aegis/src/facts.rs"
+  }
+}

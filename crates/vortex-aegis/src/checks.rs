@@ -21,8 +21,8 @@
 
 use std::collections::BTreeMap;
 
-use vortex_ir::{EffectSet, Graph, Node, NodeId, Op, Type};
 use vortex_ir::types::Effect;
+use vortex_ir::{EffectSet, Graph, Node, NodeId, Op, Type};
 
 /// The four built-in check families Aegis may eliminate (design 6.1).
 ///

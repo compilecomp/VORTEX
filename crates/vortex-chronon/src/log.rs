@@ -44,6 +44,19 @@ pub enum Replayability {
     NonReplayable,
 }
 
+impl Default for Replayability {
+    // CEP:WHAT Defaults the marker to replayable.
+    // CEP:WHY A fresh log without failures is replayable.
+    // CEP:STATUS complete
+    // CEP:FAILURE Cannot fail.
+    // CEP:ASSUMES None.
+    // CEP:COST O(1).
+    // CEP:EVIDENCE cargo test -p vortex-chronon
+    fn default() -> Replayability {
+        Replayability::Replayable
+    }
+}
+
 /// World mode pinned in the header (design 6.4): replay refuses mismatched
 /// modes because tier decisions differ between AOT and JIT worlds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -568,7 +581,7 @@ impl ReplayLog {
             push_varint(&mut out, u64::from(p.thread));
             push_varint(&mut out, p.seq);
         }
-        let tag = match self.replayability {
+        let tag: u8 = match self.replayability {
             Replayability::Replayable => 0,
             Replayability::Truncated { .. } => 1,
             Replayability::NonReplayable => 2,

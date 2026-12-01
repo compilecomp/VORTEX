@@ -41,9 +41,11 @@ pub mod solve;
 pub use checks::{build_check_node, CheckKind, CheckMap, CheckSite};
 pub use eliminate::{run_elimination, ElimConfig, ElimReport, SiteOutcome};
 pub use facts::{CurrentVersions, Fact, FactEntry, FactScope, FactTable, Strength};
-pub use guards::{build_guard_node, fuse_member, insert_guard, Guard, GuardFamily, GuardTable,
-                 Predicate};
-pub use lease::{no_attenuation_violation, validate_token_word, Lease, RevocationMap,
-                RevokeOutcome};
+pub use guards::{
+    build_guard_node, fuse_member, insert_guard, Guard, GuardFamily, GuardTable, Predicate,
+};
+pub use lease::{
+    no_attenuation_violation, validate_token_word, Lease, RevocationMap, RevokeOutcome,
+};
 pub use ledger::{EliminationLedger, LedgerEntry};
 pub use solve::{plan_speculative, solve, Proof, RetainReason, SolveOutcome, SpecPlan, Tier};

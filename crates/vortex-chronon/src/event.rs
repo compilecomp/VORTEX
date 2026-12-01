@@ -38,7 +38,7 @@ pub struct SourcePos {
 }
 
 /// Clock domain of a virtualized time read (design 6.7).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum ClockDomain {
     /// Wall-clock domain.
     Wall,

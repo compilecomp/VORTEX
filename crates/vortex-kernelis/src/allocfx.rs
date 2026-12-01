@@ -187,9 +187,7 @@ pub fn check_heapless(fx: &UnitFx, runtime_deny_approved: bool) -> Result<(), Fa
         }
         for t in &mfx.call_targets {
             let ti = *t as usize;
-            if ti < fx.methods.len()
-                && fx.methods[ti].declared != Some(AllocEffect::NoAlloc)
-            {
+            if ti < fx.methods.len() && fx.methods[ti].declared != Some(AllocEffect::NoAlloc) {
                 return Err(failure(
                     Status::ErrCompile,
                     0,
@@ -205,7 +203,7 @@ pub fn check_heapless(fx: &UnitFx, runtime_deny_approved: bool) -> Result<(), Fa
 #[cfg(test)]
 mod tests {
     use super::*;
-    use vortex_ugb::{assemble, Constant, Method};
+    use vortex_ugb::{assemble, CapReq, Constant, Method};
 
     /// Scan finds allocating sites and reachability over call edges.
     // CEP:WHAT Tests scan_unit classification.
@@ -218,13 +216,15 @@ mod tests {
     #[test]
     fn scan_finds_alloc_sites_and_edges() {
         let mut caller = Method::build("caller", 4, 0, 1).method;
-        assemble(&mut caller, "CALL_METHOD r3, 1, 0\nRETURN r0\n").expect("asm");
+        assemble(&mut caller, "CALL_METHOD r3, const1, x0\nRETURN r0\n").expect("asm");
         let mut allocer = Method::build("allocer", 4, 0, 0).method;
         allocer.env_caps.push(CapReq::MemAlloc);
-        assemble(&mut allocer, "ALLOC r2, 4\nRETURN r2\n").expect("asm");
-        let mut p = Program::default();
-        p.methods = vec![caller, allocer];
-        p.constants = vec![Constant::Int(1)];
+        assemble(&mut allocer, "ALLOC r2, x4\nRETURN r2\n").expect("asm");
+        let p = Program {
+            methods: vec![caller, allocer],
+            constants: vec![Constant::Int(1)],
+            ..Default::default()
+        };
         let fx = scan_unit(&p, &[AllocEffect::NoAlloc, AllocEffect::MayAlloc], 0);
         assert!(fx.reachable[0] && fx.reachable[1]);
         assert_eq!(fx.methods[1].first_alloc_site, Some(0));
@@ -243,9 +243,11 @@ mod tests {
     #[test]
     fn heapless_check_paths() {
         let mut m = Method::build("m", 4, 0, 0).method;
-        assemble(&mut m, "ALLOC r2, 4\nRETURN r2\n").expect("asm");
-        let mut p = Program::default();
-        p.methods = vec![m];
+        assemble(&mut m, "ALLOC r2, x4\nRETURN r2\n").expect("asm");
+        let p = Program {
+            methods: vec![m],
+            ..Default::default()
+        };
         let fx = scan_unit(&p, &[AllocEffect::NoAlloc], 0);
         assert!(check_heapless(&fx, false).is_err());
         let fx2 = scan_unit(&p, &[AllocEffect::MayAlloc], 0);

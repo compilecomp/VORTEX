@@ -40,12 +40,18 @@
 
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
+// The typed Failure carries the fixed 96-byte diagnostic buffer of the
+// ABI by value (design 6.5: diagnostics are written without allocation
+// into a fixed buffer), so every Result here returns an intentionally
+// large Err variant.
+#![allow(clippy::result_large_err)]
 
 pub mod allocfx;
 pub mod budget;
 pub mod caps;
 pub mod config;
 pub mod env;
+pub mod envpool;
 pub mod exec;
 pub mod status;
 
@@ -65,8 +71,8 @@ pub use exec::{
     KIND_F64, KIND_INT, KIND_REF, KIND_UNDEFINED,
 };
 pub use status::{
-    failure, map_trap, Diag, Failure, Status, STATUS_ERR_ARENA_EXHAUSTED, STATUS_ERR_ARGS,
-    STATUS_ERR_ALLOC_DENIED, STATUS_ERR_CANCELLED, STATUS_ERR_CAPABILITY, STATUS_ERR_COMPILE,
+    failure, map_trap, Diag, Failure, Status, STATUS_ERR_ALLOC_DENIED, STATUS_ERR_ARENA_EXHAUSTED,
+    STATUS_ERR_ARGS, STATUS_ERR_CANCELLED, STATUS_ERR_CAPABILITY, STATUS_ERR_COMPILE,
     STATUS_ERR_ENV, STATUS_ERR_GUEST_EXC, STATUS_ERR_INTERNAL, STATUS_ERR_LEASE, STATUS_ERR_OOM,
     STATUS_ERR_STACK_OVERFLOW, STATUS_ERR_TIMEOUT, STATUS_ERR_TRAP, STATUS_OK,
 };

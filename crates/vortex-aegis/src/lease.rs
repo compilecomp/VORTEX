@@ -133,7 +133,9 @@ impl From<InvalidValue> for AdmitError {
     // CEP:EVIDENCE cargo test -p vortex-aegis
     fn from(value: InvalidValue) -> Self {
         match value {
-            InvalidValue::InvalidPrefix | InvalidValue::ReservedSpecial => AdmitError::InvalidPrefix,
+            InvalidValue::InvalidPrefix | InvalidValue::ReservedSpecial => {
+                AdmitError::InvalidPrefix
+            }
             InvalidValue::ZeroOffsetRef => AdmitError::ZeroOffset,
             InvalidValue::RefOutOfRange => AdmitError::OutOfWindow,
         }
@@ -213,7 +215,12 @@ impl RevocationMap {
     // CEP:ASSUMES ranges are inclusive pc intervals.
     // CEP:COST O(generations).
     // CEP:EVIDENCE cargo test -p vortex-aegis
-    pub fn register_lease(&mut self, family: u64, generations: Vec<u64>, code_ranges: Vec<(u64, u64)>) {
+    pub fn register_lease(
+        &mut self,
+        family: u64,
+        generations: Vec<u64>,
+        code_ranges: Vec<(u64, u64)>,
+    ) {
         if generations.is_empty() {
             panic!("aegis invariant: a lease needs at least one proven generation");
         }

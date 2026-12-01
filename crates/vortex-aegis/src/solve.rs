@@ -198,6 +198,11 @@ pub fn solve(site: NodeId, site_info: &CheckSite, ctx: &SolveCtx) -> SolveOutcom
     }
 }
 
+/// The range-fact projection the solvers read: the inclusive (lo, hi)
+/// bounds, the fact pair, proved monotonicity, and the first covered
+/// iteration.
+type RangeFact = (i64, i64, (Fact, Strength), bool, u64);
+
 /// Collects the current must-strength range fact of one index operand.
 // CEP:WHAT Finds the current must range fact of an index.
 // CEP:WHY Bounds and capability extent conditions read the index range.
@@ -206,10 +211,7 @@ pub fn solve(site: NodeId, site_info: &CheckSite, ctx: &SolveCtx) -> SolveOutcom
 // CEP:ASSUMES None.
 // CEP:COST O(|facts|).
 // CEP:EVIDENCE cargo test -p vortex-aegis
-fn index_range(
-    index: NodeId,
-    ctx: &SolveCtx,
-) -> Option<(i64, i64, (Fact, Strength), bool, u64)> {
+fn index_range(index: NodeId, ctx: &SolveCtx) -> Option<RangeFact> {
     for entry in ctx.facts.facts_for(index) {
         let current =
             crate::facts::scope_current(entry.strength, &entry.scope, &ctx.cur, ctx.leases);
@@ -217,9 +219,16 @@ fn index_range(
             continue;
         }
         match (&entry.fact, entry.strength) {
-            (Fact::IvRange { var, lo, hi, monotone_up, from_iteration }, Strength::Must)
-                if *var == index =>
-            {
+            (
+                Fact::IvRange {
+                    var,
+                    lo,
+                    hi,
+                    monotone_up,
+                    from_iteration,
+                },
+                Strength::Must,
+            ) if *var == index => {
                 return Some((
                     *lo,
                     *hi,
@@ -252,7 +261,6 @@ pub fn solve_bounds(site: NodeId, site_info: &CheckSite, ctx: &SolveCtx) -> Solv
     let Some(index) = site_info.index else {
         return SolveOutcome::Retained(RetainReason::NoFacts);
     };
-    let mut downgrade = None;
     if let Some((lo, hi, range_fact, _monotone, from_iter)) = index_range(index, ctx) {
         if lo < 0 {
             return SolveOutcome::Retained(RetainReason::RangeNotBelowLength);
@@ -261,12 +269,11 @@ pub fn solve_bounds(site: NodeId, site_info: &CheckSite, ctx: &SolveCtx) -> Solv
             return outcome;
         }
         // Overflow unprovable downgrades the class (design Constraints);
-        // remember the reason for the retained fallback.
-        downgrade = Some(RetainReason::OverflowUnprovable);
+        // the retained fallback names the downgrade reason.
         if let Some(plan) = plan_speculative(site, site_info, ctx, from_iter) {
             return SolveOutcome::Speculative(plan);
         }
-        return SolveOutcome::Retained(downgrade.unwrap_or(RetainReason::NoFacts));
+        return SolveOutcome::Retained(RetainReason::OverflowUnprovable);
     }
     match plan_speculative(site, site_info, ctx, 0) {
         Some(plan) => SolveOutcome::Speculative(plan),
@@ -305,7 +312,10 @@ fn proven_bounds(
                 ffi_pinned,
                 ..
             } if *object == site_info.object && !*ffi_pinned => {
-                len_path = Some((*length, vec![range_fact.clone(), (entry.fact.clone(), entry.strength)]));
+                len_path = Some((
+                    *length,
+                    vec![range_fact.clone(), (entry.fact.clone(), entry.strength)],
+                ));
             }
             Fact::LengthGuarded {
                 object,
@@ -493,10 +503,21 @@ pub fn solve_capability(site: NodeId, site_info: &CheckSite, ctx: &SolveCtx) -> 
             continue;
         }
         match &entry.fact {
-            Fact::CapGrant { generations, permissions, extent_lo, extent_hi, .. } => {
+            Fact::CapGrant {
+                generations,
+                permissions,
+                extent_lo,
+                extent_hi,
+                ..
+            } => {
                 grant = Some((generations.clone(), *permissions, *extent_lo, *extent_hi));
             }
-            Fact::CapAdmission { token, generations, permissions, .. } if *token == site_info.object => {
+            Fact::CapAdmission {
+                token,
+                generations,
+                permissions,
+                ..
+            } if *token == site_info.object => {
                 admission = Some((generations.clone(), *permissions));
             }
             Fact::NoAttenuation { family: f } if *f == family => no_att = true,
@@ -614,14 +635,15 @@ pub fn plan_speculative(
     from_iteration: u64,
 ) -> Option<SpecPlan> {
     let profile = ctx.facts.facts_for(site).iter().find_map(|e| {
-        let current =
-            crate::facts::scope_current(e.strength, &e.scope, &ctx.cur, ctx.leases);
+        let current = crate::facts::scope_current(e.strength, &e.scope, &ctx.cur, ctx.leases);
         match (&e.fact, current) {
-            (Fact::ProfileNoFailure { site: s, observations }, true)
-                if *s == site && *observations >= ctx.min_obs =>
-            {
-                Some((e.fact.clone(), e.strength))
-            }
+            (
+                Fact::ProfileNoFailure {
+                    site: s,
+                    observations,
+                },
+                true,
+            ) if *s == site && *observations >= ctx.min_obs => Some((e.fact.clone(), e.strength)),
             _ => None,
         }
     })?;
@@ -663,12 +685,8 @@ pub fn plan_speculative(
                 },
                 None => {
                     let limit = ctx.facts.facts_for(index).iter().find_map(|e| {
-                        let current = crate::facts::scope_current(
-                            e.strength,
-                            &e.scope,
-                            &ctx.cur,
-                            ctx.leases,
-                        );
+                        let current =
+                            crate::facts::scope_current(e.strength, &e.scope, &ctx.cur, ctx.leases);
                         match (&e.fact, current) {
                             (Fact::IvRange { var, hi, .. }, true) if *var == index => Some(*hi),
                             _ => None,

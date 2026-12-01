@@ -1,24 +1,20 @@
 // CEP:FILE crates/vortex-aegis/src/ledger.rs
 // CEP:WHAT The proof ledger and verification mode (design 6.6): one
-//        self-contained, declarative entry per erasure (check summary,
-//        fact conjunction, scope pin), coverage counters per outcome
-//        class, deterministic text serialization for code metadata, and
-//        the audit that re-derives every entry and diffs.
+//        self-contained declarative entry per erasure, coverage
+//        counters, deterministic text serialization, and the audit that
+//        re-derives every entry and diffs.
 // CEP:WHY Every erasure must stay resolvable and re-derivable for the
-//        code's lifetime; unresolved or stale entries are audit failures
-//        whose checks are re-expanded, never silently trusted (invariant
-//        6, design 6.8).
+//        code's lifetime; stale entries are audit failures whose checks
+//        are re-expanded, never trusted (invariant 6).
 // CEP:CLASS CEP-1
 // CEP:STATUS complete
-// CEP:FAILURE The audit reports every stale, mismatched, or guard-detached
-//        entry as a typed AuditFailure; recording never overwrites an
-//        entry and never trusts node ids for re-derivation.
+// CEP:FAILURE The audit reports stale, mismatched, or guard-detached
+//        entries as typed AuditFailure values; recording never
+//        overwrites and never trusts node ids for re-derivation.
 // CEP:ASSUMES Entries reference node ids for addressability only; the
-//        declarative re-derivation in this module mirrors the solver of
-//        crate::solve and must be kept aligned with it (audit mechanism,
-//        not formal verification, per design 6.6).
-// CEP:COST O(1) amortized per record; O(|ledger| * |facts|) per audit;
-//        O(|ledger|) for serialization.
+//        declarative re-derivation mirrors crate::solve (audit
+//        mechanism, not formal verification).
+// CEP:COST O(1) amortized per record; O(|ledger| * |facts|) per audit.
 // CEP:EVIDENCE cargo test -p vortex-aegis
 //! Proof ledger, coverage counters, and verification mode (design 6.6).
 
@@ -30,9 +26,8 @@ use crate::guards::{GuardFamily, GuardTable};
 use crate::lease::RevocationMap;
 use crate::solve::Proof;
 
-/// The declarative summary of one discharged check (design 6.2: a proof
-/// names the check it discharges). Numeric and type operands only; node
-/// operands stay addressability references in the facts.
+/// The declarative summary of one discharged check (design 6.2): numeric
+/// and type operands only; node operands stay in the facts.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CheckSummary {
     /// The check family.
@@ -52,8 +47,7 @@ pub struct CheckSummary {
 impl CheckSummary {
     /// Projects the declarative operands out of one check site.
     // CEP:WHAT Projects a CheckSite into its declarative summary.
-    // CEP:WHY Ledger entries must be self-contained: the numeric operands
-    //        join the fact conjunction in re-derivation.
+    // CEP:WHY Entries must be self-contained for re-derivation.
     // CEP:STATUS complete
     // CEP:FAILURE Cannot fail.
     // CEP:ASSUMES None.
@@ -119,8 +113,7 @@ pub struct LedgerEntry {
     pub guard: Option<GuardFamily>,
 }
 
-/// Per-site outcome coverage counters (design 6.4 Retained: the counters
-/// feed the tiered system's cost-benefit model).
+/// Per-site outcome coverage counters (design 6.4 Retained).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct OutcomeCounters {
     /// Sites discharged with zero runtime residue.
@@ -252,8 +245,8 @@ impl EliminationLedger {
     }
 
     /// Records one proven erasure with its retained proof object: the
-    /// declarative conjunction and scope are copied into the entry so the
-    /// proof stays re-derivable after the graph moves on (design 6.6).
+    /// conjunction and scope are copied in so the proof stays
+    /// re-derivable after the graph moves on (design 6.6).
     // CEP:WHAT Appends one proven ledger entry.
     // CEP:WHY Every erasure must leave a self-contained proof object.
     // CEP:STATUS complete
@@ -278,12 +271,11 @@ impl EliminationLedger {
         seq
     }
 
-    /// Records one speculative erasure tied to its guard family: the plan's
-    /// profile facts and scope are copied into the entry and the family is
-    /// recorded so the audit can require an installed, enabled guard.
+    /// Records one speculative erasure tied to its guard family: the
+    /// plan's profile facts and scope are copied in and the family is
+    /// pinned so the audit can require an enabled installed guard.
     // CEP:WHAT Appends one speculative ledger entry.
-    // CEP:WHY Speculative erasures are only as sound as their guard; the
-    //        entry pins the family the guard serves.
+    // CEP:WHY Speculative erasures are only as sound as their guard.
     // CEP:STATUS complete
     // CEP:FAILURE Cannot fail; entries are append-only.
     // CEP:ASSUMES The guard family is installed by the caller.
@@ -329,13 +321,10 @@ impl EliminationLedger {
 
     /// Verification mode (design 6.6): re-derives every entry and diffs.
     ///
-    /// Scope currency is checked against the live version state and
-    /// revocation map (invariant 2); the declarative conjunction is
-    /// re-derived without the graph (entries are self-contained); a
-    /// speculative entry additionally requires its guard family to still
-    /// have an enabled installed guard (invariant 5 linkage). Stale,
-    /// mismatched, and guard-detached entries are reported, never trusted:
-    /// the caller re-expands their checks (invariant 6).
+    /// Scope currency is checked against the live versions and leases
+    /// (invariant 2); the conjunction is re-derived without the graph; a
+    /// speculative entry requires an enabled installed guard (invariant
+    /// 5). Stale or guard-detached entries are reported, never trusted.
     // CEP:WHAT Audits every ledger entry by re-derivation.
     // CEP:WHY Machine-checkable soundness: wrong or stale proofs must
     //        surface as typed audit failures, not silent trust.
@@ -384,11 +373,7 @@ impl EliminationLedger {
                             seq: entry.seq,
                             site: entry.site,
                         });
-                    } else if !entry
-                        .facts
-                        .iter()
-                        .any(|(_, s)| *s == Strength::Profile)
-                    {
+                    } else if !entry.facts.iter().any(|(_, s)| *s == Strength::Profile) {
                         failures.push(AuditFailure::ReDerivationMismatch {
                             seq: entry.seq,
                             site: entry.site,
@@ -403,10 +388,8 @@ impl EliminationLedger {
         }
     }
 
-    /// Deterministic text serialization of the whole ledger (design 6.6:
-    /// the ledger is serialized with the code metadata so post-mortem
-    /// tooling can audit shipped code). Entries appear in sequence order;
-    /// maps and facts serialize in key order.
+    /// Deterministic text serialization of the whole ledger (design 6.6):
+    /// entries in sequence order, maps and facts in key order.
     // CEP:WHAT Serializes the ledger to deterministic text.
     // CEP:WHY Post-mortem tooling audits shipped code from its metadata.
     // CEP:STATUS complete
@@ -457,25 +440,6 @@ impl EliminationLedger {
     }
 }
 
-/// Whether one entry's scope is current for every fact it pins.
-// CEP:WHAT Checks entry-scope currency across the conjunction.
-// CEP:WHY Invariant 2 applies per fact; one stale fact poisons the proof.
-// CEP:STATUS complete
-// CEP:FAILURE False when any fact's scope is no longer current.
-// CEP:ASSUMES None.
-// CEP:COST O(|facts| * pinned leases).
-// CEP:EVIDENCE cargo test -p vortex-aegis
-fn entry_scope_current(
-    entry: &LedgerEntry,
-    cur: &CurrentVersions,
-    leases: &RevocationMap,
-) -> bool {
-    entry
-        .facts
-        .iter()
-        .all(|(_, s)| scope_current(*s, &entry.scope, cur, leases))
-}
-
 /// Whether a permission mask covers a requirement (subset test, mirrored
 /// from the solver).
 // CEP:WHAT Tests permission-mask coverage.
@@ -490,21 +454,11 @@ fn mask_covers(mask: u64, required: u64) -> bool {
 }
 
 /// The error of one failed declarative re-derivation.
-// CEP:WHAT Names the re-derivation gap of one entry.
-// CEP:WHY Audit failures must say which condition broke.
-// CEP:STATUS complete
-// CEP:FAILURE Cannot fail.
-// CEP:ASSUMES None.
-// CEP:COST O(1).
-// CEP:EVIDENCE cargo test -p vortex-aegis
 type RederiveError = &'static str;
 
 /// Re-derives one proven entry from its declarative conjunction alone
-/// (design 6.6: node ids are addressability, the facts suffice). Mirrors
-/// crate::solve's proven paths: bounds with length facts and the
-/// no-overflow side condition, null from refinement/freshness/dominating
-/// deref, type from the refined type, capability from grant + admission +
-/// no-attenuation + extent.
+/// (design 6.6: the facts suffice). Mirrors crate::solve's proven paths
+/// per kind.
 // CEP:WHAT Re-derives one proven entry from declarative facts.
 // CEP:WHY Verification mode diffs a re-derived proof against the record.
 // CEP:STATUS complete
@@ -539,9 +493,8 @@ fn conj_range(conj: &[(Fact, Strength)]) -> Option<(i64, i64)> {
     })
 }
 
-/// Re-derives the bounds proof: a non-negative must range strictly below a
-/// must length (constant-length, guarded reload, or dominating check), plus
-/// the no-overflow side condition unless the widened form is used.
+/// Re-derives the bounds proof: a non-negative must range strictly below
+/// a must length, plus the no-overflow side condition unless widened.
 // CEP:WHAT Re-derives a bounds conjunction.
 // CEP:WHY The side condition downgrade rule must hold in the ledger too.
 // CEP:STATUS complete
@@ -607,8 +560,7 @@ fn rederive_null(conj: &[(Fact, Strength)]) -> Result<(), RederiveError> {
     }
 }
 
-/// Re-derives the type proof: the refined type must be a subtype of the
-/// discharged cast target.
+/// Re-derives the type proof: the refined type must inhabit the target.
 // CEP:WHAT Re-derives a type conjunction.
 // CEP:WHY Cast discharge requires the target to be inhabited.
 // CEP:STATUS complete
@@ -634,8 +586,7 @@ fn rederive_type(entry: &LedgerEntry, conj: &[(Fact, Strength)]) -> Result<(), R
 }
 
 /// Re-derives the capability proof: no-attenuation, grant and admission
-/// masks covering the requirement, and the range inside the grant extent.
-/// Generation and lease validity are the scope currency check's job.
+/// masks covering the requirement, and the range inside the extent.
 // CEP:WHAT Re-derives a capability conjunction.
 // CEP:WHY The per-access semantics decompose into these four conditions.
 // CEP:STATUS complete
@@ -809,10 +760,7 @@ mod tests {
         let mut ledger = EliminationLedger::new();
         ledger.record_retained();
         let proof = Proof {
-            facts: vec![(
-                Fact::Allocated { object: NodeId(4) },
-                Strength::Must,
-            )],
+            facts: vec![(Fact::Allocated { object: NodeId(4) }, Strength::Must)],
             scope: FactScope::default(),
         };
         let summary = CheckSummary {
@@ -836,6 +784,10 @@ mod tests {
         let report = ledger.audit(&cur, &leases, &guards);
         assert!(report.is_clean());
         assert_eq!(report.checked, 1);
-        assert!(entry_scope_current(&ledger.iter().next().unwrap(), &cur, &leases));
+        let entry = ledger.iter().next().expect("one entry was recorded");
+        assert!(entry
+            .facts
+            .iter()
+            .all(|(_, s)| scope_current(*s, &entry.scope, &cur, &leases)));
     }
 }

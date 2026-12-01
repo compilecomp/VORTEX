@@ -186,6 +186,7 @@ pub fn type_key(t: &Type) -> Vec<u8> {
 // CEP:ASSUMES Types are finite trees.
 // CEP:COST O(type structure).
 // CEP:EVIDENCE cargo test -p vortex-dice
+// CEP:ID: DICE-a18
 fn type_key_into(t: &Type, out: &mut Vec<u8>) {
     match t {
         Type::Int8 => out.push(0),
@@ -354,8 +355,9 @@ pub struct FunctionInternTables {
     pub by_content: HashMap<ContentKey, NodeId>,
     /// Anchor key to identity node.
     pub by_anchor: HashMap<AnchorKey, NodeId>,
-    /// Instruction id to every identity node anchored at it (one
-    /// instruction may define several roles).
+    /// Instruction id to every node anchored at it; one instruction may
+    /// define several roles, and anchored pure nodes are indexed too so
+    /// re-typed instructions resolve to them (design 6.4).
     pub by_instr: HashMap<InstrId, BTreeSet<NodeId>>,
 }
 
@@ -744,6 +746,12 @@ impl std::fmt::Display for DiceError {
             DiceError::DependencyCycle => write!(f, "dependency cycle among queries"),
             DiceError::ParseMismatch { detail } => write!(f, "parse mismatch: {detail}"),
             DiceError::OracleBinding { detail } => write!(f, "oracle binding: {detail}"),
+            DiceError::PoisonedRead => {
+                write!(f, "untracked read outside the tracked-read API")
+            }
+            DiceError::DiscardRefused { version } => {
+                write!(f, "version {version} cannot be discarded while sealed")
+            }
         }
     }
 }

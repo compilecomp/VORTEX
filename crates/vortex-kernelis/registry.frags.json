@@ -1,0 +1,247 @@
+{
+  "KERNELIS-a01": {
+    "domain": "KERNELIS",
+    "function": "map_trap",
+    "path": "crates/vortex-kernelis/src/status.rs"
+  },
+  "KERNELIS-a02": {
+    "domain": "KERNELIS",
+    "function": "validate",
+    "path": "crates/vortex-kernelis/src/config.rs"
+  },
+  "KERNELIS-a03": {
+    "domain": "KERNELIS",
+    "function": "required_mask",
+    "path": "crates/vortex-kernelis/src/caps.rs"
+  },
+  "KERNELIS-a04": {
+    "domain": "KERNELIS",
+    "function": "check_grants",
+    "path": "crates/vortex-kernelis/src/caps.rs"
+  },
+  "KERNELIS-a05": {
+    "domain": "KERNELIS",
+    "function": "scan_unit",
+    "path": "crates/vortex-kernelis/src/allocfx.rs"
+  },
+  "KERNELIS-a06": {
+    "domain": "KERNELIS",
+    "function": "check_heapless",
+    "path": "crates/vortex-kernelis/src/allocfx.rs"
+  },
+  "KERNELIS-a07": {
+    "domain": "KERNELIS",
+    "function": "checkpoint",
+    "path": "crates/vortex-kernelis/src/budget.rs"
+  },
+  "KERNELIS-a08": {
+    "domain": "KERNELIS",
+    "function": "session_check",
+    "path": "crates/vortex-kernelis/src/budget.rs"
+  },
+  "KERNELIS-a09": {
+    "domain": "KERNELIS",
+    "function": "alloc",
+    "path": "crates/vortex-kernelis/src/env.rs"
+  },
+  "KERNELIS-a10": {
+    "domain": "KERNELIS",
+    "function": "retire",
+    "path": "crates/vortex-kernelis/src/env.rs"
+  },
+  "KERNELIS-a11": {
+    "domain": "KERNELIS",
+    "function": "draw",
+    "path": "crates/vortex-kernelis/src/env.rs"
+  },
+  "KERNELIS-a12": {
+    "domain": "KERNELIS",
+    "function": "new",
+    "path": "crates/vortex-kernelis/src/env.rs"
+  },
+  "KERNELIS-a13": {
+    "domain": "KERNELIS",
+    "function": "gate",
+    "path": "crates/vortex-kernelis/src/env.rs"
+  },
+  "KERNELIS-a14": {
+    "domain": "KERNELIS",
+    "function": "enter_execute",
+    "path": "crates/vortex-kernelis/src/env.rs"
+  },
+  "KERNELIS-a15": {
+    "domain": "KERNELIS",
+    "function": "exit_execute",
+    "path": "crates/vortex-kernelis/src/env.rs"
+  },
+  "KERNELIS-a16": {
+    "domain": "KERNELIS",
+    "function": "code_retire",
+    "path": "crates/vortex-kernelis/src/env.rs"
+  },
+  "KERNELIS-a17": {
+    "domain": "KERNELIS",
+    "function": "collect_grace",
+    "path": "crates/vortex-kernelis/src/env.rs"
+  },
+  "KERNELIS-a18": {
+    "domain": "KERNELIS",
+    "function": "check_lease",
+    "path": "crates/vortex-kernelis/src/env.rs"
+  },
+  "KERNELIS-a19": {
+    "domain": "KERNELIS",
+    "function": "pin_value",
+    "path": "crates/vortex-kernelis/src/env.rs"
+  },
+  "KERNELIS-a20": {
+    "domain": "KERNELIS",
+    "function": "destroy",
+    "path": "crates/vortex-kernelis/src/env.rs"
+  },
+  "KERNELIS-a21": {
+    "domain": "KERNELIS",
+    "function": "env_create_with_clock",
+    "path": "crates/vortex-kernelis/src/exec.rs"
+  },
+  "KERNELIS-a22": {
+    "domain": "KERNELIS",
+    "function": "vortex_compile",
+    "path": "crates/vortex-kernelis/src/exec.rs"
+  },
+  "KERNELIS-a23": {
+    "domain": "KERNELIS",
+    "function": "compile_session",
+    "path": "crates/vortex-kernelis/src/exec.rs"
+  },
+  "KERNELIS-a24": {
+    "domain": "KERNELIS",
+    "function": "vortex_execute",
+    "path": "crates/vortex-kernelis/src/exec.rs"
+  },
+  "KERNELIS-a25": {
+    "domain": "KERNELIS",
+    "function": "guest_exception",
+    "path": "crates/vortex-kernelis/src/exec.rs"
+  },
+  "KERNELIS-a26": {
+    "domain": "KERNELIS",
+    "function": "execute_backend",
+    "path": "crates/vortex-kernelis/src/exec.rs"
+  },
+  "KERNELIS-a27": {
+    "domain": "KERNELIS",
+    "function": "vortex_value_kind",
+    "path": "crates/vortex-kernelis/src/exec.rs"
+  },
+  "KERNELIS-a28": {
+    "domain": "KERNELIS",
+    "function": "vortex_value_get_i64",
+    "path": "crates/vortex-kernelis/src/exec.rs"
+  },
+  "KERNELIS-a29": {
+    "domain": "KERNELIS",
+    "function": "advancing_clock",
+    "path": "crates/vortex-kernelis/tests/kernelis.rs"
+  },
+  "KERNELIS-a30": {
+    "domain": "KERNELIS",
+    "function": "unit_add",
+    "path": "crates/vortex-kernelis/tests/kernelis.rs"
+  },
+  "KERNELIS-a31": {
+    "domain": "KERNELIS",
+    "function": "unit_div_zero",
+    "path": "crates/vortex-kernelis/tests/kernelis.rs"
+  },
+  "KERNELIS-a32": {
+    "domain": "KERNELIS",
+    "function": "unit_alloc",
+    "path": "crates/vortex-kernelis/tests/kernelis.rs"
+  },
+  "KERNELIS-a33": {
+    "domain": "KERNELIS",
+    "function": "config_negatives_rejected",
+    "path": "crates/vortex-kernelis/tests/kernelis.rs"
+  },
+  "KERNELIS-a34": {
+    "domain": "KERNELIS",
+    "function": "inv1_containment_guest_trap_and_env_survives",
+    "path": "crates/vortex-kernelis/tests/kernelis.rs"
+  },
+  "KERNELIS-a35": {
+    "domain": "KERNELIS",
+    "function": "inv2_budget_exhaustion_quarantine_and_opt_in",
+    "path": "crates/vortex-kernelis/tests/kernelis.rs"
+  },
+  "KERNELIS-a36": {
+    "domain": "KERNELIS",
+    "function": "inv3_two_environments_isolated",
+    "path": "crates/vortex-kernelis/tests/kernelis.rs"
+  },
+  "KERNELIS-a37": {
+    "domain": "KERNELIS",
+    "function": "inv4_heapless_strict_reject_and_runtime_deny",
+    "path": "crates/vortex-kernelis/tests/kernelis.rs"
+  },
+  "KERNELIS-a38": {
+    "domain": "KERNELIS",
+    "function": "inv4_arena_exhaustion_watermark_and_reset",
+    "path": "crates/vortex-kernelis/tests/kernelis.rs"
+  },
+  "KERNELIS-a39": {
+    "domain": "KERNELIS",
+    "function": "inv4_leases_die_at_next_execute_and_pins_survive",
+    "path": "crates/vortex-kernelis/tests/kernelis.rs"
+  },
+  "KERNELIS-a40": {
+    "domain": "KERNELIS",
+    "function": "inv6_cancel_observed_at_checkpoints",
+    "path": "crates/vortex-kernelis/tests/kernelis.rs"
+  },
+  "KERNELIS-a41": {
+    "domain": "KERNELIS",
+    "function": "inv7_retire_grace_protocol_and_dead_handles",
+    "path": "crates/vortex-kernelis/tests/kernelis.rs"
+  },
+  "KERNELIS-a42": {
+    "domain": "KERNELIS",
+    "function": "managed_oom_maps_to_err_oom",
+    "path": "crates/vortex-kernelis/tests/kernelis.rs"
+  },
+  "KERNELIS-a43": {
+    "domain": "KERNELIS",
+    "function": "nested_execute_state_machine_and_destroy_guard",
+    "path": "crates/vortex-kernelis/tests/kernelis.rs"
+  },
+  "KERNELIS-a44": {
+    "domain": "KERNELIS",
+    "function": "capability_violation_missing_grants_and_extension_gate",
+    "path": "crates/vortex-kernelis/tests/kernelis.rs"
+  },
+  "KERNELIS-a45": {
+    "domain": "KERNELIS",
+    "function": "exception_pool_exhaustion_converts_to_alloc_denied",
+    "path": "crates/vortex-kernelis/tests/kernelis.rs"
+  },
+  "KERNELIS-a46": {
+    "domain": "KERNELIS",
+    "function": "value_accessors_report_kinds_and_i64",
+    "path": "crates/vortex-kernelis/tests/kernelis.rs"
+  },
+  "KERNELIS-a47": {
+    "domain": "KERNELIS",
+    "function": "unknown_code_handle_and_tier_defaults",
+    "path": "crates/vortex-kernelis/tests/kernelis.rs"
+  },
+  "KERNELIS-a48": {
+    "domain": "KERNELIS",
+    "function": "deadline_checkpoints_flip_on_fake_clock",
+    "path": "crates/vortex-kernelis/src/budget.rs"
+  },
+  "KERNELIS-a49": {
+    "domain": "KERNELIS",
+    "function": "status_codes_are_abi_stable",
+    "path": "crates/vortex-kernelis/src/status.rs"
+  }
+}

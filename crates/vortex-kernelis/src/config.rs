@@ -202,6 +202,12 @@ impl EnvConfig {
     }
 }
 
+/// The diagnostics sink: invoked once per modeled diagnostic event.
+pub type DiagSink = Arc<dyn Fn(&Diag) + Send + Sync>;
+
+/// The cancel poll: invoked at checkpoints and safepoints.
+pub type CancelSink = Arc<dyn Fn() -> bool + Send + Sync>;
+
 /// Host-provided callbacks (design 6.3 `vortex_alloc_cb`/`diag`/`cancel`).
 ///
 /// The C ABI passes raw context pointers; this safe model uses shared
@@ -210,7 +216,7 @@ impl EnvConfig {
 #[derive(Clone, Default)]
 pub struct Callbacks {
     /// Optional diagnostics sink (deopt events, guest exceptions).
-    pub diag: Option<Arc<dyn Fn(&Diag) + Send + Sync>>,
+    pub diag: Option<DiagSink>,
     /// Optional cancel flag source, polled at checkpoints/safepoints.
-    pub cancel: Option<Arc<dyn Fn() -> bool + Send + Sync>>,
+    pub cancel: Option<CancelSink>,
 }

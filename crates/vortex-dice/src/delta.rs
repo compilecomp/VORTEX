@@ -21,7 +21,7 @@ use vortex_ir::NodeId;
 use vortex_ugb::Instr;
 
 use crate::model::InstrId;
-use crate::version::FunctionStore;
+use crate::store::FunctionStore;
 
 /// The id table of one UGB unit (design 6.4 owned extension): maps stable
 /// instruction identifiers to instructions. A legacy unit has no table.

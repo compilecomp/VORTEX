@@ -143,7 +143,10 @@ mod tests {
         assert_eq!(check_grants(req, got, false), perm_bit(CapReq::MemRead));
         assert_eq!(check_grants(req, req, false), 0);
         let ext = PermMask(PERM_FOREIGN_RAW);
-        assert_eq!(check_grants(ext, PermMask(PERM_FOREIGN_RAW), false), PERM_FOREIGN_RAW);
+        assert_eq!(
+            check_grants(ext, PermMask(PERM_FOREIGN_RAW), false),
+            PERM_FOREIGN_RAW
+        );
         assert_eq!(check_grants(ext, PermMask(PERM_FOREIGN_RAW), true), 0);
         let t = pack_token(ext, 7);
         assert_eq!(unpack_token(t), (ext, 7));

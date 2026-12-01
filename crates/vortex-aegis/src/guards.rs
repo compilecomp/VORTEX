@@ -21,8 +21,8 @@
 
 use std::collections::BTreeSet;
 
-use vortex_ir::{EffectSet, Graph, Node, NodeId, Op, Type};
 use vortex_ir::types::Effect;
+use vortex_ir::{EffectSet, Graph, Node, NodeId, Op, Type};
 
 use crate::checks::{neutralize_carrier, CheckMap};
 use crate::facts::Fact;

@@ -107,7 +107,7 @@ impl HandleTable {
         slot.gen = slot.gen.wrapping_add(1);
         slot.live = true;
         slot.payload = Some(payload);
-        ((slot.gen as u32) << 16) | idx as u32
+        (slot.gen << 16) | idx as u32
     }
 
     /// Looks a handle up; `None` for unknown, stale, or retired ids.
@@ -151,98 +151,7 @@ impl HandleTable {
     }
 }
 
-/// One preallocated exception-pool record (design 6.4 amendment).
-#[derive(Debug, Clone, Copy)]
-pub struct ExceptionRecord {
-    /// Guest exception kind id.
-    pub kind: u32,
-    /// UGB offset of the throw site.
-    pub offset: u32,
-    /// Message bytes (truncated at the record size).
-    pub message: [u8; 96],
-    /// Valid message length.
-    pub message_len: u32,
-}
-
-/// The preallocated exception pool: slots drawn without allocation on
-/// the throw path; exhaustion is a defined runtime outcome.
-#[derive(Debug)]
-pub struct ExceptionPool {
-    slots: Vec<Option<ExceptionRecord>>,
-    free: Vec<u32>,
-}
-
-impl ExceptionPool {
-    /// Preallocates `slots` free records at creation time.
-    // CEP:WHAT Builds the pool with its full complement of free slots.
-    // CEP:WHY Design 6.4: the throw path must be allocation-free, so the
-    //        pool is built once at env creation.
-    // CEP:STATUS complete
-    // CEP:FAILURE Cannot fail.
-    // CEP:ASSUMES slots >= 1 (enforced by config validation).
-    // CEP:COST O(slots).
-    // CEP:EVIDENCE cargo test -p vortex-kernelis
-    pub fn new(slots: u32) -> ExceptionPool {
-        ExceptionPool {
-            slots: vec![None; slots as usize],
-            free: (0..slots).rev().collect(),
-        }
-    }
-
-    /// Draws one record slot; `None` when the pool is exhausted.
-    // CEP:WHAT Draws a preallocated exception record.
-    // CEP:WHY The boundary fills the record without allocation; pool
-    //        exhaustion converts to ErrAllocDenied by design 6.4.
-    // CEP:STATUS complete
-    // CEP:FAILURE None when exhausted (the caller maps the outcome).
-    // CEP:ASSUMES None.
-    // CEP:COST O(1).
-    // CEP:EVIDENCE cargo test -p vortex-kernelis
-    // CEP:ID: KERNELIS-a11
-    pub fn draw(&mut self, kind: u32, offset: u32, msg: &str) -> Option<u32> {
-        let idx = self.free.pop()?;
-        let bytes = msg.as_bytes();
-        let n = bytes.len().min(96);
-        let mut rec = ExceptionRecord {
-            kind,
-            offset,
-            message: [0; 96],
-            message_len: n as u32,
-        };
-        rec.message[..n].copy_from_slice(&bytes[..n]);
-        self.slots[idx as usize] = Some(rec);
-        Some(idx)
-    }
-
-    /// Returns a drawn slot to the free list.
-    // CEP:WHAT Releases a drawn exception record.
-    // CEP:WHY Caught exceptions must recycle their records or the pool
-    //        would drain under repeated caught throws.
-    // CEP:STATUS complete
-    // CEP:FAILURE Unknown slots are ignored (idempotent).
-    // CEP:ASSUMES None.
-    // CEP:COST O(1).
-    // CEP:EVIDENCE cargo test -p vortex-kernelis
-    pub fn release(&mut self, slot: u32) {
-        let idx = slot as usize;
-        if idx < self.slots.len() && self.slots[idx].is_some() {
-            self.slots[idx] = None;
-            self.free.push(slot);
-        }
-    }
-
-    /// Number of free slots remaining.
-    // CEP:WHAT Reports free-pool capacity.
-    // CEP:WHY Tests and diagnostics read the watermark of the pool.
-    // CEP:STATUS complete
-    // CEP:FAILURE Cannot fail.
-    // CEP:ASSUMES None.
-    // CEP:COST O(1).
-    // CEP:EVIDENCE cargo test -p vortex-kernelis
-    pub fn free_slots(&self) -> u32 {
-        self.free.len() as u32
-    }
-}
+pub use crate::envpool::{ExceptionPool, ExceptionRecord};
 
 /// One installed compiled unit in the code cache.
 pub struct CodeEntry {
@@ -256,9 +165,10 @@ pub struct CodeEntry {
     pub exec: Arc<Executor>,
     /// Number of methods that must execute on T0 (fallback coverage).
     pub fallback_methods: usize,
-    /// Statically known first allocating site per method (0 when none);
-    /// the heapless runtime-deny diagnostic uses it.
-    pub alloc_sites: Vec<u32>,
+    /// Statically known first allocating site per method (`None` when
+    /// the method allocates nothing); the heapless runtime-deny
+    /// diagnostic uses it.
+    pub alloc_sites: Vec<Option<u32>>,
     /// Retirement state: `Some(epoch)` once retired at that q_E epoch.
     pub retired_at: Option<u64>,
 }
@@ -403,11 +313,7 @@ impl Env {
     // CEP:COST O(callback).
     // CEP:EVIDENCE cargo test -p vortex-kernelis
     pub fn cancelled(&self) -> bool {
-        self.callbacks
-            .cancel
-            .as_ref()
-            .map(|f| f())
-            .unwrap_or(false)
+        self.callbacks.cancel.as_ref().map(|f| f()).unwrap_or(false)
     }
 
     /// Transitions the state machine (compile and execute flows).
@@ -489,12 +395,7 @@ impl Env {
     // CEP:ID: KERNELIS-a13
     pub fn gate(&self) -> Result<(), Failure> {
         if self.state == EnvState::Destroyed {
-            return Err(failure(
-                Status::ErrEnv,
-                0,
-                0,
-                "environment is destroyed",
-            ));
+            return Err(failure(Status::ErrEnv, 0, 0, "environment is destroyed"));
         }
         if let Some(id) = self.affinity {
             if std::thread::current().id() != id {
@@ -587,9 +488,15 @@ impl Env {
     pub fn code_retire(&mut self, handle: u32) -> Result<(), Failure> {
         self.gate()?;
         match self.handles.lookup(handle) {
+            // Only code payloads retire; every other payload refuses below.
             Some(HandlePayload::Code(_)) => {}
             _ => {
-                return Err(failure(Status::ErrEnv, 0, handle as u64, "unknown code handle"));
+                return Err(failure(
+                    Status::ErrEnv,
+                    0,
+                    handle as u64,
+                    "unknown code handle",
+                ));
             }
         }
         self.handles.retire(handle);
@@ -634,9 +541,10 @@ impl Env {
         for h in due {
             self.handles.retire(h);
         }
-        self.codes
-            .retain(|c| c.retired_at.is_none() || cutoff.saturating_sub(c.retired_at.unwrap_or(0)) < 2);
-        let pending: Vec<RetireRecord> = self.retired.iter().copied().collect();
+        self.codes.retain(|c| {
+            c.retired_at.is_none() || cutoff.saturating_sub(c.retired_at.unwrap_or(0)) < 2
+        });
+        let pending: Vec<RetireRecord> = self.retired.to_vec();
         self.retired.clear();
         for r in pending {
             let keep = self
@@ -663,20 +571,18 @@ impl Env {
     // CEP:COST O(|codes|) lookup by handle.
     // CEP:EVIDENCE cargo test -p vortex-kernelis
     pub fn live_code(&self, handle: u32) -> Result<&CodeEntry, Failure> {
-        match self.handles.lookup(handle) {
-            Some(HandlePayload::Code(m)) => self
-                .codes
-                .iter()
-                .find(|c| c.handle == handle && c.retired_at.is_none())
-                .map(|c| {
-                    let _ = m;
-                    c
-                })
-                .ok_or_else(|| {
-                    failure(Status::ErrEnv, 0, handle as u64, "code handle is retired")
-                }),
-            _ => Err(failure(Status::ErrEnv, 0, handle as u64, "unknown code handle")),
+        if !matches!(self.handles.lookup(handle), Some(HandlePayload::Code(_))) {
+            return Err(failure(
+                Status::ErrEnv,
+                0,
+                handle as u64,
+                "unknown code handle",
+            ));
         }
+        self.codes
+            .iter()
+            .find(|c| c.handle == handle && c.retired_at.is_none())
+            .ok_or_else(|| failure(Status::ErrEnv, 0, handle as u64, "code handle is retired"))
     }
 
     /// Registers an installed code entry and returns its handle.
@@ -694,7 +600,7 @@ impl Env {
         program: Arc<Program>,
         exec: Arc<Executor>,
         fallback_methods: usize,
-        alloc_sites: Vec<u32>,
+        alloc_sites: Vec<Option<u32>>,
     ) -> u32 {
         let handle = self.handles.alloc(HandlePayload::Code(entry_method));
         self.codes.push(CodeEntry {

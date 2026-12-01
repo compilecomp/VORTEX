@@ -113,6 +113,35 @@ impl IdentityTable {
             .ok_or_else(|| VomError::core(KIND_BAD_REFERENCE))
     }
 
+    /// The token assigned to an offset, if any (query only, no
+    /// assignment; the reconciliation uses it to rebind moved objects).
+    // CEP:WHAT Looks up an existing token by offset.
+    // CEP:WHY The collection reconciliation rebinds tokens per moved
+    //        object and must not force token assignment for unmoved or
+    //        untokened offsets.
+    // CEP:STATUS complete
+    // CEP:FAILURE Cannot fail; untokened offsets return None.
+    // CEP:ASSUMES None.
+    // CEP:COST O(1) average.
+    // CEP:EVIDENCE cargo test -p vortex-babel
+    pub fn token_of(&self, offset: u64) -> Option<IdentityToken> {
+        self.forward.get(&offset).map(|t| IdentityToken(*t))
+    }
+
+    /// The current offset of a raw token word, if the token is live
+    /// (table query used by the weak and property reconciliation).
+    // CEP:WHAT Looks up an offset by raw token word.
+    // CEP:WHY Side tables store tokens as plain words; this query avoids
+    //        reconstructing typed tokens at every reconciliation step.
+    // CEP:STATUS complete
+    // CEP:FAILURE Cannot fail; unknown words return None.
+    // CEP:ASSUMES None.
+    // CEP:COST O(1) average.
+    // CEP:EVIDENCE cargo test -p vortex-babel
+    pub fn offset_of_word(&self, token_word: u64) -> Option<u64> {
+        self.reverse.get(&token_word).copied()
+    }
+
     /// Whether the object already carries a token (no assignment).
     // CEP:WHAT Tests for an existing token without assigning one.
     // CEP:WHY The reconciliation walk must not force token assignment.

@@ -22,7 +22,7 @@
 use crate::error::{VomError, VomResult, KIND_BAD_REFERENCE, KIND_FROZEN_WRITE, KIND_OUT_OF_MEMORY};
 use crate::exposure::ExposureTable;
 use crate::identity::IdentityTable;
-use crate::lens_js::{InlineCache, Shape, ShapeId};
+use crate::lens_js::{InlineCache, JsKey, Shape, ShapeId};
 use crate::lens_python::PyKey;
 use crate::monitor::{acquire_exclusive, acquire_shared, release_monitor, FatMonitor};
 use crate::roots::{FinalizerRegistry, ForeignRootTable, WeakEntry};
@@ -96,26 +96,6 @@ pub struct TypeDescriptor {
 /// Interned descriptor id; stored in the existing klass word.
 pub type DescriptorId = u32;
 
-/// A Python attribute key: arbitrary objects or integers (design 6.4 key
-/// spaces: Python dict keys are arbitrary objects, JS keys are strings and
-/// symbols; the stores are separate on the same object).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum PyKey {
-    /// An integer key compared by value.
-    Int(i64),
-    /// An object key compared by identity token.
-    Ref(VomRef),
-}
-
-/// A JS property key: a string object reference or a symbol id.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum JsKey {
-    /// A string key (reference to a string object).
-    Str(VomRef),
-    /// A symbol key.
-    Sym(u32),
-}
-
 /// Per-object dynamic state, keyed by identity token (design 6.3).
 #[derive(Debug, Clone, Default)]
 pub struct ObjState {
@@ -127,6 +107,9 @@ pub struct ObjState {
     pub version: u64,
     /// Current JS shape id.
     pub js_shape: ShapeId,
+    /// Modeled results of the Python `__getattr__` user-code fallback,
+    /// keyed like `py_attrs` (design 6.4 Python fallback column).
+    pub getattr_fallbacks: Vec<(PyKey, VomValue)>,
 }
 
 /// Per-object state table keyed by identity token.
@@ -158,6 +141,22 @@ impl PropertyTable {
     // CEP:EVIDENCE cargo test -p vortex-babel
     pub(crate) fn entry(&self, token: u64) -> Option<&ObjState> {
         self.entries.get(&token)
+    }
+
+    /// All tokens with live state entries, in ascending order (the
+    /// deterministic walk order for the collection reconciliation).
+    // CEP:WHAT Enumerates the tokens with state entries.
+    // CEP:WHY The reconciliation walks property-map entries as root
+    //        contributions; sorted order keeps collections deterministic.
+    // CEP:STATUS complete
+    // CEP:FAILURE Cannot fail.
+    // CEP:ASSUMES None.
+    // CEP:COST O(|entries|).
+    // CEP:EVIDENCE cargo test -p vortex-babel
+    pub(crate) fn tokens(&self) -> Vec<u64> {
+        let mut t: Vec<u64> = self.entries.keys().copied().collect();
+        t.sort_unstable();
+        t
     }
 
     /// Prunes entries whose object did not survive a collection.
@@ -723,5 +722,110 @@ impl Vom {
             &mut self.fat_monitors.borrow_mut(),
             off,
         );
+    }
+
+    /// The frozen flag of the object at a raw offset (offset-keyed form of
+    /// `is_frozen` for the offset-keyed Rust lens).
+    // CEP:WHAT Reports the frozen flag for a raw offset.
+    // CEP:WHY VomShared and VomGuard are offset-keyed; the frozen path
+    //        decision needs the descriptor flag at that offset.
+    // CEP:STATUS complete
+    // CEP:FAILURE KIND_BAD_REFERENCE for invalid offsets or unknown ids.
+    // CEP:ASSUMES None.
+    // CEP:COST O(1).
+    // CEP:EVIDENCE cargo test -p vortex-babel
+    pub(crate) fn frozen_at(&self, off: u64) -> VomResult<bool> {
+        let klass = self
+            .heap
+            .borrow()
+            .klass_word(off as usize)
+            .map_err(|_| VomError::core(KIND_BAD_REFERENCE))?;
+        let mut descs = self.descriptors.borrow_mut();
+        let idx = klass as usize;
+        if idx >= descs.len() {
+            return Err(VomError::core(KIND_BAD_REFERENCE));
+        }
+        Ok(descs[idx].lang_flags & LANG_FLAG_FROZEN != 0)
+    }
+
+    /// The number of payload slots at a raw offset: (object size minus the
+    /// GC header) divided by the 8-byte slot width.
+    // CEP:WHAT Counts the payload slots of an object by offset.
+    // CEP:WHY Typed views read the whole payload; the slot count defines
+    //        the view shape without a header extension.
+    // CEP:STATUS complete
+    // CEP:FAILURE KIND_BAD_REFERENCE for invalid offsets.
+    // CEP:ASSUMES None.
+    // CEP:COST O(1).
+    // CEP:EVIDENCE cargo test -p vortex-babel
+    pub(crate) fn payload_slots(&self, off: u64) -> VomResult<usize> {
+        let size = self
+            .heap
+            .borrow()
+            .object_size(off as usize)
+            .map_err(|_| VomError::core(KIND_BAD_REFERENCE))?;
+        Ok(size.saturating_sub(HEADER_SIZE) / 8)
+    }
+
+    /// Reads one payload slot by raw offset and index (mirror of
+    /// `get_field` for offset-keyed lens guards).
+    // CEP:WHAT Loads one payload slot word by offset.
+    // CEP:WHY The Rust lens reads views under monitor holds keyed by
+    //        offset, not by re-validating a reference word each time.
+    // CEP:STATUS complete
+    // CEP:FAILURE KIND_BAD_REFERENCE for invalid offsets or indexes.
+    // CEP:ASSUMES None.
+    // CEP:COST O(1).
+    // CEP:EVIDENCE cargo test -p vortex-babel
+    pub(crate) fn read_slot_at(&self, off: u64, idx: usize) -> VomResult<VomValue> {
+        let slot = off as usize + HEADER_SIZE + idx * 8;
+        let w = self
+            .heap
+            .borrow()
+            .read_slot(slot)
+            .map_err(|_| VomError::core(KIND_BAD_REFERENCE))?;
+        Value::from_word(w).map_err(|_| VomError::core(KIND_BAD_REFERENCE))
+    }
+
+    /// Writes one payload slot by raw offset under the exclusive monitor
+    /// (mirror of `set_field` for offset-keyed lens guards).
+    // CEP:WHAT Stores one payload slot word by offset.
+    // CEP:WHY Every write path funnels through the exclusive monitor so
+    //        the Rust noalias contract holds across all three languages.
+    // CEP:STATUS complete
+    // CEP:FAILURE KIND_FROZEN_WRITE on frozen descriptors;
+    //        KIND_MONITOR_CONTENDED on a conflicting hold;
+    //        KIND_BAD_REFERENCE for invalid offsets or indexes.
+    // CEP:ASSUMES The caller releases the hold exactly once.
+    // CEP:COST O(1) plus monitor transition.
+    // CEP:EVIDENCE cargo test -p vortex-babel
+    pub(crate) fn write_slot_at(&self, off: u64, idx: usize, val: VomValue) -> VomResult<()> {
+        if self.frozen_at(off)? {
+            return Err(VomError::core(KIND_FROZEN_WRITE));
+        }
+        let size = self
+            .heap
+            .borrow()
+            .object_size(off as usize)
+            .map_err(|_| VomError::core(KIND_BAD_REFERENCE))?;
+        let slot = off as usize + HEADER_SIZE + idx * 8;
+        if slot + 8 > off as usize + size {
+            return Err(VomError::core(KIND_BAD_REFERENCE));
+        }
+        acquire_exclusive(
+            &mut self.heap.borrow_mut(),
+            &mut self.fat_monitors.borrow_mut(),
+            off,
+        )?;
+        self.heap
+            .borrow_mut()
+            .write_slot(slot, val.bits())
+            .map_err(|_| VomError::core(KIND_BAD_REFERENCE))?;
+        release_monitor(
+            &mut self.heap.borrow_mut(),
+            &mut self.fat_monitors.borrow_mut(),
+            off,
+        );
+        Ok(())
     }
 }

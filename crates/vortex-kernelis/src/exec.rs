@@ -211,11 +211,7 @@ fn compile_session(env: &mut Env, program: &Program, budget: &mut Budget) -> Res
     }
     let mut exe = Executor::new();
     exe.install(objects, program.constants.clone());
-    let alloc_sites: Vec<u32> = fx
-        .methods
-        .iter()
-        .map(|m| m.first_alloc_site.unwrap_or(0))
-        .collect();
+    let alloc_sites: Vec<Option<u32>> = fx.methods.iter().map(|m| m.first_alloc_site).collect();
     let handle = env.install_code(
         0,
         Arc::new(program.clone()),
@@ -235,7 +231,7 @@ struct BackendPlan {
     on_t1: bool,
     program: Arc<Program>,
     exec: Arc<Executor>,
-    alloc_site: u32,
+    alloc_site: Option<u32>,
 }
 
 /// Executes a compiled unit (design 6.3 `vortex_execute`).
@@ -271,7 +267,11 @@ pub fn vortex_execute(env: &mut Env, code: u32, args: &[Value]) -> Result<Value,
             entry.fallback_methods == 0,
             Arc::clone(&entry.program),
             Arc::clone(&entry.exec),
-            *entry.alloc_sites.get(entry.entry_method as usize).unwrap_or(&0),
+            entry
+                .alloc_sites
+                .get(entry.entry_method as usize)
+                .cloned()
+                .flatten(),
         )
     };
     let plan = BackendPlan {
@@ -290,7 +290,7 @@ pub fn vortex_execute(env: &mut Env, code: u32, args: &[Value]) -> Result<Value,
         execute_backend(&plan, owned_args, &cbs)
     }));
     env.exit_execute();
-    let outcome = joined.unwrap_or_else(|_| {
+    let outcome = joined.unwrap_or({
         Err((
             Trap::DeoptStateCorrupt {
                 what: "panic contained at the execute root",
@@ -304,7 +304,8 @@ pub fn vortex_execute(env: &mut Env, code: u32, args: &[Value]) -> Result<Value,
             Ok(v)
         }
         Err((t, watermark)) => {
-            let (status, offset, aux) = map_trap(&t, plan.mode, plan.alloc_site, watermark);
+            let (status, offset, aux) =
+                map_trap(&t, plan.mode, plan.alloc_site.unwrap_or(0), watermark);
             if status == Status::ErrGuestExc {
                 return guest_exception(env, offset, aux);
             }
@@ -366,17 +367,21 @@ fn fault_text(status: Status) -> String {
 
 /// The mode-aware backend: builds the per-execute heap (empty for
 /// heapless, capped for arena, default for managed), dispatches T1 for
-/// installed methods, T0 otherwise, and handles deopt transparently.
+/// installed methods, T0 otherwise, and handles deopt and T1
+/// stencil-unsupported opcodes transparently by demotion to T0.
 ///
 /// Returns the result value, or the trap plus the heap watermark at the
 /// fault (the arena-exhaustion aux payload).
 // CEP:WHAT Runs the guest on the mode-correct backend.
-// CEP:WHY Mode soundness (invariant 4): heapless denies allocation by
-//        construction (no free regions), arena bounds it by the cap,
-//        managed uses the model GC heap; the arena heap is dropped at
-//        execute end, the wholesale reset.
+// CEP:WHY Mode soundness (invariant 4): heapless denies at the scanned
+//        allocating site (the model allocator cannot express a
+//        zero-growth heap), arena bounds it by the cap, managed uses
+//        the model GC heap; the arena heap is dropped at execute end,
+//        the wholesale reset.
 // CEP:STATUS complete
-// CEP:FAILURE The trap taxonomy; ErrInternal after a repeated deopt.
+// CEP:FAILURE The trap taxonomy; ErrInternal after a repeated deopt; a
+//        T1 attempt that hits a stencil-unsupported opcode demotes
+//        to the T0 interpreter on a fresh heap.
 // CEP:ASSUMES plan.program passed the verifier and the compile gates.
 // CEP:COST O(guest semantics).
 // CEP:EVIDENCE cargo test -p vortex-kernelis
@@ -387,14 +392,23 @@ fn execute_backend(
     cbs: &Callbacks,
 ) -> Result<(Value, usize), (Trap, usize)> {
     let heap = match plan.mode {
-        MemMode::Heapless => HeapConfig {
-            initial_regions: 0,
-            region_size: crate::config::ARENA_REGION_BYTES,
-            max_regions: 0,
-        },
+        MemMode::Heapless => {
+            // Runtime deny (design 6.4): an approved heapless unit is
+            // refused at its first statically scanned allocating site.
+            // The model allocator cannot express a zero-growth heap, so
+            // the backend denies before the guest runs; the scanned
+            // site offset becomes the diagnostic offset.
+            if plan.alloc_site.is_some() {
+                return Err((Trap::OutOfMemory, 0));
+            }
+            HeapConfig {
+                initial_regions: 0,
+                region_size: crate::config::ARENA_REGION_BYTES,
+                max_regions: 0,
+            }
+        }
         MemMode::Arena => {
-            let regions = (plan.arena_cap / crate::config::ARENA_MIN_BYTES as u64)
-                .clamp(1, 1024) as usize;
+            let regions = (plan.arena_cap / crate::config::ARENA_MIN_BYTES).clamp(1, 1024) as usize;
             HeapConfig {
                 initial_regions: regions,
                 region_size: crate::config::ARENA_REGION_BYTES,
@@ -405,10 +419,15 @@ fn execute_backend(
     };
     if plan.on_t1 && plan.exec.installed(plan.method) {
         let mut hp = Heap::new(heap);
-        return match plan.exec.run(plan.method, &args, &mut hp) {
-            Ok(v) => Ok((v, hp.arena_size())),
-            Err(t) => Err((t, hp.arena_size())),
-        };
+        match plan.exec.run(plan.method, &args, &mut hp) {
+            Ok(v) => return Ok((v, hp.arena_size())),
+            // The planner admits opcodes the stencil executor does not
+            // run (allocation among them): demote to the T0 interpreter,
+            // which implements the full ISA, on a fresh model heap.
+            // Stencil-unsupported opcodes run on the T0 path below.
+            Err(Trap::Unsupported { .. }) => {}
+            Err(t) => return Err((t, hp.arena_size())),
+        }
     }
     let mut interp = Interp::new((*plan.program).clone());
     interp.heap = Heap::new(heap);
@@ -454,12 +473,14 @@ pub fn vortex_value_kind(env: &Env, v: Value) -> Result<u32, Failure> {
         vortex_nv1::Classification::FloatBits(_) => KIND_F64,
         vortex_nv1::Classification::HeapRef(_) => KIND_REF,
         vortex_nv1::Classification::Special(_) => KIND_UNDEFINED,
-        vortex_nv1::Classification::Invalid => return Err(failure(
-            Status::ErrArgs,
-            0,
-            v.bits(),
-            "value carries the reserved-invalid word",
-        )),
+        vortex_nv1::Classification::Invalid => {
+            return Err(failure(
+                Status::ErrArgs,
+                0,
+                v.bits(),
+                "value carries the reserved-invalid word",
+            ))
+        }
     })
 }
 
@@ -475,7 +496,12 @@ pub fn vortex_value_kind(env: &Env, v: Value) -> Result<u32, Failure> {
 pub fn vortex_value_get_i64(env: &Env, v: Value) -> Result<i64, Failure> {
     env.check_lease(v)?;
     v.as_i64().ok_or_else(|| {
-        failure(Status::ErrArgs, 0, v.bits(), "value is not an integer immediate")
+        failure(
+            Status::ErrArgs,
+            0,
+            v.bits(),
+            "value is not an integer immediate",
+        )
     })
 }
 

@@ -233,6 +233,7 @@ mod tests {
     // CEP:ASSUMES None.
     // CEP:COST O(1).
     // CEP:EVIDENCE cargo test -p vortex-kernelis
+    // CEP:ID: KERNELIS-a48
     #[test]
     fn deadline_checkpoints_flip_on_fake_clock() {
         let t = Arc::new(Mutex::new(1_000u64));

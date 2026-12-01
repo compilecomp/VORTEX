@@ -279,10 +279,8 @@ impl FactTable {
     // CEP:EVIDENCE cargo test -p vortex-aegis
     pub fn add(&mut self, fact: Fact, strength: Strength, scope: FactScope) {
         match &fact {
-            Fact::IvRange { lo, hi, .. } | Fact::ValueRange { lo, hi, .. } => {
-                if lo > hi {
-                    panic!("aegis invariant: range fact has lo {lo} > hi {hi}");
-                }
+            Fact::IvRange { lo, hi, .. } | Fact::ValueRange { lo, hi, .. } if lo > hi => {
+                panic!("aegis invariant: range fact has lo {lo} > hi {hi}");
             }
             _ => {}
         }
@@ -385,13 +383,11 @@ fn fact_references(fact: Fact, node: NodeId) -> bool {
         | Fact::LengthGuarded { object, .. }
         | Fact::DominatingBounds { object, .. }
         | Fact::DominatingDeref {
-            reference: object,
-            ..
+            reference: object, ..
         }
         | Fact::Allocated { object }
         | Fact::RefinedNonNull {
-            reference: object,
-            ..
+            reference: object, ..
         }
         | Fact::RefinedType { value: object, .. }
         | Fact::ProfileObservedLength { object, .. } => object == node,

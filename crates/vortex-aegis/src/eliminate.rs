@@ -130,6 +130,7 @@ pub struct ElimReport {
 // CEP:COST O(|checks| * (|facts| + |N|)).
 // CEP:EVIDENCE cargo test -p vortex-aegis
 // CEP:ID: AEGIS-a22
+#[allow(clippy::too_many_arguments)]
 pub fn run_elimination(
     graph: &mut vortex_ir::Graph,
     checks: &mut CheckMap,
@@ -148,7 +149,10 @@ pub fn run_elimination(
     let mut speculative = 0usize;
     let mut retained = 0usize;
     for site in &excluded {
-        let kind = checks.site(*site).map(|s| s.kind).unwrap_or(CheckKind::Null);
+        let kind = checks
+            .site(*site)
+            .map(|s| s.kind)
+            .unwrap_or(CheckKind::Null);
         let reason = if checks.site(*site).is_some_and(|s| s.call_tainted) {
             RetainReason::CallTainted
         } else {
@@ -193,7 +197,11 @@ pub fn run_elimination(
                 {
                     Some((fused, guard)) => {
                         speculative += 1;
-                        outcomes.push((site, site_info.kind, SiteOutcome::Speculative { fused, guard }));
+                        outcomes.push((
+                            site,
+                            site_info.kind,
+                            SiteOutcome::Speculative { fused, guard },
+                        ));
                     }
                     None => {
                         ledger.record_retained();
@@ -270,6 +278,7 @@ fn erase_proven(
 // CEP:ASSUMES The plan was produced for this site by crate::solve.
 // CEP:COST O(|N|) per insertion or fusion.
 // CEP:EVIDENCE cargo test -p vortex-aegis
+#[allow(clippy::too_many_arguments)]
 fn apply_speculative(
     graph: &mut vortex_ir::Graph,
     checks: &mut CheckMap,
@@ -282,19 +291,17 @@ fn apply_speculative(
 ) -> Option<(bool, NodeId)> {
     let region = site_info.region;
     match plan {
-        SpecPlan::Fuse { guard, facts, scope } => {
+        SpecPlan::Fuse {
+            guard,
+            facts,
+            scope,
+        } => {
             if !state_reaches(graph, guard, site, region) {
                 return None;
             }
             let members = fuse_member(graph, checks, guard, site, region)?;
             let family = guard_family_of(site_info)?;
-            ledger.record_speculative(
-                site,
-                CheckSummary::of(site_info),
-                family,
-                facts,
-                scope,
-            );
+            ledger.record_speculative(site, CheckSummary::of(site_info), family, facts, scope);
             guards.add_protected(guard, members);
             Some((true, guard))
         }
@@ -319,7 +326,7 @@ fn apply_speculative(
             };
             guards.insert(Guard {
                 node: guard,
-                family: family.clone(),
+                family,
                 predicate,
                 barrier: true,
                 protected: consumers,
