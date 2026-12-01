@@ -103,7 +103,7 @@ impl DsloCategories {
     // CEP:EVIDENCE cargo test -p vortex-t1
     pub fn capture_writer(&mut self, method: u32, field_off: usize, thread: u64) {
         self.capture_seq += 1;
-        if self.capture_seq % WRITER_SAMPLE_INTERVAL != 0 {
+        if !self.capture_seq.is_multiple_of(WRITER_SAMPLE_INTERVAL) {
             return;
         }
         self.writers.entry(method).or_default().insert(
@@ -153,6 +153,13 @@ impl DsloCategories {
 mod tests {
     use super::*;
 
+    // CEP:WHAT Field co-access pairs are normalized (unordered) and counted per method.
+    // CEP:WHY The owned extension must fail loudly when its invariant breaks.
+    // CEP:STATUS complete
+    // CEP:FAILURE A failing assertion aborts the test binary.
+    // CEP:ASSUMES None.
+    // CEP:COST O(1).
+    // CEP:EVIDENCE cargo test -p vortex-t1
     #[test]
     fn coaccess_pairs_are_normalized_and_counted() {
         let mut c = DsloCategories::new();
@@ -163,6 +170,13 @@ mod tests {
         assert_eq!(c.coaccess_count(2, 0, 8), 0);
     }
 
+    // CEP:WHAT Writer capture is sampled at the documented interval.
+    // CEP:WHY The owned extension must fail loudly when its invariant breaks.
+    // CEP:STATUS complete
+    // CEP:FAILURE A failing assertion aborts the test binary.
+    // CEP:ASSUMES None.
+    // CEP:COST O(1).
+    // CEP:EVIDENCE cargo test -p vortex-t1
     #[test]
     fn writer_capture_is_sampled() {
         let mut c = DsloCategories::new();

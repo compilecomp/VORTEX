@@ -306,6 +306,13 @@ impl TokenTables {
 mod tests {
     use super::*;
 
+    // CEP:WHAT Identity tokens are assigned lazily and stay stable per object.
+    // CEP:WHY The owned extension must fail loudly when its invariant breaks.
+    // CEP:STATUS complete
+    // CEP:FAILURE A failing assertion aborts the test binary.
+    // CEP:ASSUMES None.
+    // CEP:COST O(1).
+    // CEP:EVIDENCE cargo test -p vortex-runtime
     #[test]
     fn token_assignment_is_lazy_and_stable() {
         let mut t = TokenTables::new();
@@ -315,6 +322,13 @@ mod tests {
         assert_ne!(t.identity_token(0x2000), tok);
     }
 
+    // CEP:WHAT Retargeting preserves the registered side-table entries.
+    // CEP:WHY The owned extension must fail loudly when its invariant breaks.
+    // CEP:STATUS complete
+    // CEP:FAILURE A failing assertion aborts the test binary.
+    // CEP:ASSUMES None.
+    // CEP:COST O(1).
+    // CEP:EVIDENCE cargo test -p vortex-runtime
     #[test]
     fn retarget_preserves_registries() {
         let mut t = TokenTables::new();
@@ -325,6 +339,13 @@ mod tests {
         assert_eq!(t.weak_slot_of(tok), Ok(Some(0x777)));
     }
 
+    // CEP:WHAT Releasing freed objects prunes every registry entry for them.
+    // CEP:WHY The owned extension must fail loudly when its invariant breaks.
+    // CEP:STATUS complete
+    // CEP:FAILURE A failing assertion aborts the test binary.
+    // CEP:ASSUMES None.
+    // CEP:COST O(1).
+    // CEP:EVIDENCE cargo test -p vortex-runtime
     #[test]
     fn release_freed_prunes_all_state() {
         let mut t = TokenTables::new();

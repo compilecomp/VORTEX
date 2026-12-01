@@ -278,7 +278,7 @@ impl ProfileSlots {
             return;
         }
         self.writer_seq += 1;
-        if self.writer_seq % WRITER_SAMPLE_INTERVAL != 0 {
+        if !self.writer_seq.is_multiple_of(WRITER_SAMPLE_INTERVAL) {
             return;
         }
         self.last_writer[site].insert(

@@ -1,0 +1,197 @@
+{
+  "CAMT-a01": {
+    "domain": "CAMT",
+    "function": "gather_cost_cycles",
+    "path": "crates/vortex-camt/src/hierarchy.rs"
+  },
+  "CAMT-a02": {
+    "domain": "CAMT",
+    "function": "iteration_headroom_bytes",
+    "path": "crates/vortex-camt/src/hierarchy.rs"
+  },
+  "CAMT-a03": {
+    "domain": "CAMT",
+    "function": "variant_for_reuse_distance",
+    "path": "crates/vortex-camt/src/hierarchy.rs"
+  },
+  "CAMT-a04": {
+    "domain": "CAMT",
+    "function": "wide_load_cost_cycles",
+    "path": "crates/vortex-camt/src/hierarchy.rs"
+  },
+  "CAMT-a05": {
+    "domain": "CAMT",
+    "function": "extract_shape",
+    "path": "crates/vortex-camt/src/shape.rs"
+  },
+  "CAMT-a06": {
+    "domain": "CAMT",
+    "function": "widening_legality",
+    "path": "crates/vortex-camt/src/gsc.rs"
+  },
+  "CAMT-a07": {
+    "domain": "CAMT",
+    "function": "scatter_ordering_legality",
+    "path": "crates/vortex-camt/src/gsc.rs"
+  },
+  "CAMT-a08": {
+    "domain": "CAMT",
+    "function": "coalesce",
+    "path": "crates/vortex-camt/src/gsc.rs"
+  },
+  "CAMT-a09": {
+    "domain": "CAMT",
+    "function": "coalesce_affine",
+    "path": "crates/vortex-camt/src/gsc.rs"
+  },
+  "CAMT-a10": {
+    "domain": "CAMT",
+    "function": "coalesce_indexed",
+    "path": "crates/vortex-camt/src/gsc.rs"
+  },
+  "CAMT-a11": {
+    "domain": "CAMT",
+    "function": "stride_is_stable",
+    "path": "crates/vortex-camt/src/spp.rs"
+  },
+  "CAMT-a12": {
+    "domain": "CAMT",
+    "function": "prefetch_distance",
+    "path": "crates/vortex-camt/src/spp.rs"
+  },
+  "CAMT-a13": {
+    "domain": "CAMT",
+    "function": "distance_plan",
+    "path": "crates/vortex-camt/src/spp.rs"
+  },
+  "CAMT-a14": {
+    "domain": "CAMT",
+    "function": "plan_prefetches",
+    "path": "crates/vortex-camt/src/spp.rs"
+  },
+  "CAMT-a15": {
+    "domain": "CAMT",
+    "function": "requalification_step",
+    "path": "crates/vortex-camt/src/spp.rs"
+  },
+  "CAMT-a16": {
+    "domain": "CAMT",
+    "function": "layout_pinned",
+    "path": "crates/vortex-camt/src/dslo.rs"
+  },
+  "CAMT-a17": {
+    "domain": "CAMT",
+    "function": "affinity_weights",
+    "path": "crates/vortex-camt/src/dslo.rs"
+  },
+  "CAMT-a18": {
+    "domain": "CAMT",
+    "function": "pack_lines",
+    "path": "crates/vortex-camt/src/dslo.rs"
+  },
+  "CAMT-a19": {
+    "domain": "CAMT",
+    "function": "split_hot_cold",
+    "path": "crates/vortex-camt/src/dslo.rs"
+  },
+  "CAMT-a20": {
+    "domain": "CAMT",
+    "function": "false_sharing_plan",
+    "path": "crates/vortex-camt/src/dslo.rs"
+  },
+  "CAMT-a21": {
+    "domain": "CAMT",
+    "function": "soa_plan",
+    "path": "crates/vortex-camt/src/dslo.rs"
+  },
+  "CAMT-a22": {
+    "domain": "CAMT",
+    "function": "apply_layout_transformation",
+    "path": "crates/vortex-camt/src/dslo.rs"
+  },
+  "CAMT-a23": {
+    "domain": "CAMT",
+    "function": "run_camt",
+    "path": "crates/vortex-camt/src/lib.rs"
+  },
+  "CAMT-a24": {
+    "domain": "CAMT",
+    "function": "inv1_bounds_proof_discipline",
+    "path": "crates/vortex-camt/tests/camt.rs"
+  },
+  "CAMT-a25": {
+    "domain": "CAMT",
+    "function": "inv2_masked_lane_discipline",
+    "path": "crates/vortex-camt/tests/camt.rs"
+  },
+  "CAMT-a26": {
+    "domain": "CAMT",
+    "function": "inv3_alias_safety_of_reordering",
+    "path": "crates/vortex-camt/tests/camt.rs"
+  },
+  "CAMT-a27": {
+    "domain": "CAMT",
+    "function": "inv4_prefetch_purity_and_conditions",
+    "path": "crates/vortex-camt/tests/camt.rs"
+  },
+  "CAMT-a28": {
+    "domain": "CAMT",
+    "function": "inv5_pinning_totality",
+    "path": "crates/vortex-camt/tests/camt.rs"
+  },
+  "CAMT-a29": {
+    "domain": "CAMT",
+    "function": "inv6_version_coherence",
+    "path": "crates/vortex-camt/tests/camt.rs"
+  },
+  "CAMT-a30": {
+    "domain": "CAMT",
+    "function": "inv7_budget_compliance",
+    "path": "crates/vortex-camt/tests/camt.rs"
+  },
+  "CAMT-a31": {
+    "domain": "CAMT",
+    "function": "neg_unproven_widening_refused",
+    "path": "crates/vortex-camt/tests/camt.rs"
+  },
+  "CAMT-a32": {
+    "domain": "CAMT",
+    "function": "neg_interior_mask_without_fault_suppress_refused",
+    "path": "crates/vortex-camt/tests/camt.rs"
+  },
+  "CAMT-a33": {
+    "domain": "CAMT",
+    "function": "neg_reference_elements_refused",
+    "path": "crates/vortex-camt/tests/camt.rs"
+  },
+  "CAMT-a34": {
+    "domain": "CAMT",
+    "function": "neg_pinned_memory_refused",
+    "path": "crates/vortex-camt/tests/camt.rs"
+  },
+  "CAMT-a35": {
+    "domain": "CAMT",
+    "function": "neg_unsafe_reorder_refused",
+    "path": "crates/vortex-camt/tests/camt.rs"
+  },
+  "CAMT-a36": {
+    "domain": "CAMT",
+    "function": "neg_budget_overrun_disables",
+    "path": "crates/vortex-camt/tests/camt.rs"
+  },
+  "CAMT-a37": {
+    "domain": "CAMT",
+    "function": "neg_pinned_layout_never_transformed",
+    "path": "crates/vortex-camt/tests/camt.rs"
+  },
+  "CAMT-a38": {
+    "domain": "CAMT",
+    "function": "run_camt_pipeline_aggregates",
+    "path": "crates/vortex-camt/tests/camt.rs"
+  },
+  "CAMT-a39": {
+    "domain": "CAMT",
+    "function": "dslo_transformations_static_contract",
+    "path": "crates/vortex-camt/tests/camt.rs"
+  }
+}

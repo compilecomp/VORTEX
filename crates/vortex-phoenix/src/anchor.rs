@@ -26,9 +26,7 @@ use std::collections::BTreeSet;
 
 use vortex_tier::Tier;
 
-use crate::frame::{
-    live_set_equal, sort_live, tokens_compatible, FrameState, LiveVar, StateToken,
-};
+use crate::frame::{live_set_equal, sort_live, tokens_compatible, FrameState, LiveVar, StateToken};
 use crate::stub::{emit_stub, ResumeStub, StubError};
 
 /// The role an anchor plays in the old or new code.
@@ -87,7 +85,11 @@ impl FrameExpectation {
     // CEP:COST O(n log n) for the sorts.
     // CEP:EVIDENCE cargo test -p vortex-phoenix
     pub fn new(live: Vec<LiveVar>, tokens: Vec<StateToken>) -> FrameExpectation {
-        FrameExpectation { live: sorted_live(live), tokens: sorted_tokens(tokens), single_frame: true }
+        FrameExpectation {
+            live: sorted_live(live),
+            tokens: sorted_tokens(tokens),
+            single_frame: true,
+        }
     }
 
     /// An anchor that would need a multi-frame call continuation.
@@ -99,7 +101,11 @@ impl FrameExpectation {
     // CEP:COST O(n log n) for the sorts.
     // CEP:EVIDENCE cargo test -p vortex-phoenix
     pub fn multi(live: Vec<LiveVar>, tokens: Vec<StateToken>) -> FrameExpectation {
-        FrameExpectation { live: sorted_live(live), tokens: sorted_tokens(tokens), single_frame: false }
+        FrameExpectation {
+            live: sorted_live(live),
+            tokens: sorted_tokens(tokens),
+            single_frame: false,
+        }
     }
 }
 
@@ -128,7 +134,12 @@ impl NewAnchor {
     // CEP:COST O(1).
     // CEP:EVIDENCE cargo test -p vortex-phoenix
     pub fn bare(id: u32) -> NewAnchor {
-        NewAnchor { id, role: AnchorRole::Safepoint, tier: Tier::T0, expectation: None }
+        NewAnchor {
+            id,
+            role: AnchorRole::Safepoint,
+            tier: Tier::T0,
+            expectation: None,
+        }
     }
 
     /// An anchor with a state expectation.
@@ -140,7 +151,12 @@ impl NewAnchor {
     // CEP:COST O(1).
     // CEP:EVIDENCE cargo test -p vortex-phoenix
     pub fn resumable(id: u32, tier: Tier, expectation: FrameExpectation) -> NewAnchor {
-        NewAnchor { id, role: AnchorRole::Safepoint, tier, expectation: Some(expectation) }
+        NewAnchor {
+            id,
+            role: AnchorRole::Safepoint,
+            tier,
+            expectation: Some(expectation),
+        }
     }
 }
 
@@ -297,7 +313,9 @@ impl MigrationMap {
             .filter(|e| e.old_anchor == frame.anchor)
             .collect();
         if candidates.is_empty() {
-            return FrameDecision::MaterializeT0 { reason: T0Reason::NoMappedAnchor };
+            return FrameDecision::MaterializeT0 {
+                reason: T0Reason::NoMappedAnchor,
+            };
         }
         let mut first_failure = T0Reason::NotDerivable;
         for edge in candidates {
@@ -319,12 +337,20 @@ impl MigrationMap {
             let tokens_ok = tokens_compatible(&frame.tokens, &expected.tokens);
             if live_ok && tokens_ok {
                 if let Some(stub) = self.stubs.values().find(|s| s.new_anchor == anchor.id) {
-                    return FrameDecision::Certified { stub_id: stub.stub_id, new_anchor: anchor.id };
+                    return FrameDecision::Certified {
+                        stub_id: stub.stub_id,
+                        new_anchor: anchor.id,
+                    };
                 }
             }
-            first_failure = T0Reason::CertificateFailed { live_set: live_ok, tokens: tokens_ok };
+            first_failure = T0Reason::CertificateFailed {
+                live_set: live_ok,
+                tokens: tokens_ok,
+            };
         }
-        FrameDecision::MaterializeT0 { reason: first_failure }
+        FrameDecision::MaterializeT0 {
+            reason: first_failure,
+        }
     }
 
     /// The old anchors (from the swap's anchor list) that carry no map
@@ -438,7 +464,10 @@ pub fn build_migration_map(
     let mut edges = Vec::new();
     for old in diff.old_anchors() {
         for new_anchor in diff.targets(old) {
-            edges.push(MapEdge { old_anchor: old, new_anchor: *new_anchor });
+            edges.push(MapEdge {
+                old_anchor: old,
+                new_anchor: *new_anchor,
+            });
         }
     }
     let mut stubs = BTreeMap::new();

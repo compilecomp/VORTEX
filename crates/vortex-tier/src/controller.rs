@@ -470,7 +470,11 @@ impl Controller {
     // CEP:COST O(1).
     // CEP:EVIDENCE cargo test -p vortex-tier
     pub fn deadline_enforced(&self) -> bool {
-        self.inner.lock().expect("controller lock").deadline.is_some()
+        self.inner
+            .lock()
+            .expect("controller lock")
+            .deadline
+            .is_some()
     }
 
     /// Waits until a request reaches Installed or Cancelled.
@@ -671,7 +675,11 @@ fn compile_with_checkpoints(req: &Request, budget: &mut Option<CompileBudget>) -
             }
         };
         match action {
-            CheckpointAction::Continue => {}
+            CheckpointAction::Continue => {
+                // Intentional no-op: the quantum has not
+                // expired, so compilation proceeds without
+                // state changes.
+            }
             CheckpointAction::Quarantine => return false,
             CheckpointAction::ExpiredInstallOnTimeout => {
                 // Deadline expired; the host opted into install-on-
@@ -686,6 +694,13 @@ fn compile_with_checkpoints(req: &Request, budget: &mut Option<CompileBudget>) -
 mod deadline_tests {
     use super::*;
 
+    // CEP:WHAT An expired deadline quarantines the compile instead of installing it.
+    // CEP:WHY The owned extension must fail loudly when its invariant breaks.
+    // CEP:STATUS complete
+    // CEP:FAILURE A failing assertion aborts the test binary.
+    // CEP:ASSUMES None.
+    // CEP:COST O(1).
+    // CEP:EVIDENCE cargo test -p vortex-tier
     #[test]
     fn expired_deadline_quarantines_compile() {
         let c = Controller::new(1);
@@ -698,6 +713,13 @@ mod deadline_tests {
         c.shutdown();
     }
 
+    // CEP:WHAT With the timeout opt-in, an expired compile installs and its outcome is recorded.
+    // CEP:WHY The owned extension must fail loudly when its invariant breaks.
+    // CEP:STATUS complete
+    // CEP:FAILURE A failing assertion aborts the test binary.
+    // CEP:ASSUMES None.
+    // CEP:COST O(1).
+    // CEP:EVIDENCE cargo test -p vortex-tier
     #[test]
     fn install_on_timeout_optin_installs_expired_compile() {
         let c = Controller::new(1);
@@ -709,6 +731,13 @@ mod deadline_tests {
         c.shutdown();
     }
 
+    // CEP:WHAT Without a deadline policy, compiles install as before.
+    // CEP:WHY The owned extension must fail loudly when its invariant breaks.
+    // CEP:STATUS complete
+    // CEP:FAILURE A failing assertion aborts the test binary.
+    // CEP:ASSUMES None.
+    // CEP:COST O(1).
+    // CEP:EVIDENCE cargo test -p vortex-tier
     #[test]
     fn without_policy_compiles_install_as_before() {
         let c = Controller::new(1);

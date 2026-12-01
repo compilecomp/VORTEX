@@ -1,0 +1,127 @@
+{
+  "PHOENIX-a01": {
+    "domain": "PHOENIX",
+    "function": "plan_transfers",
+    "path": "crates/vortex-phoenix/src/stub.rs"
+  },
+  "PHOENIX-a02": {
+    "domain": "PHOENIX",
+    "function": "emit_stub",
+    "path": "crates/vortex-phoenix/src/stub.rs"
+  },
+  "PHOENIX-a03": {
+    "domain": "PHOENIX",
+    "function": "build_migration_map",
+    "path": "crates/vortex-phoenix/src/anchor.rs"
+  },
+  "PHOENIX-a04": {
+    "domain": "PHOENIX",
+    "function": "decide",
+    "path": "crates/vortex-phoenix/src/anchor.rs"
+  },
+  "PHOENIX-a05": {
+    "domain": "PHOENIX",
+    "function": "migrate_frames",
+    "path": "crates/vortex-phoenix/src/migrate.rs"
+  },
+  "PHOENIX-a06": {
+    "domain": "PHOENIX",
+    "function": "recount",
+    "path": "crates/vortex-phoenix/src/residency.rs"
+  },
+  "PHOENIX-a07": {
+    "domain": "PHOENIX",
+    "function": "compose_decision",
+    "path": "crates/vortex-phoenix/src/anchor.rs"
+  },
+  "PHOENIX-a08": {
+    "domain": "PHOENIX",
+    "function": "request_swap",
+    "path": "crates/vortex-phoenix/src/pipeline.rs"
+  },
+  "PHOENIX-a09": {
+    "domain": "PHOENIX",
+    "function": "publish",
+    "path": "crates/vortex-phoenix/src/pipeline.rs"
+  },
+  "PHOENIX-a10": {
+    "domain": "PHOENIX",
+    "function": "at_safepoint",
+    "path": "crates/vortex-phoenix/src/pipeline.rs"
+  },
+  "PHOENIX-a11": {
+    "domain": "PHOENIX",
+    "function": "invariant1_totality_and_coverage_gaps",
+    "path": "crates/vortex-phoenix/tests/phoenix.rs"
+  },
+  "PHOENIX-a12": {
+    "domain": "PHOENIX",
+    "function": "invariant2_state_equivalence_certificates",
+    "path": "crates/vortex-phoenix/tests/phoenix.rs"
+  },
+  "PHOENIX-a13": {
+    "domain": "PHOENIX",
+    "function": "invariant3_barrier_deferral_recorded",
+    "path": "crates/vortex-phoenix/tests/phoenix.rs"
+  },
+  "PHOENIX-a14": {
+    "domain": "PHOENIX",
+    "function": "invariant4_publication_atomicity_interleaved",
+    "path": "crates/vortex-phoenix/tests/phoenix.rs"
+  },
+  "PHOENIX-a15": {
+    "domain": "PHOENIX",
+    "function": "invariant5_no_monitor_migration",
+    "path": "crates/vortex-phoenix/tests/phoenix.rs"
+  },
+  "PHOENIX-a16": {
+    "domain": "PHOENIX",
+    "function": "invariant6_region_locality",
+    "path": "crates/vortex-phoenix/tests/phoenix.rs"
+  },
+  "PHOENIX-a17": {
+    "domain": "PHOENIX",
+    "function": "negative_drain_refusal_and_serialization",
+    "path": "crates/vortex-phoenix/tests/phoenix.rs"
+  },
+  "PHOENIX-a18": {
+    "domain": "PHOENIX",
+    "function": "negative_static_validation_aborts",
+    "path": "crates/vortex-phoenix/tests/phoenix.rs"
+  },
+  "PHOENIX-a19": {
+    "domain": "PHOENIX",
+    "function": "negative_stub_emission_refusals",
+    "path": "crates/vortex-phoenix/tests/phoenix.rs"
+  },
+  "PHOENIX-a20": {
+    "domain": "PHOENIX",
+    "function": "negative_certificate_mismatch_refuses_reentry",
+    "path": "crates/vortex-phoenix/tests/phoenix.rs"
+  },
+  "PHOENIX-a21": {
+    "domain": "PHOENIX",
+    "function": "scenario_natural_exit_preserves_results",
+    "path": "crates/vortex-phoenix/tests/phoenix.rs"
+  },
+  "PHOENIX-a22": {
+    "domain": "PHOENIX",
+    "function": "scenario_cert_mismatch_routes_t0",
+    "path": "crates/vortex-phoenix/tests/phoenix.rs"
+  },
+  "PHOENIX-a23": {
+    "domain": "PHOENIX",
+    "function": "scenario_atomic_publication",
+    "path": "crates/vortex-phoenix/tests/phoenix.rs"
+  },
+  "PHOENIX-a24": {
+    "domain": "PHOENIX",
+    "function": "residency_triple_gates_reclaim",
+    "path": "crates/vortex-phoenix/tests/phoenix.rs"
+  },
+  "PHOENIX-a25": {
+    "domain": "PHOENIX",
+    "function": "chaining_composes_decisions",
+    "path": "crates/vortex-phoenix/tests/phoenix.rs"
+  }
+}

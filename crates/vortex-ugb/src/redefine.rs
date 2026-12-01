@@ -249,16 +249,14 @@ pub fn redefine_unit(
         });
     }
     let mut seen: Vec<u64> = Vec::new();
-    for claim in &event.claims {
-        if let Some(id) = claim {
-            if !old.ids.iter().any(|have| have.0 == *id) {
-                return Err(RedefineError::UnknownPreservedId { id: *id });
-            }
-            if seen.contains(id) {
-                return Err(RedefineError::DuplicatePreservedId { id: *id });
-            }
-            seen.push(*id);
+    for id in event.claims.iter().flatten() {
+        if !old.ids.iter().any(|have| have.0 == *id) {
+            return Err(RedefineError::UnknownPreservedId { id: *id });
         }
+        if seen.contains(id) {
+            return Err(RedefineError::DuplicatePreservedId { id: *id });
+        }
+        seen.push(*id);
     }
     let mut diff = IdDiff::default();
     let mut new_ids: Vec<InstrId> = Vec::with_capacity(event.claims.len());
@@ -279,7 +277,7 @@ pub fn redefine_unit(
         }
     }
     for have in &old.ids {
-        if !event.claims.iter().any(|c| c.map_or(false, |v| v == have.0)) {
+        if !event.claims.iter().any(|c| c.is_some_and(|v| v == have.0)) {
             diff.retired.push(*have);
         }
     }
@@ -359,6 +357,7 @@ mod tests {
     // CEP:ASSUMES None.
     // CEP:COST O(1).
     // CEP:EVIDENCE cargo test -p vortex-ugb
+    // CEP:ID: IR-z18
     #[test]
     fn preserved_keep_ids_and_inserts_mint_fresh() {
         let old_unit = method_of(&[Instr::new(Op::Nop, vec![]), Instr::new(Op::Nop, vec![])]);
@@ -407,6 +406,7 @@ mod tests {
     // CEP:ASSUMES None.
     // CEP:COST O(1).
     // CEP:EVIDENCE cargo test -p vortex-ugb
+    // CEP:ID: IR-z19
     #[test]
     fn violations_reject() {
         let old_unit = method_of(&[Instr::new(Op::Nop, vec![])]);
@@ -423,8 +423,12 @@ mod tests {
             .expect("single ok");
         let _ = e;
         let two_same = method_of(&[Instr::new(Op::Nop, vec![]), Instr::new(Op::Nop, vec![])]);
-        let e = redefine_unit(&old, &two_same, &Redefinition::from_claims(vec![Some(0), Some(0)]))
-            .expect_err("duplicate preserve");
+        let e = redefine_unit(
+            &old,
+            &two_same,
+            &Redefinition::from_claims(vec![Some(0), Some(0)]),
+        )
+        .expect_err("duplicate preserve");
         assert!(matches!(e, RedefineError::DuplicatePreservedId { id: 0 }));
     }
 

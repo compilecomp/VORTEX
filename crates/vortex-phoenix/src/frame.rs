@@ -120,7 +120,7 @@ impl FrameState {
     // CEP:ASSUMES None.
     // CEP:COST O(n log n) for the sort.
     // CEP:EVIDENCE cargo test -p vortex-phoenix
-    pub fn with_live(mut self, live: Vec<LiveVar>) -> FrameState {
+    pub fn with_live(mut self, mut live: Vec<LiveVar>) -> FrameState {
         sort_live(&mut live);
         self.live = live;
         self
@@ -134,7 +134,7 @@ impl FrameState {
     // CEP:ASSUMES None.
     // CEP:COST O(n log n) for the sort.
     // CEP:EVIDENCE cargo test -p vortex-phoenix
-    pub fn with_tokens(mut self, tokens: Vec<StateToken>) -> FrameState {
+    pub fn with_tokens(mut self, mut tokens: Vec<StateToken>) -> FrameState {
         tokens.sort();
         self.tokens = tokens;
         self
@@ -148,7 +148,7 @@ impl FrameState {
     // CEP:ASSUMES None.
     // CEP:COST O(n log n) for the sort.
     // CEP:EVIDENCE cargo test -p vortex-phoenix
-    pub fn with_monitors(mut self, monitors: Vec<u64>) -> FrameState {
+    pub fn with_monitors(mut self, mut monitors: Vec<u64>) -> FrameState {
         monitors.sort();
         self.held_monitors = monitors;
         self
@@ -188,7 +188,11 @@ impl FrameState {
     // CEP:ASSUMES None.
     // CEP:COST O(n log n) per list for the sort.
     // CEP:EVIDENCE cargo test -p vortex-phoenix
-    pub fn with_refs(mut self, return_into: Vec<CodeRef>, ffi_resume: Vec<CodeRef>) -> FrameState {
+    pub fn with_refs(
+        mut self,
+        mut return_into: Vec<CodeRef>,
+        mut ffi_resume: Vec<CodeRef>,
+    ) -> FrameState {
         return_into.sort();
         ffi_resume.sort();
         self.return_into = return_into;
@@ -313,9 +317,21 @@ mod tests {
     // CEP:EVIDENCE cargo test -p vortex-phoenix
     #[test]
     fn live_set_ignores_slots() {
-        let a = vec![LiveVar { slot: 3, name: "x".into(), ty: Type::Int64 }];
-        let b = vec![LiveVar { slot: 9, name: "x".into(), ty: Type::Int64 }];
-        let c = vec![LiveVar { slot: 3, name: "x".into(), ty: Type::Int32 }];
+        let a = vec![LiveVar {
+            slot: 3,
+            name: "x".into(),
+            ty: Type::Int64,
+        }];
+        let b = vec![LiveVar {
+            slot: 9,
+            name: "x".into(),
+            ty: Type::Int64,
+        }];
+        let c = vec![LiveVar {
+            slot: 3,
+            name: "x".into(),
+            ty: Type::Int32,
+        }];
         assert!(live_set_equal(&a, &b));
         assert!(!live_set_equal(&a, &c));
     }
@@ -330,7 +346,10 @@ mod tests {
     // CEP:EVIDENCE cargo test -p vortex-phoenix
     #[test]
     fn tokens_require_exact_sets() {
-        let tok = |r: u32, e: Effect| StateToken { region_class: r, effect: e };
+        let tok = |r: u32, e: Effect| StateToken {
+            region_class: r,
+            effect: e,
+        };
         let old = vec![tok(1, Effect::MemWrite)];
         let same = vec![tok(1, Effect::MemWrite)];
         let extra = vec![tok(1, Effect::MemWrite), tok(2, Effect::MemRead)];

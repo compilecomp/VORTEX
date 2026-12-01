@@ -1,0 +1,37 @@
+{
+  "JIT-z11": {
+    "domain": "JIT",
+    "function": "prefetch_budget_bytes_per_cycle",
+    "path": "crates/vortex-opt/src/tmd.rs"
+  },
+  "JIT-z12": {
+    "domain": "JIT",
+    "function": "access_cost",
+    "path": "crates/vortex-opt/src/tmd.rs"
+  },
+  "JIT-z13": {
+    "domain": "JIT",
+    "function": "build_dependencies_with_guards",
+    "path": "crates/vortex-opt/src/sched.rs"
+  },
+  "JIT-z14": {
+    "domain": "JIT",
+    "function": "validate_with_guards",
+    "path": "crates/vortex-opt/src/sched.rs"
+  },
+  "JIT-z15": {
+    "domain": "JIT",
+    "function": "tables_are_concrete_and_coverage_matches_classes",
+    "path": "crates/vortex-opt/src/tmd.rs"
+  },
+  "JIT-z16": {
+    "domain": "JIT",
+    "function": "cost_model_and_bandwidth_budget",
+    "path": "crates/vortex-opt/src/tmd.rs"
+  },
+  "JIT-z17": {
+    "domain": "JIT",
+    "function": "guard_barrier_never_reorders",
+    "path": "crates/vortex-opt/tests/guard_reorder.rs"
+  }
+}

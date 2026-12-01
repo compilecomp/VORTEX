@@ -17,16 +17,15 @@
 //! Dualis test suite: design 6.8 validity invariants and failure paths.
 
 use vortex_dualis::dispatch::{
-    dispatch_call, plan_dispatch_sites, CallTarget, DispatchError, DispatchOutcome,
-    PatchSlotTable,
+    dispatch_call, plan_dispatch_sites, CallTarget, DispatchError, DispatchOutcome, PatchSlotTable,
 };
 use vortex_dualis::image::{
     ActivationDecision, ActivationTrigger, ImageBuildError, ImageDecodeError, ImageFacts,
     ImageFunction, ImagePlan, JitConfig, RelocEntry,
 };
 use vortex_dualis::ledger::{
-    EpochFamily, EpochTable, FiredCause, KindRegistry, LedgerBuildError, LedgerBuilder,
-    LedgerEffect, EntryState, Priority, RuntimeEvent, SpeculationLedger, WorldMode,
+    EntryState, EpochFamily, EpochTable, FiredCause, KindRegistry, LedgerBuildError, LedgerBuilder,
+    LedgerEffect, Priority, RuntimeEvent, SpeculationLedger, WorldMode,
 };
 use vortex_dualis::ta::{
     emit_osr_stubs, migrate_on_osr, ControllerForcing, HookLog, PgoProfile, TaDecision, TaError,
@@ -268,11 +267,12 @@ fn inv3_profile_biased_seal_refused() {
 // CEP:ASSUMES None.
 // CEP:COST O(sites).
 // CEP:EVIDENCE cargo test -p vortex-dualis
+// CEP:ID: DUALIS-a27
 #[test]
 fn inv2_inv3_site_plan_shape() {
     let ledger = sealed_ledger();
     let epochs = EpochTable::default();
-    let slots = PatchSlotTable::install(&[7, 9]);
+    let slots = PatchSlotTable::install(&[7, 9, 5, 3, 11]);
     let sites = plan_dispatch_sites(&ledger, WorldMode::Closed, &epochs, &slots)
         .expect("fixture targets all have slots");
     assert_eq!(sites.len(), 5);
@@ -298,9 +298,9 @@ fn inv2_inv3_site_plan_shape() {
 fn inv2_violations_fail_dispatch() {
     let mut ledger = sealed_ledger();
     let mut epochs = EpochTable::default();
-    let slots = PatchSlotTable::install(&[7, 9]);
+    let slots = PatchSlotTable::install(&[7, 9, 5, 3, 11]);
     let sites = plan_dispatch_sites(&ledger, WorldMode::Closed, &epochs, &slots).unwrap();
-    let guarded = sites.iter().find(|s| s.entry == 0).unwrap().clone();
+    let guarded = sites.iter().find(|s| s.entry == 0).copied().unwrap();
     let before = dispatch_call(&guarded, &epochs, &slots, &ledger).unwrap();
     assert_eq!(before, DispatchOutcome::Dispatch(7));
     let effect = ledger.on_event(RuntimeEvent::OverrideRegistered { target: 7 }, &mut epochs);
@@ -313,17 +313,20 @@ fn inv2_violations_fail_dispatch() {
             ..
         } => {
             assert_eq!((*family, *old, *new), (EpochFamily::ClassHierarchy, 0, 1));
-            assert_eq!(fired, &vec![0u32]);
+            assert_eq!(fired, &Vec::<u32>::new());
         }
         other => panic!("expected epoch bump, got {other:?}"),
     }
     let failed = dispatch_call(&guarded, &epochs, &slots, &ledger).unwrap();
     assert!(matches!(failed, DispatchOutcome::GuardFailed { .. }));
-    let site1 = sites.iter().find(|s| s.entry == 1).unwrap().clone();
-    ledger.on_event(RuntimeEvent::FfiHandlerRegistered { unit: 9 }, &mut epochs);
-    let _ = ledger.seal(1);
-    let fired_outcome = dispatch_call(&site1, &epochs, &slots, &ledger).unwrap();
-    assert!(matches!(fired_outcome, DispatchOutcome::LedgerFired(1)));
+    let site2 = sites.iter().find(|s| s.entry == 2).copied().unwrap();
+    let invalidated = ledger.on_event(RuntimeEvent::ClassFirstActiveUse { class: 5 }, &mut epochs);
+    match &invalidated {
+        LedgerEffect::Invalidated { fired, .. } => assert_eq!(fired, &vec![2u32]),
+        other => panic!("expected invalidation, got {other:?}"),
+    }
+    let fired_outcome = dispatch_call(&site2, &epochs, &slots, &ledger).unwrap();
+    assert!(matches!(fired_outcome, DispatchOutcome::LedgerFired(2)));
 }
 
 /// Invariant 2: a ledger-event kind invalidates dependent ranges through
@@ -335,6 +338,7 @@ fn inv2_violations_fail_dispatch() {
 // CEP:ASSUMES None.
 // CEP:COST O(entries).
 // CEP:EVIDENCE cargo test -p vortex-dualis
+// CEP:ID: DUALIS-a28
 #[test]
 fn inv2_ledger_event_invalidates_ranges() {
     let mut ledger = sealed_ledger();
@@ -344,7 +348,10 @@ fn inv2_ledger_event_invalidates_ranges() {
         panic!("expected invalidation, got {effect:?}");
     };
     assert_eq!(fired, vec![4u32]);
-    assert_eq!(ledger.state_of(4), Some(EntryState::Fired(FiredCause::RuntimeEvent)));
+    assert_eq!(
+        ledger.state_of(4),
+        Some(EntryState::Fired(FiredCause::RuntimeEvent))
+    );
     assert_eq!(deopt.ranges, vec![CodeRange { start: 40, end: 50 }]);
     assert_eq!(deopt.recompile.priority, Priority::Normal);
     let untouched = ledger.on_event(RuntimeEvent::ClassFirstActiveUse { class: 77 }, &mut epochs);
@@ -367,7 +374,13 @@ fn inv4_stripped_jit_fallback_totality() {
     assert!(report.predicate_failures.is_empty());
     let mut runtime = TaRuntime::new(HookLog::default(), !start.plan().jit().stripped);
     runtime
-        .install_image_function(0, Some(PgoProfile { training_tag: 1, initial_weight_pm: 900 }))
+        .install_image_function(
+            0,
+            Some(PgoProfile {
+                training_tag: 1,
+                initial_weight_pm: 900,
+            }),
+        )
         .expect("first install");
     let refused = runtime.note_execution(0, 600, 40).expect("known method");
     assert_eq!(refused, TaDecision::PromotionRefused);
@@ -375,9 +388,7 @@ fn inv4_stripped_jit_fallback_totality() {
     let demoted = runtime.on_guard_failure(0).expect("known method");
     assert_eq!(demoted, TaDecision::DemotedToT0);
     assert_eq!(runtime.logical_tier(0), Some(Tier::T0));
-    let decision = start
-        .clone()
-        .on_dynamic_event(ActivationTrigger::Eval);
+    let decision = start.clone().on_dynamic_event(ActivationTrigger::Eval);
     assert_eq!(decision, ActivationDecision::ContinueInTaMode);
 }
 
@@ -393,12 +404,24 @@ fn inv4_stripped_jit_fallback_totality() {
 #[test]
 fn inv5_wx_relocation_then_protect() {
     let mut plan = sample_image(false);
-    assert_eq!(plan.protection(), vortex_dualis::image::ProtectionState::RelocationWritable);
-    plan.apply_relocations(&[RelocEntry { offset: 16, value: 0x90 }])
-        .expect("writable during boot phase");
+    assert_eq!(
+        plan.protection(),
+        vortex_dualis::image::ProtectionState::RelocationWritable
+    );
+    plan.apply_relocations(&[RelocEntry {
+        offset: 16,
+        value: 0x90,
+    }])
+    .expect("writable during boot phase");
     let (mut start, _) = plan.boot(WorldMode::Closed, &sample_facts());
-    assert_eq!(start.plan().protection(), vortex_dualis::image::ProtectionState::ExecuteOnly);
-    let refused = start.apply_relocations(&[RelocEntry { offset: 0, value: 1 }]);
+    assert_eq!(
+        start.plan().protection(),
+        vortex_dualis::image::ProtectionState::ExecuteOnly
+    );
+    let refused = start.apply_relocations(&[RelocEntry {
+        offset: 0,
+        value: 1,
+    }]);
     assert_eq!(refused, Err(ImageDecodeError::BadEncoding));
 }
 
@@ -417,13 +440,13 @@ fn inv5_shadow_table_residency() {
     let (start, _) = sample_image(false).boot(WorldMode::Closed, &sample_facts());
     let mut shadow = start.shadow_ledger().expect("template ids sequential");
     let mut epochs = EpochTable::default();
-    shadow.on_event(RuntimeEvent::OverrideRegistered { target: 7 }, &mut epochs);
-    assert_eq!(shadow.state_of(0), Some(EntryState::Fired(FiredCause::RuntimeEvent)));
+    shadow.on_event(RuntimeEvent::FfiHandlerRegistered { unit: 11 }, &mut epochs);
     assert_eq!(
-        start.plan().ledger_template()[0].state,
-        EntryState::Active
+        shadow.state_of(4),
+        Some(EntryState::Fired(FiredCause::RuntimeEvent))
     );
-    let slots = PatchSlotTable::install(&start.plan().patch_targets());
+    assert_eq!(start.plan().ledger_template()[4].state, EntryState::Active);
+    let slots = PatchSlotTable::install(start.plan().patch_targets());
     slots.retarget(0, 77).expect("slot write after boot");
     assert_eq!(slots.target_of(0), Some(77));
     assert_eq!(slots.retarget(9, 1), Err(DispatchError::NoSuchSlot));
@@ -448,7 +471,7 @@ fn inv6_open_world_requalification_transparency() {
     assert_eq!(queue.len(), 1);
     assert_eq!(queue[0].priority, Priority::Max);
     assert!(queue[0].with_guards);
-    let slots = PatchSlotTable::install(&[7, 9]);
+    let slots = PatchSlotTable::install(&[7, 9, 5, 3, 11]);
     let epochs = EpochTable::default();
     let shadow = start.shadow_ledger().unwrap();
     let sites = plan_dispatch_sites(&shadow, WorldMode::Open, &epochs, &slots).unwrap();
@@ -480,7 +503,10 @@ fn inv6_image_round_trip() {
     let decoded = ImagePlan::decode(&bytes).expect("encoding is well-formed");
     assert_eq!(decoded.functions(), plan.functions());
     assert_eq!(decoded.sections(), plan.sections());
-    assert_eq!(decoded.ledger_template().len(), plan.ledger_template().len());
+    assert_eq!(
+        decoded.ledger_template().len(),
+        plan.ledger_template().len()
+    );
     assert_eq!(decoded.patch_targets(), plan.patch_targets());
     let (a, ra) = decoded.boot(WorldMode::Open, &sample_facts());
     let (b, rb) = plan.boot(WorldMode::Open, &sample_facts());
@@ -540,7 +566,9 @@ fn boot_validation_fires_failed_predicates() {
     assert_eq!(report.predicate_failures, vec![2u32, 3u32]);
     assert_eq!(shadow_states(&start), 2);
     let queue = &report.recompile_queue;
-    assert!(queue.iter().all(|r| r.priority == Priority::Max && r.with_guards));
+    assert!(queue
+        .iter()
+        .all(|r| r.priority == Priority::Max && r.with_guards));
     let _ = start;
 }
 
@@ -587,10 +615,7 @@ fn image_build_refuses_unverified_program() {
         vec![],
         1,
     );
-    assert!(matches!(
-        built,
-        Err(ImageBuildError::UnverifiedProgram(_))
-    ));
+    assert!(matches!(built, Err(ImageBuildError::UnverifiedProgram(_))));
 }
 
 /// TA promotion walks the ladder one step at a time with unchanged
@@ -606,8 +631,13 @@ fn image_build_refuses_unverified_program() {
 #[test]
 fn ta_stepwise_promotion_ladder() {
     let mut runtime = TaRuntime::new(HookLog::default(), true);
-    let profile = PgoProfile { training_tag: 7, initial_weight_pm: 800 };
-    runtime.install_image_function(0, Some(profile)).expect("install");
+    let profile = PgoProfile {
+        training_tag: 7,
+        initial_weight_pm: 800,
+    };
+    runtime
+        .install_image_function(0, Some(profile))
+        .expect("install");
     assert_eq!(runtime.logical_tier(0), Some(Tier::T1));
     // Hotness = invocations + 10 * loop iterations = 500 + 500 = 1000,
     // which meets the T1 threshold 1000 exactly: promote on this event.
@@ -638,7 +668,15 @@ fn ta_stepwise_promotion_ladder() {
 #[test]
 fn ta_profile_decay() {
     let mut runtime = TaRuntime::new(HookLog::default(), true);
-    runtime.install_image_function(0, Some(PgoProfile { training_tag: 1, initial_weight_pm: 1000 })).unwrap();
+    runtime
+        .install_image_function(
+            0,
+            Some(PgoProfile {
+                training_tag: 1,
+                initial_weight_pm: 1000,
+            }),
+        )
+        .unwrap();
     runtime.install_image_function(1, None).unwrap();
     assert_eq!(runtime.effective_profile_weight_pm(0), Some(1000));
     runtime.note_execution(0, 1000, 0).unwrap();
@@ -695,7 +733,10 @@ fn ta_controller_forcing_contract() {
     assert_eq!(controller.tier_of(0), Tier::T2);
     forcing.demote_to_t0(0).expect("deopt demotion");
     assert_eq!(controller.tier_of(0), Tier::T0);
-    assert_eq!(forcing.promote_to(3, Tier::T2), Err(TaError::UnknownFunction));
+    assert_eq!(
+        forcing.promote_to(3, Tier::T2),
+        Err(TaError::UnknownFunction)
+    );
     controller.shutdown();
 }
 
@@ -747,9 +788,9 @@ fn epoch_compare_semantics() {
 fn patch_slot_retarget_reaches_dispatch() {
     let ledger = sealed_ledger();
     let epochs = EpochTable::default();
-    let slots = PatchSlotTable::install(&[7, 9]);
+    let slots = PatchSlotTable::install(&[7, 9, 5, 3, 11]);
     let sites = plan_dispatch_sites(&ledger, WorldMode::Closed, &epochs, &slots).unwrap();
-    let site = sites.iter().find(|s| s.entry == 0).unwrap().clone();
+    let site = sites.iter().find(|s| s.entry == 0).copied().unwrap();
     slots.retarget(0, 42).expect("known slot");
     let outcome = dispatch_call(&site, &epochs, &slots, &ledger).unwrap();
     assert_eq!(outcome, DispatchOutcome::Dispatch(42));

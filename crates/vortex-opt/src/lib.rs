@@ -21,6 +21,7 @@ pub mod link;
 pub mod mach;
 pub mod passes;
 pub mod sched;
+pub mod tmd;
 pub mod vector;
 pub mod x64;
 

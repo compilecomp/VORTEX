@@ -104,7 +104,10 @@ impl fmt::Display for AllocCheckError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             AllocCheckError::AllocatingOpcode { method, offset, op } => {
-                write!(f, "method {method}: {op:?} at {offset} allocates in a no_alloc function")
+                write!(
+                    f,
+                    "method {method}: {op:?} at {offset} allocates in a no_alloc function"
+                )
             }
             AllocCheckError::TaintingOpcode {
                 method,
@@ -233,6 +236,7 @@ pub fn check_alloc_effect(
 // CEP:ASSUMES The opcode's static capability table is authoritative.
 // CEP:COST O(1) plus call-target resolution.
 // CEP:EVIDENCE cargo test -p vortex-ugb
+// CEP:ID: IR-z14
 fn check_one_instr(
     program: &Program,
     method_idx: usize,
@@ -275,7 +279,7 @@ fn check_one_instr(
         let boxed = program
             .ffi_effect_summaries
             .get(&desc)
-            .map_or(true, |s| s.allocates);
+            .is_none_or(|s| s.allocates);
         if boxed {
             return Err(AllocCheckError::TaintingOpcode {
                 method: method_idx,
@@ -388,9 +392,10 @@ mod tests {
     // CEP:COST O(1).
     // CEP:EVIDENCE cargo test -p vortex-ugb
     fn program_of(methods: Vec<Method>) -> Program {
-        let mut p = Program::default();
-        p.methods = methods;
-        p
+        Program {
+            methods,
+            ..Program::default()
+        }
     }
 
     // CEP:WHAT A no_alloc method with pure opcodes passes.
@@ -438,10 +443,14 @@ mod tests {
     // CEP:ASSUMES None.
     // CEP:COST O(1).
     // CEP:EVIDENCE cargo test -p vortex-ugb
+    // CEP:ID: IR-z15
     #[test]
     fn dynamic_opcodes_and_indirect_calls_reject() {
         for (op, operands) in [
-            (Op::DynCall, vec![Operand::Reg(0), Operand::Reg(1), Operand::Count(0)]),
+            (
+                Op::DynCall,
+                vec![Operand::Reg(0), Operand::Reg(1), Operand::Count(0)],
+            ),
             (Op::Eval, vec![Operand::Reg(0)]),
             (Op::Reflect, vec![Operand::Reg(0), Operand::Reg(1)]),
             (Op::LangSwitch, vec![Operand::LangId(0), Operand::Reg(0)]),
@@ -449,11 +458,14 @@ mod tests {
             let mut m = method_with(&[Instr::new(op, operands)]);
             m.alloc_effect = AllocEffect::NoAlloc;
             let p = program_of(vec![m]);
-            let e = verify_heapless(&p, true, &HeaplessExports::default())
-                .expect_err("dynamic taint");
+            let e =
+                verify_heapless(&p, true, &HeaplessExports::default()).expect_err("dynamic taint");
             assert!(matches!(
                 e,
-                AllocCheckError::TaintingOpcode { kind: TaintKind::Dynamic, .. }
+                AllocCheckError::TaintingOpcode {
+                    kind: TaintKind::Dynamic,
+                    ..
+                }
             ));
         }
         let mut m = method_with(&[
@@ -484,6 +496,7 @@ mod tests {
     // CEP:ASSUMES None.
     // CEP:COST O(1).
     // CEP:EVIDENCE cargo test -p vortex-ugb
+    // CEP:ID: IR-z16
     #[test]
     fn call_targets_must_declare_no_alloc() {
         let mut callee = method_with(&[Instr::new(Op::Return, vec![Operand::Reg(0)])]);
@@ -530,6 +543,7 @@ mod tests {
     // CEP:ASSUMES None.
     // CEP:COST O(1).
     // CEP:EVIDENCE cargo test -p vortex-ugb
+    // CEP:ID: IR-z17
     #[test]
     fn ffi_calls_need_effect_summary() {
         let build = || {
@@ -590,7 +604,10 @@ mod tests {
     // CEP:EVIDENCE cargo test -p vortex-ugb
     #[test]
     fn may_alloc_methods_pass_unexamined() {
-        let m = method_with(&[Instr::new(Op::Alloc, vec![Operand::Reg(0), Operand::Count(8)])]);
+        let m = method_with(&[Instr::new(
+            Op::Alloc,
+            vec![Operand::Reg(0), Operand::Count(8)],
+        )]);
         let mut p = program_of(vec![m]);
         p.methods[0].alloc_effect = AllocEffect::MayAlloc;
         verify_heapless(&p, true, &HeaplessExports::default()).expect("may_alloc unchecked");

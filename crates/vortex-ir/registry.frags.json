@@ -1,0 +1,42 @@
+{
+  "IR-z06": {
+    "domain": "IR",
+    "function": "serialize_proof_refs",
+    "path": "crates/vortex-ir/src/deopt.rs"
+  },
+  "IR-z07": {
+    "domain": "IR",
+    "function": "assign",
+    "path": "crates/vortex-ir/src/alias.rs"
+  },
+  "IR-z08": {
+    "domain": "IR",
+    "function": "may_alias",
+    "path": "crates/vortex-ir/src/alias.rs"
+  },
+  "IR-z09": {
+    "domain": "IR",
+    "function": "incremental_eligible",
+    "path": "crates/vortex-ir/src/request.rs"
+  },
+  "IR-z10": {
+    "domain": "IR",
+    "function": "for_redefinition",
+    "path": "crates/vortex-ir/src/request.rs"
+  },
+  "IR-z11": {
+    "domain": "IR",
+    "function": "out_of_range_footprint_rejects",
+    "path": "crates/vortex-ir/src/alias.rs"
+  },
+  "IR-z12": {
+    "domain": "IR",
+    "function": "held_monitors_track_barrier_truth",
+    "path": "crates/vortex-ir/src/deopt.rs"
+  },
+  "IR-z13": {
+    "domain": "IR",
+    "function": "proof_refs_serialize_deterministically",
+    "path": "crates/vortex-ir/src/deopt.rs"
+  }
+}

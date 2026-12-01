@@ -1,0 +1,57 @@
+{
+  "IR-z01": {
+    "domain": "IR",
+    "function": "initial",
+    "path": "crates/vortex-ugb/src/redefine.rs"
+  },
+  "IR-z02": {
+    "domain": "IR",
+    "function": "redefine_unit",
+    "path": "crates/vortex-ugb/src/redefine.rs"
+  },
+  "IR-z03": {
+    "domain": "IR",
+    "function": "unit_delta",
+    "path": "crates/vortex-ugb/src/redefine.rs"
+  },
+  "IR-z04": {
+    "domain": "IR",
+    "function": "check_alloc_effect",
+    "path": "crates/vortex-ugb/src/effects.rs"
+  },
+  "IR-z05": {
+    "domain": "IR",
+    "function": "verify_heapless",
+    "path": "crates/vortex-ugb/src/effects.rs"
+  },
+  "IR-z14": {
+    "domain": "IR",
+    "function": "check_one_instr",
+    "path": "crates/vortex-ugb/src/effects.rs"
+  },
+  "IR-z15": {
+    "domain": "IR",
+    "function": "dynamic_opcodes_and_indirect_calls_reject",
+    "path": "crates/vortex-ugb/src/effects.rs"
+  },
+  "IR-z16": {
+    "domain": "IR",
+    "function": "call_targets_must_declare_no_alloc",
+    "path": "crates/vortex-ugb/src/effects.rs"
+  },
+  "IR-z17": {
+    "domain": "IR",
+    "function": "ffi_calls_need_effect_summary",
+    "path": "crates/vortex-ugb/src/effects.rs"
+  },
+  "IR-z18": {
+    "domain": "IR",
+    "function": "preserved_keep_ids_and_inserts_mint_fresh",
+    "path": "crates/vortex-ugb/src/redefine.rs"
+  },
+  "IR-z19": {
+    "domain": "IR",
+    "function": "violations_reject",
+    "path": "crates/vortex-ugb/src/redefine.rs"
+  }
+}

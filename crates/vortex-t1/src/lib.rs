@@ -16,6 +16,7 @@
 pub mod exec;
 pub mod fallback;
 pub mod plan;
+pub mod profile_ext;
 pub mod stencil;
 
 pub use exec::{Dst, Executor};

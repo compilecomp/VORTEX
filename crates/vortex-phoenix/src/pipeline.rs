@@ -227,7 +227,9 @@ impl PhoenixRuntime {
         let old = self
             .table
             .dispatch(request.function)
-            .ok_or(SwapError::UnknownFunction { function: request.function })?;
+            .ok_or(SwapError::UnknownFunction {
+                function: request.function,
+            })?;
         // Drain rule (design 6.8): swap B begins only after the previous
         // swap's retired version reached residency zero, unless the
         // request opts into chaining. A function with no retired version
@@ -236,7 +238,8 @@ impl PhoenixRuntime {
             Some(&previous_old) => self.ledger.residency_of(request.function, previous_old) == 0,
             None => true,
         };
-        self.gate.begin(request.function, drained, request.chained)?;
+        self.gate
+            .begin(request.function, drained, request.chained)?;
         let prepared = self.prepare(&request, old.version);
         match prepared {
             Ok((pending, map)) => Ok(SwapPlan {
@@ -301,7 +304,14 @@ impl PhoenixRuntime {
     // CEP:ID: PHOENIX-a09
     // CEP:EVIDENCE cargo test -p vortex-phoenix
     pub fn publish(&mut self, plan: SwapPlan) -> Result<PublicationReceipt, SwapError> {
-        let SwapPlan { function, old_version, pending, map, constraint, adoption } = plan;
+        let SwapPlan {
+            function,
+            old_version,
+            pending,
+            map,
+            constraint,
+            adoption,
+        } = plan;
         let previous = self
             .table
             .flip(function, pending.new_version)

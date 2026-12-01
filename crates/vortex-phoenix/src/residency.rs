@@ -135,7 +135,12 @@ impl ResidencyLedger {
     // CEP:COST O(frames * (|return_into| + |ffi_resume|)).
     // CEP:ID: PHOENIX-a06
     // CEP:EVIDENCE cargo test -p vortex-phoenix
-    pub fn recount(&mut self, function: u32, version: u32, frames: &[FrameState]) -> ResidencyRecord {
+    pub fn recount(
+        &mut self,
+        function: u32,
+        version: u32,
+        frames: &[FrameState],
+    ) -> ResidencyRecord {
         let mut record = ResidencyRecord::default();
         for frame in frames {
             if frame.function == function && frame.version == version {
@@ -169,7 +174,11 @@ impl ResidencyLedger {
     pub fn reclaim(&mut self, function: u32, version: u32) -> Result<u64, SwapError> {
         let residency = self.residency_of(function, version);
         if residency > 0 {
-            return Err(SwapError::ResidencyNonZero { function, version, residency });
+            return Err(SwapError::ResidencyNonZero {
+                function,
+                version,
+                residency,
+            });
         }
         self.records.remove(&(function, version));
         self.pins.remove(&(function, version));

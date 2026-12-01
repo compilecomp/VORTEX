@@ -170,6 +170,18 @@ ROWS = [
      "none.",
      "none.",
      "none; failures are assertions."),
+    ("DUALIS-a27", "inv2_inv3_site_plan_shape", "crates/vortex-dualis/tests/dualis.rs",
+     "a failed assert aborts the test binary",
+     "none.",
+     "none.",
+     "none.",
+     "none; failures are assertions."),
+    ("DUALIS-a28", "inv2_ledger_event_invalidates_ranges", "crates/vortex-dualis/tests/dualis.rs",
+     "a failed assert aborts the test binary",
+     "none.",
+     "none.",
+     "none.",
+     "none; failures are assertions."),
 ]
 
 HEADER = """<!-- GENERATED FILE

@@ -298,7 +298,10 @@ impl DeoptMeta {
                 .join(",");
             out.push_str(&format!(
                 "site={} kind={} scope=graph_version={} lease_generations=[{}] facts={}\n",
-                proof.check_site, proof.kind, proof.graph_version, generations,
+                proof.check_site,
+                proof.kind,
+                proof.graph_version,
+                generations,
                 proof.fact_conjunction
             ));
         }
@@ -319,6 +322,7 @@ mod tests {
     // CEP:ASSUMES None.
     // CEP:COST O(1).
     // CEP:EVIDENCE cargo test -p vortex-ir
+    // CEP:ID: IR-z12
     #[test]
     fn held_monitors_track_barrier_truth() {
         let mut meta = DeoptMeta::new(vec![(0, DeoptValue::Int(1))]);
@@ -351,6 +355,7 @@ mod tests {
     // CEP:ASSUMES None.
     // CEP:COST O(1).
     // CEP:EVIDENCE cargo test -p vortex-ir
+    // CEP:ID: IR-z13
     #[test]
     fn proof_refs_serialize_deterministically() {
         let mut meta = DeoptMeta::default();

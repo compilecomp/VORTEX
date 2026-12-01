@@ -35,7 +35,7 @@ pub use instr::{CodecError, Instr, Operand};
 pub use method::{Bounds, Constant, FfiDescriptor, Method, Program};
 pub use ops::{CapReq, CmpKind, Op};
 pub use redefine::{
-    redefine_unit, unit_delta, IdDiff, IdTable, InstrId, RedefineError, Redefinition, TotalKillReason,
-    UnitDelta,
+    redefine_unit, unit_delta, IdDiff, IdTable, InstrId, RedefineError, Redefinition,
+    TotalKillReason, UnitDelta,
 };
 pub use verify::{verify, VerifyError};

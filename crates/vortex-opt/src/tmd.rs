@@ -113,7 +113,7 @@ pub struct LineGeometry {
 /// The whole Memory Hierarchy Extension instance for one target feature
 /// set. A target whose TMD lacks these tables holds no value of this
 /// type, which disables the CAMT transformations on that target.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MemoryHierarchy {
     /// Cache geometry.
     pub cache: CacheGeometry,
@@ -225,7 +225,7 @@ impl MemoryHierarchy {
         self.coverage
             .iter()
             .find(|r| r.pattern == pattern && working_set_bytes <= r.max_working_set_bytes)
-            .map_or(false, |r| r.covered)
+            .is_some_and(|r| r.covered)
     }
 
     /// The bandwidth budget for prefetch traffic in bytes per cycle:
@@ -240,7 +240,7 @@ impl MemoryHierarchy {
     // CEP:FAILURE Cannot fail.
     // CEP:ASSUMES None.
     // CEP:COST O(1).
-    // CEP:ID: JIT-z01
+    // CEP:ID: JIT-z11
     // CEP:EVIDENCE cargo test -p vortex-opt
     pub fn prefetch_budget_bytes_per_cycle(&self, evacuation_active: bool) -> f64 {
         let sustained = self.bandwidth.sustained_bytes_per_cycle_milli as f64 / 1000.0;
@@ -264,7 +264,7 @@ impl MemoryHierarchy {
     // CEP:FAILURE Cannot fail; absent L3 falls back to the L2 latency.
     // CEP:ASSUMES None.
     // CEP:COST O(1).
-    // CEP:ID: JIT-z02
+    // CEP:ID: JIT-z12
     // CEP:EVIDENCE cargo test -p vortex-opt
     pub fn access_cost(&self, kind: AccessKind) -> f64 {
         let latency_floor = if self.cache.l3_latency > 0 {
@@ -276,9 +276,9 @@ impl MemoryHierarchy {
             AccessKind::ScalarLoad => self.cache.l1_latency as f64,
             AccessKind::ScalarStore => self.cache.l1_latency as f64,
             AccessKind::WideLoad(lines) | AccessKind::WideStore(lines) => {
-                // One miss per line plus the L1 latency for the first
-                // touch of each line, at cache bandwidth per line.
-                latency_floor * lines.max(1) as f64
+                // The first touch costs the L1 latency; every further
+                // cache line adds one miss at the latency floor.
+                latency_floor * (lines.max(1) - 1) as f64 + self.cache.l1_latency as f64
             }
             AccessKind::Gather(n) | AccessKind::Scatter(n) => {
                 let n = n.max(1) as f64;
@@ -328,6 +328,7 @@ mod tests {
     // CEP:ASSUMES None.
     // CEP:COST O(1).
     // CEP:EVIDENCE cargo test -p vortex-opt
+    // CEP:ID: JIT-z15
     #[test]
     fn tables_are_concrete_and_coverage_matches_classes() {
         let mh = MemoryHierarchy::generic_x86_64();
@@ -353,6 +354,7 @@ mod tests {
     // CEP:ASSUMES None.
     // CEP:COST O(1).
     // CEP:EVIDENCE cargo test -p vortex-opt
+    // CEP:ID: JIT-z16
     #[test]
     fn cost_model_and_bandwidth_budget() {
         let mh = MemoryHierarchy::generic_x86_64();
@@ -373,7 +375,7 @@ mod tests {
         assert!((idle - 2.0).abs() < 1e-9);
         assert!((evac - 1.0).abs() < 1e-9);
         // No signal source: the budget runs unguarded.
-        let mut unsignaled = mh;
+        let mut unsignaled = mh.clone();
         unsignaled.bandwidth.gc_evacuation_signal = false;
         assert!((unsignaled.prefetch_budget_bytes_per_cycle(true) - idle).abs() < 1e-9);
         assert_eq!(mh.padding_granularity(), 64);

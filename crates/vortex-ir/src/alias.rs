@@ -212,7 +212,7 @@ impl AliasFacts {
                     footprints.insert(id, footprints.get(&id).copied().unwrap_or(0) | (1u64 << r));
                 }
             }
-            for r in 64..graph.region_classes {
+            for r in graph.region_classes.min(64)..64 {
                 if n.footprint & (1u64 << r) != 0 {
                     return Err(AliasError::RegionOutOfRange {
                         node: id,
@@ -249,13 +249,7 @@ mod tests {
     fn small_graph() -> Graph {
         let mut b = Builder::new(2);
         let start = b.start(vec![]);
-        let a = b.effectful(
-            Op::Store,
-            Type::Tuple(vec![]),
-            vec![],
-            &[0],
-            1 << 0,
-        );
+        let a = b.effectful(Op::Store, Type::Tuple(vec![]), vec![], &[0], 1 << 0);
         let l = b.effectful(Op::Load, Type::Int64, vec![], &[0, 1], 0b11);
         let _ = (start, a, l);
         b.graph
@@ -314,6 +308,7 @@ mod tests {
     // CEP:ASSUMES None.
     // CEP:COST O(1).
     // CEP:EVIDENCE cargo test -p vortex-ir
+    // CEP:ID: IR-z11
     #[test]
     fn out_of_range_footprint_rejects() {
         let mut b = Builder::new(1);

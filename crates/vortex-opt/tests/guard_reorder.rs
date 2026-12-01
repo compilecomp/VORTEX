@@ -1,3 +1,16 @@
+// CEP:FILE crates/vortex-opt/tests/guard_reorder.rs
+// CEP:WHAT Guard anti-reorder tests (Aegis design, owned scheduling
+//        extension): barrier-flagged guards never reorder across each
+//        other or the guarded access.
+// CEP:WHY The Aegis owned scheduling extension requires fence edges
+//        around guard nodes; these tests pin both the builder and the
+//        validator to that invariant.
+// CEP:CLASS CEP-1
+// CEP:STATUS complete
+// CEP:FAILURE A failing assertion aborts the test binary.
+// CEP:ASSUMES None.
+// CEP:COST O(1).
+// CEP:EVIDENCE cargo test -p vortex-opt
 //! Guard anti-reorder tests (Aegis design, owned scheduling extension):
 //! barrier-flagged guards never reorder across each other or the
 //! guarded access.
@@ -48,6 +61,7 @@ fn guard_block() -> (MachineFunction, Vec<bool>) {
 // CEP:ASSUMES None.
 // CEP:COST O(1).
 // CEP:EVIDENCE cargo test -p vortex-opt
+// CEP:ID: JIT-z17
 #[test]
 fn guard_barrier_never_reorders() {
     let (func, flags) = guard_block();

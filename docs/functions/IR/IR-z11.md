@@ -1,0 +1,33 @@
+<!-- GENERATED FILE
+Generator: scripts/gen_z_rosetta.py
+Generator CEP:STATUS: complete
+Generator CEP:EVIDENCE: cep_lint CEP-LINT-DOC-FILE registry check
+Do not edit manually.
+-->
+
+# out_of_range_footprint_rejects (IR-z11)
+
+Registered per the Rosetta Protocol (CEP&CC 68.2). Source: `crates/vortex-ir/src/alias.rs`.
+
+## Tier 1: Beginner
+
+Implements `out_of_range_footprint_rejects`.
+
+Why it exists: Documented in the function's CEP block.
+
+If it fails: A failing assertion aborts the test binary.
+
+## Tier 2: Silicon Reality
+
+Cost: documented in the CEP block
+
+Assumptions: none
+
+Evidence: cargo test
+
+## Silent Failure Checklist
+
+- Fallbacks: none; the function declares no failure points.
+- Truncation: none documented; integer narrowing is governed by the CEP:ASSUMES field.
+- Wrapping: no wrapping arithmetic documented; overflow behavior follows the CEP:ASSUMES field.
+- Error codes: none; the function declares no failure points.

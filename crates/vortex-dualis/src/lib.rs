@@ -49,8 +49,8 @@ pub use image::{
 };
 pub use ledger::{
     Assumption, AssumptionKind, CodeRange, DeoptPlan, EntryState, EpochFamily, EpochTable,
-    FiredCause, KindRegistry, LedgerBuildError, LedgerBuilder, LedgerEffect, LedgerEntry,
-    Priority, RecompileRequest, RuntimeEvent, SpeculationLedger, WorldMode,
+    FiredCause, KindRegistry, LedgerBuildError, LedgerBuilder, LedgerEffect, LedgerEntry, Priority,
+    RecompileRequest, RuntimeEvent, SpeculationLedger, WorldMode,
 };
 pub use ta::{
     emit_osr_stubs, migrate_on_osr, ControllerForcing, HookLog, MigrationPlan, PgoProfile,

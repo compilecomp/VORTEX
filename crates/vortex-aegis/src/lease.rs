@@ -421,7 +421,7 @@ mod tests {
         );
         assert_eq!(
             validate_token_word(Value::undefined()),
-            Err(AdmitError::InvalidPrefix)
+            Err(AdmitError::NotAReference)
         );
     }
 

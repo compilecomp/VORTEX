@@ -1,0 +1,142 @@
+{
+  "DUALIS-a01": {
+    "domain": "DUALIS",
+    "function": "treatment",
+    "path": "crates/vortex-dualis/src/ledger.rs"
+  },
+  "DUALIS-a02": {
+    "domain": "DUALIS",
+    "function": "sealable_in_closed_world",
+    "path": "crates/vortex-dualis/src/ledger.rs"
+  },
+  "DUALIS-a03": {
+    "domain": "DUALIS",
+    "function": "is_world_sealed",
+    "path": "crates/vortex-dualis/src/ledger.rs"
+  },
+  "DUALIS-a04": {
+    "domain": "DUALIS",
+    "function": "add",
+    "path": "crates/vortex-dualis/src/ledger.rs"
+  },
+  "DUALIS-a05": {
+    "domain": "DUALIS",
+    "function": "seal",
+    "path": "crates/vortex-dualis/src/ledger.rs"
+  },
+  "DUALIS-a06": {
+    "domain": "DUALIS",
+    "function": "on_event",
+    "path": "crates/vortex-dualis/src/ledger.rs"
+  },
+  "DUALIS-a07": {
+    "domain": "DUALIS",
+    "function": "bump",
+    "path": "crates/vortex-dualis/src/ledger.rs"
+  },
+  "DUALIS-a08": {
+    "domain": "DUALIS",
+    "function": "encode",
+    "path": "crates/vortex-dualis/src/image.rs"
+  },
+  "DUALIS-a09": {
+    "domain": "DUALIS",
+    "function": "decode",
+    "path": "crates/vortex-dualis/src/image.rs"
+  },
+  "DUALIS-a10": {
+    "domain": "DUALIS",
+    "function": "apply_relocations",
+    "path": "crates/vortex-dualis/src/image.rs"
+  },
+  "DUALIS-a11": {
+    "domain": "DUALIS",
+    "function": "boot",
+    "path": "crates/vortex-dualis/src/image.rs"
+  },
+  "DUALIS-a12": {
+    "domain": "DUALIS",
+    "function": "on_dynamic_event",
+    "path": "crates/vortex-dualis/src/image.rs"
+  },
+  "DUALIS-a13": {
+    "domain": "DUALIS",
+    "function": "plan_dispatch_sites",
+    "path": "crates/vortex-dualis/src/dispatch.rs"
+  },
+  "DUALIS-a14": {
+    "domain": "DUALIS",
+    "function": "retarget",
+    "path": "crates/vortex-dualis/src/dispatch.rs"
+  },
+  "DUALIS-a15": {
+    "domain": "DUALIS",
+    "function": "dispatch_call",
+    "path": "crates/vortex-dualis/src/dispatch.rs"
+  },
+  "DUALIS-a16": {
+    "domain": "DUALIS",
+    "function": "install_image_function",
+    "path": "crates/vortex-dualis/src/ta.rs"
+  },
+  "DUALIS-a17": {
+    "domain": "DUALIS",
+    "function": "note_execution",
+    "path": "crates/vortex-dualis/src/ta.rs"
+  },
+  "DUALIS-a18": {
+    "domain": "DUALIS",
+    "function": "on_guard_failure",
+    "path": "crates/vortex-dualis/src/ta.rs"
+  },
+  "DUALIS-a19": {
+    "domain": "DUALIS",
+    "function": "effective_profile_weight_pm",
+    "path": "crates/vortex-dualis/src/ta.rs"
+  },
+  "DUALIS-a20": {
+    "domain": "DUALIS",
+    "function": "emit_osr_stubs",
+    "path": "crates/vortex-dualis/src/ta.rs"
+  },
+  "DUALIS-a21": {
+    "domain": "DUALIS",
+    "function": "migrate_on_osr",
+    "path": "crates/vortex-dualis/src/ta.rs"
+  },
+  "DUALIS-a22": {
+    "domain": "DUALIS",
+    "function": "inv2_violations_fail_dispatch",
+    "path": "crates/vortex-dualis/tests/dualis.rs"
+  },
+  "DUALIS-a23": {
+    "domain": "DUALIS",
+    "function": "inv4_stripped_jit_fallback_totality",
+    "path": "crates/vortex-dualis/tests/dualis.rs"
+  },
+  "DUALIS-a24": {
+    "domain": "DUALIS",
+    "function": "inv6_open_world_requalification_transparency",
+    "path": "crates/vortex-dualis/tests/dualis.rs"
+  },
+  "DUALIS-a25": {
+    "domain": "DUALIS",
+    "function": "inv6_image_round_trip",
+    "path": "crates/vortex-dualis/tests/dualis.rs"
+  },
+  "DUALIS-a26": {
+    "domain": "DUALIS",
+    "function": "ta_stepwise_promotion_ladder",
+    "path": "crates/vortex-dualis/tests/dualis.rs"
+  },
+  "DUALIS-a27": {
+    "domain": "DUALIS",
+    "function": "inv2_inv3_site_plan_shape",
+    "path": "crates/vortex-dualis/tests/dualis.rs"
+  },
+  "DUALIS-a28": {
+    "domain": "DUALIS",
+    "function": "inv2_ledger_event_invalidates_ranges",
+    "path": "crates/vortex-dualis/tests/dualis.rs"
+  }
+}

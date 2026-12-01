@@ -106,12 +106,19 @@ impl std::fmt::Display for SwapError {
                 write!(f, "a swap for function {function} is already in flight")
             }
             SwapError::DrainPending { function } => {
-                write!(f, "function {function} has undrained residency and chaining was not requested")
+                write!(
+                    f,
+                    "function {function} has undrained residency and chaining was not requested"
+                )
             }
             SwapError::InvalidUnit(e) => write!(f, "new unit failed Valid_UGB: {e}"),
             SwapError::StaticValidation(e) => write!(f, "static validation refused the swap: {e}"),
             SwapError::Map(e) => write!(f, "migration map construction failed: {e}"),
-            SwapError::ResidencyNonZero { function, version, residency } => {
+            SwapError::ResidencyNonZero {
+                function,
+                version,
+                residency,
+            } => {
                 write!(
                     f,
                     "function {function} version {version} still has residency {residency}"

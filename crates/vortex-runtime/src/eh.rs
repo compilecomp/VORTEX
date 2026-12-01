@@ -301,6 +301,13 @@ pub fn unwind_to_root(slots: &PendingSlots, exc: &PooledException) -> UnwindOutc
 mod tests {
     use super::*;
 
+    // CEP:WHAT Pool exhaustion is a defined, typed outcome rather than a silent failure.
+    // CEP:WHY The owned extension must fail loudly when its invariant breaks.
+    // CEP:STATUS complete
+    // CEP:FAILURE A failing assertion aborts the test binary.
+    // CEP:ASSUMES None.
+    // CEP:COST O(1).
+    // CEP:EVIDENCE cargo test -p vortex-runtime
     #[test]
     fn pool_exhaustion_is_a_defined_outcome() {
         let mut pool = ExceptionPool::new(1);
@@ -312,6 +319,13 @@ mod tests {
         assert!(pool.draw(7, 12, b"boom").is_ok());
     }
 
+    // CEP:WHAT Exception messages truncate at the documented bound and never grow unbounded.
+    // CEP:WHY The owned extension must fail loudly when its invariant breaks.
+    // CEP:STATUS complete
+    // CEP:FAILURE A failing assertion aborts the test binary.
+    // CEP:ASSUMES None.
+    // CEP:COST O(1).
+    // CEP:EVIDENCE cargo test -p vortex-runtime
     #[test]
     fn messages_truncate_never_unbounded() {
         let mut pool = ExceptionPool::new(2);
@@ -320,6 +334,13 @@ mod tests {
         assert_eq!(exc.message.len(), MESSAGE_BUFFER_SIZE);
     }
 
+    // CEP:WHAT The root landing pad catches the pooled exception and the termination rule stands.
+    // CEP:WHY The owned extension must fail loudly when its invariant breaks.
+    // CEP:STATUS complete
+    // CEP:FAILURE A failing assertion aborts the test binary.
+    // CEP:ASSUMES None.
+    // CEP:COST O(1).
+    // CEP:EVIDENCE cargo test -p vortex-runtime
     #[test]
     fn root_landing_pad_catches_and_termination_rule_stands() {
         let mut slots = PendingSlots::new();

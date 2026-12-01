@@ -1,0 +1,32 @@
+{
+  "JIT-z01": {
+    "domain": "JIT",
+    "function": "force_promote",
+    "path": "crates/vortex-tier/src/forcing.rs"
+  },
+  "JIT-z02": {
+    "domain": "JIT",
+    "function": "force_demote",
+    "path": "crates/vortex-tier/src/forcing.rs"
+  },
+  "JIT-z03": {
+    "domain": "JIT",
+    "function": "new",
+    "path": "crates/vortex-tier/src/budget.rs"
+  },
+  "JIT-z04": {
+    "domain": "JIT",
+    "function": "checkpoint",
+    "path": "crates/vortex-tier/src/budget.rs"
+  },
+  "JIT-z05": {
+    "domain": "JIT",
+    "function": "set_deadline_policy",
+    "path": "crates/vortex-tier/src/controller.rs"
+  },
+  "JIT-z06": {
+    "domain": "JIT",
+    "function": "compile_with_checkpoints",
+    "path": "crates/vortex-tier/src/controller.rs"
+  }
+}

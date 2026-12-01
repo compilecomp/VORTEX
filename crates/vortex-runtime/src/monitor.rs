@@ -178,6 +178,13 @@ impl Monitor {
 mod tests {
     use super::*;
 
+    // CEP:WHAT An exclusive acquire is blocked while shared holds are outstanding.
+    // CEP:WHY The owned extension must fail loudly when its invariant breaks.
+    // CEP:STATUS complete
+    // CEP:FAILURE A failing assertion aborts the test binary.
+    // CEP:ASSUMES None.
+    // CEP:COST O(1).
+    // CEP:EVIDENCE cargo test -p vortex-runtime
     #[test]
     fn exclusive_blocked_by_shared_holds() {
         let mut m = Monitor::new();

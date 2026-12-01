@@ -1,0 +1,12 @@
+{
+  "JIT-z07": {
+    "domain": "JIT",
+    "function": "record_field_coaccess",
+    "path": "crates/vortex-t0/src/frames.rs"
+  },
+  "JIT-z08": {
+    "domain": "JIT",
+    "function": "capture_writer",
+    "path": "crates/vortex-t0/src/frames.rs"
+  }
+}

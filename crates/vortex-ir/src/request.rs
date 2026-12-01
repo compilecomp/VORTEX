@@ -241,7 +241,10 @@ mod tests {
     #[test]
     fn invalid_counts_reject_and_skip_shortcut() {
         let e = DeltaEstimate::new(600, 0, 0, 512).expect_err("over counts");
-        assert!(matches!(e, RequestError::CountsExceedGraph { sum: 600, .. }));
+        assert!(matches!(
+            e,
+            RequestError::CountsExceedGraph { sum: 600, .. }
+        ));
         let req = CompilationRequest::for_redefinition(7, 10, 20, 20, 1000).expect("valid");
         assert!(req.skip_on_unchanged(7));
         assert!(!req.skip_on_unchanged(8));

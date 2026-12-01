@@ -505,7 +505,7 @@ pub fn is_ordering_barrier(barrier_flags: &[bool], index: usize) -> bool {
 // CEP:FAILURE Cannot fail.
 // CEP:ASSUMES The flag slice is parallel to the instruction list.
 // CEP:COST O(|I|^2).
-// CEP:ID: JIT-z03
+// CEP:ID: JIT-z13
 // CEP:EVIDENCE cargo test -p vortex-opt
 pub fn build_dependencies_with_guards(
     func: &MachineFunction,
@@ -552,7 +552,7 @@ pub fn build_dependencies_with_guards(
 // CEP:FAILURE ScheduleError::Invalid naming the violated invariant.
 // CEP:ASSUMES The flag slice is parallel to the instruction list.
 // CEP:COST O(|I| log |I| + |E|).
-// CEP:ID: JIT-z04
+// CEP:ID: JIT-z14
 // CEP:EVIDENCE cargo test -p vortex-opt
 pub fn validate_with_guards(
     func: &MachineFunction,
@@ -563,8 +563,7 @@ pub fn validate_with_guards(
     barrier_flags: &[bool],
 ) -> Result<(), ScheduleError> {
     validate(func, deps, schedule, target, ii)?;
-    let cycle_of: BTreeMap<usize, u32> =
-        schedule.iter().map(|s| (s.index, s.cycle)).collect();
+    let cycle_of: BTreeMap<usize, u32> = schedule.iter().map(|s| (s.index, s.cycle)).collect();
     let n = func.instrs.len();
     for i in 0..n {
         if !is_ordering_barrier(barrier_flags, i) {

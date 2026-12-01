@@ -61,7 +61,11 @@ impl CompileBudget {
     // CEP:ID: JIT-z03
     // CEP:COST O(1).
     // CEP:EVIDENCE cargo test -p vortex-tier --test forcing
-    pub fn new(budget_ticks: u64, requested_quantum: u64, expected_checkpoints: u64) -> CompileBudget {
+    pub fn new(
+        budget_ticks: u64,
+        requested_quantum: u64,
+        expected_checkpoints: u64,
+    ) -> CompileBudget {
         let cps = expected_checkpoints.max(1);
         let cap = (budget_ticks / QUANTUM_BUDGET_FRACTION / cps).max(1);
         CompileBudget {

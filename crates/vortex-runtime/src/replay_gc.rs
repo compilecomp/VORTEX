@@ -147,7 +147,7 @@ impl UndoLog {
         // FNV-1a over the entry payload; per-block integrity (6.4).
         self.block_checksum ^= 0xcbf29ce484222325_u64.wrapping_mul(entry.old_value | 1);
         self.block_checksum = self.block_checksum.rotate_left(7) ^ (entry.slot_delta as u64);
-        if self.entries.len() % 64 == 0 {
+        if self.entries.len().is_multiple_of(64) {
             self.blocks += 1;
         }
         Ok(())
@@ -189,19 +189,16 @@ impl UndoLog {
             return Err(ReplayError::InvalidMarker);
         }
         let mut applied = 0usize;
-        let mut slot = self.last_slot;
         while self.entries.len() > marker.entry_count {
             let entry = self.entries.pop().expect("len checked above");
-            let abs = self
+            let next = self
                 .last_slot
                 .checked_sub(entry.slot_delta as usize)
                 .ok_or(ReplayError::UnrecordedSlot)?;
-            slot = abs;
-            restore(abs, entry.old_value)?;
-            self.last_slot = abs;
+            restore(self.last_slot, entry.old_value)?;
+            self.last_slot = next;
             applied += 1;
         }
-        let _ = slot;
         Ok(applied)
     }
 
@@ -456,6 +453,16 @@ mod tests {
         assert!(!log.recording());
     }
 
+    // CEP:WHAT Rewinding applies recorded inverses to entries past the
+    //        marker in reverse order and leaves earlier entries intact.
+    // CEP:WHY The owned GC barrier extension must fail loudly when its
+    //        invariant breaks.
+    // CEP:STATUS complete
+    // CEP:FAILURE A failing assertion aborts the test binary.
+    // CEP:ASSUMES None.
+    // CEP:COST O(entries past the marker).
+    // CEP:ID: MEM-z13
+    // CEP:EVIDENCE cargo test -p vortex-runtime
     #[test]
     fn rewind_applies_inverse_in_reverse_order() {
         let mut log = UndoLog::new();
@@ -486,6 +493,13 @@ mod tests {
         );
     }
 
+    // CEP:WHAT Evacuation guard overrides fire once and in order.
+    // CEP:WHY The owned extension must fail loudly when its invariant breaks.
+    // CEP:STATUS complete
+    // CEP:FAILURE A failing assertion aborts the test binary.
+    // CEP:ASSUMES None.
+    // CEP:COST O(1).
+    // CEP:EVIDENCE cargo test -p vortex-runtime
     #[test]
     fn overrides_fire_once_in_order() {
         let mut t = TriggerOverrides::default();
@@ -498,6 +512,13 @@ mod tests {
         assert_eq!(t.pending(), 0);
     }
 
+    // CEP:WHAT The evacuation guard halves the prefetch budget only while it is active.
+    // CEP:WHY The owned extension must fail loudly when its invariant breaks.
+    // CEP:STATUS complete
+    // CEP:FAILURE A failing assertion aborts the test binary.
+    // CEP:ASSUMES None.
+    // CEP:COST O(1).
+    // CEP:EVIDENCE cargo test -p vortex-runtime
     #[test]
     fn evacuation_guard_halves_budget_only_while_active() {
         let mut s = EvacuationSignal::default();

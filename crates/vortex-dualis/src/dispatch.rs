@@ -75,7 +75,9 @@ impl PatchSlotTable {
     // CEP:COST O(1); one atomic load.
     // CEP:EVIDENCE cargo test -p vortex-dualis
     pub fn target_of(&self, slot: u32) -> Option<u32> {
-        self.slots.get(slot as usize).map(|w| w.load(Ordering::Acquire))
+        self.slots
+            .get(slot as usize)
+            .map(|w| w.load(Ordering::Acquire))
     }
 
     /// Retargets a slot: one aligned single-word store, portable on

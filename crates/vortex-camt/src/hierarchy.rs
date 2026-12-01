@@ -162,9 +162,7 @@ impl PrefetcherCoverage {
     pub fn covers(&self, class: PrefetchClass, working_set_bytes: u64) -> Option<bool> {
         self.rules
             .iter()
-            .find(|r| {
-                r.class == class && u64::from(r.max_working_set_bytes) >= working_set_bytes
-            })
+            .find(|r| r.class == class && u64::from(r.max_working_set_bytes) >= working_set_bytes)
             .map(|r| r.covered)
     }
 }

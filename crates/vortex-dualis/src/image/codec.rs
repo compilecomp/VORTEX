@@ -107,10 +107,7 @@ impl ImagePlan {
         if u16::from_le_bytes([bytes[4], bytes[5]]) != 1 {
             return Err(ImageDecodeError::BadVersion);
         }
-        let mut r = Reader {
-            bytes,
-            pos: 6usize,
-        };
+        let mut r = Reader { bytes, pos: 6usize };
         let fn_count = r.u32()?;
         let mut functions = Vec::new();
         for _ in 0..fn_count {

@@ -197,7 +197,10 @@ impl VersionTable {
             .get(&function)
             .cloned()?;
         let (epoch, version) = unpack(word.load(Ordering::Acquire));
-        Some(Dispatch { version, epoch: epoch as u64 })
+        Some(Dispatch {
+            version,
+            epoch: epoch as u64,
+        })
     }
 
     /// Flips the function's entry in one atomic store and returns the
@@ -232,7 +235,10 @@ impl VersionTable {
     // CEP:COST O(1).
     // CEP:EVIDENCE cargo test -p vortex-phoenix
     pub fn installed(&self, function: u32) -> bool {
-        self.words.read().expect("version table lock").contains_key(&function)
+        self.words
+            .read()
+            .expect("version table lock")
+            .contains_key(&function)
     }
 }
 
@@ -273,5 +279,10 @@ pub fn prepare_publication(
         AdoptionModel::OptimizedReEntry => old_anchors.iter().map(|a| a.id).collect(),
         AdoptionModel::NaturalExit => Vec::new(),
     };
-    PendingPublication { function, old_version, new_version, patches }
+    PendingPublication {
+        function,
+        old_version,
+        new_version,
+        patches,
+    }
 }

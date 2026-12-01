@@ -17,8 +17,8 @@
 
 use crate::budget::CompileBudget;
 use crate::controller::{Controller, QueueEntry, ReqState, Request, Tier};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
+use std::sync::Arc;
 
 /// Forcing-hook failures.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -89,12 +89,15 @@ impl Controller {
     // CEP:EVIDENCE cargo test -p vortex-tier --test forcing
     pub fn install_ta_logical(&self, method: u32) {
         let mut inner = self.inner.lock().expect("controller lock");
-        let fs = inner.functions.entry(method).or_insert(crate::controller::FunctionState {
-            tier: Tier::T1,
-            invocations: 0,
-            loop_iterations: 0,
-            deopts: 0,
-        });
+        let fs = inner
+            .functions
+            .entry(method)
+            .or_insert(crate::controller::FunctionState {
+                tier: Tier::T1,
+                invocations: 0,
+                loop_iterations: 0,
+                deopts: 0,
+            });
         fs.tier = Tier::T1;
         inner.ta_methods.insert(method);
     }
@@ -189,7 +192,12 @@ impl Controller {
     // CEP:ID: JIT-z02
     // CEP:COST O(1).
     // CEP:EVIDENCE cargo test -p vortex-tier --test forcing
-    pub fn force_demote(&self, method: u32, to: Tier, budget_reason: bool) -> Result<(), ForcingError> {
+    pub fn force_demote(
+        &self,
+        method: u32,
+        to: Tier,
+        budget_reason: bool,
+    ) -> Result<(), ForcingError> {
         {
             let mut inner = self.inner.lock().expect("controller lock");
             if inner.ta_methods.contains(&method) && budget_reason {
@@ -213,6 +221,13 @@ impl Controller {
 mod tests {
     use super::*;
 
+    // CEP:WHAT Force-promote requires stepwise tiers unless the world is sealed.
+    // CEP:WHY The owned extension must fail loudly when its invariant breaks.
+    // CEP:STATUS complete
+    // CEP:FAILURE A failing assertion aborts the test binary.
+    // CEP:ASSUMES None.
+    // CEP:COST O(1).
+    // CEP:EVIDENCE cargo test -p vortex-tier
     #[test]
     fn force_promote_requires_stepwise_unless_sealed() {
         let c = Controller::new(1);
@@ -227,6 +242,13 @@ mod tests {
         c.shutdown();
     }
 
+    // CEP:WHAT Force-demote refuses guarded targets and TA budget reasons.
+    // CEP:WHY The owned extension must fail loudly when its invariant breaks.
+    // CEP:STATUS complete
+    // CEP:FAILURE A failing assertion aborts the test binary.
+    // CEP:ASSUMES None.
+    // CEP:COST O(1).
+    // CEP:EVIDENCE cargo test -p vortex-tier
     #[test]
     fn force_demote_guards_and_ta_budget_refusal() {
         let c = Controller::new(1);
@@ -246,6 +268,13 @@ mod tests {
         c.shutdown();
     }
 
+    // CEP:WHAT Sealed mode freezes the adaptive thresholds.
+    // CEP:WHY The owned extension must fail loudly when its invariant breaks.
+    // CEP:STATUS complete
+    // CEP:FAILURE A failing assertion aborts the test binary.
+    // CEP:ASSUMES None.
+    // CEP:COST O(1).
+    // CEP:EVIDENCE cargo test -p vortex-tier
     #[test]
     fn sealed_mode_freezes_adaptive_thresholds() {
         let c = Controller::new(1);

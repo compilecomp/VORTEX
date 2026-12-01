@@ -135,18 +135,22 @@ impl MigrationReport {
 // CEP:COST O(frames * (|candidates| * (|live| + |tokens|))).
 // CEP:ID: PHOENIX-a05
 // CEP:EVIDENCE cargo test -p vortex-phoenix
-pub fn migrate_frames<F>(frames: &[FrameState], mut lookup: F) -> MigrationReport
+pub fn migrate_frames<'m, F>(frames: &[FrameState], mut lookup: F) -> MigrationReport
 where
-    F: FnMut(u32) -> Option<(&MigrationMap, AdoptionModel, Option<VersionConstraint>)>,
+    F: FnMut(u32) -> Option<(&'m MigrationMap, AdoptionModel, Option<VersionConstraint>)>,
 {
     let mut report = MigrationReport::default();
     for frame in frames {
         let Some((map, adoption, constraint)) = lookup(frame.function) else {
-            report.outcomes.push((frame.frame_id, FrameOutcome::Untouched));
+            report
+                .outcomes
+                .push((frame.frame_id, FrameOutcome::Untouched));
             continue;
         };
         if frame.in_barrier() {
-            report.outcomes.push((frame.frame_id, FrameOutcome::Deferred));
+            report
+                .outcomes
+                .push((frame.frame_id, FrameOutcome::Deferred));
             report.refusals.push(FrameRefusal {
                 frame_id: frame.frame_id,
                 function: frame.function,
@@ -159,7 +163,9 @@ where
             if !predicate.evaluate(frame) {
                 report.outcomes.push((
                     frame.frame_id,
-                    FrameOutcome::NaturalExit { refusal: Some(RefusalReason::PredicateFailed) },
+                    FrameOutcome::NaturalExit {
+                        refusal: Some(RefusalReason::PredicateFailed),
+                    },
                 ));
                 report.refusals.push(FrameRefusal {
                     frame_id: frame.frame_id,
@@ -177,10 +183,16 @@ where
                     .push((frame.frame_id, FrameOutcome::NaturalExit { refusal: None }));
             }
             AdoptionModel::OptimizedReEntry => match map.decide(frame) {
-                FrameDecision::Certified { stub_id, new_anchor } => {
+                FrameDecision::Certified {
+                    stub_id,
+                    new_anchor,
+                } => {
                     report.outcomes.push((
                         frame.frame_id,
-                        FrameOutcome::ReEnter { stub_id, new_anchor },
+                        FrameOutcome::ReEnter {
+                            stub_id,
+                            new_anchor,
+                        },
                     ));
                 }
                 FrameDecision::MaterializeT0 { reason } => {

@@ -459,7 +459,7 @@ pub fn plan_prefetches(
             continue;
         }
         // Condition 2: trip-count feasibility, single or versioned.
-        let Some(distance) = distance_plan(loop_ctx, cache) else {
+        let Some(distance) = distance_plan(loop_ctx, &cache) else {
             skipped.push((site.op_id, SppSkipReason::TripCountInfeasible));
             continue;
         };
@@ -468,15 +468,15 @@ pub fn plan_prefetches(
         let window = u64::from(distance.distance_lanes) * stride.unsigned_abs();
         let duplicate = families.iter().any(|f| {
             f.region == site.region
-                && f.offset_in_iteration_bytes.abs_diff(site.offset_in_iteration_bytes)
+                && f.offset_in_iteration_bytes
+                    .abs_diff(site.offset_in_iteration_bytes)
                     < window
         });
         if duplicate {
             skipped.push((site.op_id, SppSkipReason::DuplicateWithinDistance));
             continue;
         }
-        let Some(variant) = hierarchy.variant_for_reuse_distance(site.reuse_distance_bytes)
-        else {
+        let Some(variant) = hierarchy.variant_for_reuse_distance(site.reuse_distance_bytes) else {
             skipped.push((site.op_id, SppSkipReason::MissingHierarchyEntry));
             continue;
         };

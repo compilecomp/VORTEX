@@ -245,10 +245,7 @@ pub fn pack_lines(
                 continue;
             }
             let weight = match last {
-                None => affinity
-                    .get(i)
-                    .map(|row| row.iter().sum())
-                    .unwrap_or(0u64),
+                None => affinity.get(i).map(|row| row.iter().sum()).unwrap_or(0u64),
                 Some(l) => affinity
                     .get(l)
                     .and_then(|row| row.get(i))

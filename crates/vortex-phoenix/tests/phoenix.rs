@@ -23,12 +23,15 @@ use vortex_phoenix::anchor::{
     build_migration_map, AnchorDiff, AnchorRole, FrameDecision, FrameExpectation, NewAnchor,
     OldAnchor, StubFactory, T0Reason,
 };
-use vortex_phoenix::dispatch::{pack, static_validate, unpack, Dispatch, StaticFacts, StaticReject, VersionConstraint};
+use vortex_phoenix::dispatch::{
+    pack, static_validate, unpack, Dispatch, StaticFacts, StaticReject, VersionConstraint,
+};
+use vortex_phoenix::frame::LiveVar;
 use vortex_phoenix::frame::{CodeRef, FrameState, StateToken};
 use vortex_phoenix::migrate::{migrate_frames, AdoptionModel, FrameOutcome, RefusalReason};
 use vortex_phoenix::pipeline::PhoenixRuntime;
 use vortex_phoenix::residency::{compose_decision, ResidencyLedger, SwapGate};
-use vortex_phoenix::stub::{emit_stub, StubError, LiveVar};
+use vortex_phoenix::stub::{emit_stub, StubError};
 use vortex_phoenix::SwapError;
 use vortex_tier::Tier;
 use vortex_ugb::{CapReq, Method, Program};
@@ -36,11 +39,18 @@ use vortex_ugb::{CapReq, Method, Program};
 // ---- fixtures (tail-expression builders; no statements) ----
 
 fn var(slot: u32, name: &str, ty: Type) -> LiveVar {
-    LiveVar { slot, name: name.to_string(), ty }
+    LiveVar {
+        slot,
+        name: name.to_string(),
+        ty,
+    }
 }
 
 fn tok(region_class: u32, effect: Effect) -> StateToken {
-    StateToken { region_class, effect }
+    StateToken {
+        region_class,
+        effect,
+    }
 }
 
 fn frame(function: u32, version: u32, anchor: u32) -> FrameState {
@@ -72,7 +82,10 @@ fn old_anchors() -> Vec<OldAnchor> {
 }
 
 fn new_anchors() -> Vec<NewAnchor> {
-    vec![NewAnchor::resumable(20, Tier::T1, expect_xy()), NewAnchor::bare(21)]
+    vec![
+        NewAnchor::resumable(20, Tier::T1, expect_xy()),
+        NewAnchor::bare(21),
+    ]
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -120,20 +133,35 @@ fn invariant1_totality_and_coverage_gaps() {
     let certified = frame_xy(1, 1, 10);
     assert_eq!(
         map.decide(&certified),
-        FrameDecision::Certified { stub_id: 0, new_anchor: 20 }
+        FrameDecision::Certified {
+            stub_id: 0,
+            new_anchor: 20
+        }
     );
     let structural = frame_xy(1, 1, 11);
     assert_eq!(
         map.decide(&structural),
-        FrameDecision::MaterializeT0 { reason: T0Reason::NotDerivable }
+        FrameDecision::MaterializeT0 {
+            reason: T0Reason::NotDerivable
+        }
     );
     let unmapped = frame_xy(1, 1, 99);
     assert_eq!(
         map.decide(&unmapped),
-        FrameDecision::MaterializeT0 { reason: T0Reason::NoMappedAnchor }
+        FrameDecision::MaterializeT0 {
+            reason: T0Reason::NoMappedAnchor
+        }
     );
     let partial = AnchorDiff::from_pairs(vec![(10, vec![20])]);
-    let map2 = build_migration_map(1, 1, 2, &partial, &new_anchors(), &mut StubFactory::default()).unwrap();
+    let map2 = build_migration_map(
+        1,
+        1,
+        2,
+        &partial,
+        &new_anchors(),
+        &mut StubFactory::default(),
+    )
+    .unwrap();
     assert_eq!(map2.coverage_gaps(&old_anchors()), vec![11]);
 }
 
@@ -151,32 +179,57 @@ fn invariant1_totality_and_coverage_gaps() {
 // CEP:EVIDENCE cargo test -p vortex-phoenix
 #[test]
 fn invariant2_state_equivalence_certificates() {
-    let map = build_migration_map(1, 1, 2, &diff(), &new_anchors(), &mut StubFactory::default()).unwrap();
+    let map = build_migration_map(
+        1,
+        1,
+        2,
+        &diff(),
+        &new_anchors(),
+        &mut StubFactory::default(),
+    )
+    .unwrap();
     let stub = map.stub(0).unwrap().clone();
     let moved_slots = frame_xy(1, 1, 10);
-    assert!(matches!(map.decide(&moved_slots), FrameDecision::Certified { .. }));
+    assert!(matches!(
+        map.decide(&moved_slots),
+        FrameDecision::Certified { .. }
+    ));
     assert!(stub.matches_frame(&moved_slots).is_ok());
     let type_drift = frame(1, 1, 10)
         .with_live(vec![var(8, "x", Type::Int32), var(9, "y", Type::Int64)])
         .with_tokens(vec![tok(1, Effect::MemRead)]);
     assert_eq!(
         map.decide(&type_drift),
-        FrameDecision::MaterializeT0 { reason: T0Reason::CertificateFailed { live_set: false, tokens: true } }
+        FrameDecision::MaterializeT0 {
+            reason: T0Reason::CertificateFailed {
+                live_set: false,
+                tokens: true
+            }
+        }
     );
     let token_drift = frame_xy(1, 1, 10).with_tokens(vec![tok(2, Effect::MemRead)]);
     assert_eq!(
         map.decide(&token_drift),
-        FrameDecision::MaterializeT0 { reason: T0Reason::CertificateFailed { live_set: true, tokens: false } }
+        FrameDecision::MaterializeT0 {
+            reason: T0Reason::CertificateFailed {
+                live_set: true,
+                tokens: false
+            }
+        }
     );
     let renamed = frame(1, 1, 10)
         .with_live(vec![var(8, "x", Type::Int64), var(9, "w", Type::Int64)])
         .with_tokens(vec![tok(1, Effect::MemRead)]);
     assert_eq!(
         map.decide(&renamed),
-        FrameDecision::MaterializeT0 { reason: T0Reason::StructuralChange }
+        FrameDecision::MaterializeT0 {
+            reason: T0Reason::StructuralChange
+        }
     );
-    let valued = frame_xy(1, 1, 10)
-        .with_values(DeoptMeta::new(vec![(8, DeoptValue::Int(41)), (9, DeoptValue::Int(7))]));
+    let valued = frame_xy(1, 1, 10).with_values(DeoptMeta::new(vec![
+        (8, DeoptValue::Int(41)),
+        (9, DeoptValue::Int(7)),
+    ]));
     assert_eq!(
         stub.plan_transfers(&valued).unwrap(),
         vec![(0, DeoptValue::Int(41)), (1, DeoptValue::Int(7))]
@@ -201,20 +254,41 @@ fn invariant3_barrier_deferral_recorded() {
     runtime.install(1, 1);
     runtime.register_frames(0, vec![frame_xy(1, 1, 10)]);
     let mut constraint = VersionConstraint::default();
-    constraint.predicate = Some(vortex_phoenix::frame::GuestPredicate::SlotIsInt { slot: 4, value: 42 });
+    constraint.predicate =
+        Some(vortex_phoenix::frame::GuestPredicate::SlotIsInt { slot: 4, value: 42 });
     let plan = runtime
-        .request_swap(req(1, 2, Program::default(), AdoptionModel::OptimizedReEntry, false, constraint, StaticFacts::default()))
+        .request_swap(req(
+            1,
+            2,
+            Program::default(),
+            AdoptionModel::OptimizedReEntry,
+            false,
+            constraint,
+            StaticFacts::default(),
+        ))
         .unwrap();
     runtime.publish(plan).unwrap();
     let barrier = frame_xy(1, 1, 10)
         .with_monitors(vec![7])
         .with_values(DeoptMeta::new(vec![(4, DeoptValue::Int(42))]));
-    let predicate_fail = frame_xy(1, 1, 10).with_values(DeoptMeta::new(vec![(4, DeoptValue::Int(7))]));
+    let predicate_fail =
+        frame_xy(1, 1, 10).with_values(DeoptMeta::new(vec![(4, DeoptValue::Int(7))]));
     let good = frame_xy(1, 1, 10).with_values(DeoptMeta::new(vec![(4, DeoptValue::Int(42))]));
     let report = runtime.at_safepoint(0, vec![barrier, predicate_fail, good]);
     assert_eq!(report.outcomes[0].1, FrameOutcome::Deferred);
-    assert_eq!(report.outcomes[1].1, FrameOutcome::NaturalExit { refusal: Some(RefusalReason::PredicateFailed) });
-    assert_eq!(report.outcomes[2].1, FrameOutcome::ReEnter { stub_id: 0, new_anchor: 20 });
+    assert_eq!(
+        report.outcomes[1].1,
+        FrameOutcome::NaturalExit {
+            refusal: Some(RefusalReason::PredicateFailed)
+        }
+    );
+    assert_eq!(
+        report.outcomes[2].1,
+        FrameOutcome::ReEnter {
+            stub_id: 0,
+            new_anchor: 20
+        }
+    );
     assert_eq!(report.refusals.len(), 2);
     assert_eq!(report.refusals[0].reason, RefusalReason::Barrier);
     assert_eq!(report.refusals[1].reason, RefusalReason::PredicateFailed);
@@ -241,19 +315,45 @@ fn invariant4_publication_atomicity_interleaved() {
     runtime.install(1, 1);
     runtime.register_frames(0, vec![frame_xy(1, 1, 10)]);
     let plan = runtime
-        .request_swap(req(1, 2, Program::default(), AdoptionModel::NaturalExit, false, VersionConstraint::default(), StaticFacts::default()))
+        .request_swap(req(
+            1,
+            2,
+            Program::default(),
+            AdoptionModel::NaturalExit,
+            false,
+            VersionConstraint::default(),
+            StaticFacts::default(),
+        ))
         .unwrap();
     assert!(runtime.swap_in_flight(1));
     assert!(runtime.map_of(1).is_none());
-    assert_eq!(runtime.dispatch(1), Some(Dispatch { version: 1, epoch: 1 }));
+    assert_eq!(
+        runtime.dispatch(1),
+        Some(Dispatch {
+            version: 1,
+            epoch: 1
+        })
+    );
     let report = runtime.at_safepoint(0, vec![frame_xy(1, 1, 10)]);
     assert_eq!(report.outcomes[0].1, FrameOutcome::Untouched);
-    assert_eq!(runtime.dispatch(1), Some(Dispatch { version: 1, epoch: 1 }));
+    assert_eq!(
+        runtime.dispatch(1),
+        Some(Dispatch {
+            version: 1,
+            epoch: 1
+        })
+    );
     let receipt = runtime.publish(plan).unwrap();
     assert_eq!(receipt.epoch, 2);
     assert_eq!(receipt.old_version, 1);
     assert_eq!(receipt.new_version, 2);
-    assert_eq!(runtime.dispatch(1), Some(Dispatch { version: 2, epoch: 2 }));
+    assert_eq!(
+        runtime.dispatch(1),
+        Some(Dispatch {
+            version: 2,
+            epoch: 2
+        })
+    );
     assert!(runtime.map_of(1).is_some());
     assert!(!runtime.swap_in_flight(1));
     assert_eq!(unpack(pack(5, 9)), (5, 9));
@@ -277,14 +377,28 @@ fn invariant5_no_monitor_migration() {
     runtime.install(1, 1);
     runtime.register_frames(0, vec![frame_xy(1, 1, 10)]);
     let plan = runtime
-        .request_swap(req(1, 2, Program::default(), AdoptionModel::OptimizedReEntry, false, VersionConstraint::default(), StaticFacts::default()))
+        .request_swap(req(
+            1,
+            2,
+            Program::default(),
+            AdoptionModel::OptimizedReEntry,
+            false,
+            VersionConstraint::default(),
+            StaticFacts::default(),
+        ))
         .unwrap();
     runtime.publish(plan).unwrap();
     let held = frame_xy(1, 1, 10).with_monitors(vec![7]);
     let free = frame_xy(1, 1, 10);
     let report = runtime.at_safepoint(0, vec![held, free]);
     assert_eq!(report.outcomes[0].1, FrameOutcome::Deferred);
-    assert_eq!(report.outcomes[1].1, FrameOutcome::ReEnter { stub_id: 0, new_anchor: 20 });
+    assert_eq!(
+        report.outcomes[1].1,
+        FrameOutcome::ReEnter {
+            stub_id: 0,
+            new_anchor: 20
+        }
+    );
     assert!(report
         .refusals
         .iter()
@@ -311,17 +425,34 @@ fn invariant6_region_locality() {
     runtime.install(2, 1);
     runtime.register_frames(
         0,
-        vec![frame_xy(1, 1, 10), frame(2, 1, 50).with_live(vec![var(3, "z", Type::Int64)])],
+        vec![
+            frame_xy(1, 1, 10),
+            frame(2, 1, 50).with_live(vec![var(3, "z", Type::Int64)]),
+        ],
     );
     let plan = runtime
-        .request_swap(req(1, 2, Program::default(), AdoptionModel::NaturalExit, false, VersionConstraint::default(), StaticFacts::default()))
+        .request_swap(req(
+            1,
+            2,
+            Program::default(),
+            AdoptionModel::NaturalExit,
+            false,
+            VersionConstraint::default(),
+            StaticFacts::default(),
+        ))
         .unwrap();
     runtime.publish(plan).unwrap();
     let report = runtime.at_safepoint(
         0,
-        vec![frame_xy(1, 1, 10), frame(2, 1, 50).with_live(vec![var(3, "z", Type::Int64)])],
+        vec![
+            frame_xy(1, 1, 10),
+            frame(2, 1, 50).with_live(vec![var(3, "z", Type::Int64)]),
+        ],
     );
-    assert_eq!(report.outcomes[0].1, FrameOutcome::NaturalExit { refusal: None });
+    assert_eq!(
+        report.outcomes[0].1,
+        FrameOutcome::NaturalExit { refusal: None }
+    );
     assert_eq!(report.outcomes[1].1, FrameOutcome::Untouched);
     assert!(runtime.map_of(2).is_none());
     assert!(!runtime.is_pinned(2, 1));
@@ -342,9 +473,15 @@ fn invariant6_region_locality() {
 #[test]
 fn negative_drain_refusal_and_serialization() {
     let mut gate = SwapGate::default();
-    assert_eq!(gate.begin(1, false, false), Err(SwapError::DrainPending { function: 1 }));
+    assert_eq!(
+        gate.begin(1, false, false),
+        Err(SwapError::DrainPending { function: 1 })
+    );
     assert!(gate.begin(1, true, false).is_ok());
-    assert_eq!(gate.begin(1, true, false), Err(SwapError::SwapInFlight { function: 1 }));
+    assert_eq!(
+        gate.begin(1, true, false),
+        Err(SwapError::SwapInFlight { function: 1 })
+    );
     gate.end(1);
     assert!(gate.begin(1, false, true).is_ok());
     gate.end(1);
@@ -352,23 +489,63 @@ fn negative_drain_refusal_and_serialization() {
     runtime.install(1, 1);
     runtime.register_frames(0, vec![frame_xy(1, 1, 10)]);
     let plan = runtime
-        .request_swap(req(1, 2, Program::default(), AdoptionModel::NaturalExit, false, VersionConstraint::default(), StaticFacts::default()))
+        .request_swap(req(
+            1,
+            2,
+            Program::default(),
+            AdoptionModel::NaturalExit,
+            false,
+            VersionConstraint::default(),
+            StaticFacts::default(),
+        ))
         .unwrap();
     let while_held = runtime
-        .request_swap(req(1, 2, Program::default(), AdoptionModel::NaturalExit, false, VersionConstraint::default(), StaticFacts::default()))
+        .request_swap(req(
+            1,
+            2,
+            Program::default(),
+            AdoptionModel::NaturalExit,
+            false,
+            VersionConstraint::default(),
+            StaticFacts::default(),
+        ))
         .unwrap_err();
     assert_eq!(while_held, SwapError::SwapInFlight { function: 1 });
     runtime.publish(plan).unwrap();
     let refused = runtime
-        .request_swap(req(1, 3, Program::default(), AdoptionModel::NaturalExit, false, VersionConstraint::default(), StaticFacts::default()))
+        .request_swap(req(
+            1,
+            3,
+            Program::default(),
+            AdoptionModel::NaturalExit,
+            false,
+            VersionConstraint::default(),
+            StaticFacts::default(),
+        ))
         .unwrap_err();
     assert_eq!(refused, SwapError::DrainPending { function: 1 });
     assert!(!runtime.swap_in_flight(1));
     assert!(runtime
-        .request_swap(req(1, 3, Program::default(), AdoptionModel::NaturalExit, true, VersionConstraint::default(), StaticFacts::default()))
+        .request_swap(req(
+            1,
+            3,
+            Program::default(),
+            AdoptionModel::NaturalExit,
+            true,
+            VersionConstraint::default(),
+            StaticFacts::default()
+        ))
         .is_ok());
     let unknown = runtime
-        .request_swap(req(99, 2, Program::default(), AdoptionModel::NaturalExit, false, VersionConstraint::default(), StaticFacts::default()))
+        .request_swap(req(
+            99,
+            2,
+            Program::default(),
+            AdoptionModel::NaturalExit,
+            false,
+            VersionConstraint::default(),
+            StaticFacts::default(),
+        ))
         .unwrap_err();
     assert_eq!(unknown, SwapError::UnknownFunction { function: 99 });
 }
@@ -412,7 +589,10 @@ fn negative_static_validation_aborts() {
         static_validate(&version_constraint, &facts),
         Err(StaticReject::DescriptorTooOld { have: 4, need: 5 })
     );
-    assert_eq!(static_validate(&cap_constraint, &facts), Err(StaticReject::MissingCapability(CapReq::Ffi)));
+    assert_eq!(
+        static_validate(&cap_constraint, &facts),
+        Err(StaticReject::MissingCapability(CapReq::Ffi))
+    );
     assert_eq!(
         static_validate(&layout_constraint, &facts),
         Err(StaticReject::LayoutSpeculationOnOldResidency)
@@ -421,16 +601,35 @@ fn negative_static_validation_aborts() {
     let mut runtime = PhoenixRuntime::new();
     runtime.install(1, 1);
     let refused = runtime
-        .request_swap(req(1, 2, Program::default(), AdoptionModel::NaturalExit, false, version_constraint, facts))
+        .request_swap(req(
+            1,
+            2,
+            Program::default(),
+            AdoptionModel::NaturalExit,
+            false,
+            version_constraint,
+            facts,
+        ))
         .unwrap_err();
-    assert_eq!(refused, SwapError::StaticValidation(StaticReject::DescriptorTooOld { have: 4, need: 5 }));
+    assert_eq!(
+        refused,
+        SwapError::StaticValidation(StaticReject::DescriptorTooOld { have: 4, need: 5 })
+    );
     assert!(!runtime.swap_in_flight(1));
     assert_eq!(runtime.dispatch(1).unwrap().version, 1);
     let mut bad_unit = Program::default();
     bad_unit.bounds.max_methods = 0;
     bad_unit.methods.push(Method::build("m", 1, 1, 0).method);
     let invalid = runtime
-        .request_swap(req(1, 2, bad_unit, AdoptionModel::NaturalExit, false, VersionConstraint::default(), StaticFacts::default()))
+        .request_swap(req(
+            1,
+            2,
+            bad_unit,
+            AdoptionModel::NaturalExit,
+            false,
+            VersionConstraint::default(),
+            StaticFacts::default(),
+        ))
         .unwrap_err();
     assert!(matches!(invalid, SwapError::InvalidUnit(_)));
 }
@@ -458,13 +657,19 @@ fn negative_stub_emission_refusals() {
         Tier::T1,
         FrameExpectation::multi(vec![var(0, "a", Type::Int64)], vec![]),
     );
-    assert_eq!(emit_stub(1, &multi), Err(StubError::AnchorNotResumable { anchor: 6 }));
+    assert_eq!(
+        emit_stub(1, &multi),
+        Err(StubError::AnchorNotResumable { anchor: 6 })
+    );
     let anchor = NewAnchor::resumable(3, Tier::T1, expect_xy());
     let stub = emit_stub(2, &anchor).unwrap();
     let missing_var = frame(1, 1, 10).with_live(vec![var(8, "y", Type::Int64)]);
     assert!(matches!(
         stub.plan_transfers(&missing_var),
-        Err(T0Reason::CertificateFailed { live_set: false, tokens: true })
+        Err(T0Reason::CertificateFailed {
+            live_set: false,
+            tokens: true
+        })
     ));
     let wrong_tokens = frame_xy(1, 1, 10).with_tokens(vec![tok(3, Effect::MemWrite)]);
     assert!(stub.matches_frame(&wrong_tokens).is_err());
@@ -484,7 +689,15 @@ fn negative_stub_emission_refusals() {
 // CEP:EVIDENCE cargo test -p vortex-phoenix
 #[test]
 fn negative_certificate_mismatch_refuses_reentry() {
-    let map = build_migration_map(1, 1, 2, &diff(), &new_anchors(), &mut StubFactory::default()).unwrap();
+    let map = build_migration_map(
+        1,
+        1,
+        2,
+        &diff(),
+        &new_anchors(),
+        &mut StubFactory::default(),
+    )
+    .unwrap();
     let frames = vec![
         frame_xy(1, 1, 10),
         frame_xy(1, 1, 10).with_tokens(vec![tok(2, Effect::MemRead)]),
@@ -496,10 +709,21 @@ fn negative_certificate_mismatch_refuses_reentry() {
             None
         }
     });
-    assert_eq!(report.outcomes[0].1, FrameOutcome::ReEnter { stub_id: 0, new_anchor: 20 });
+    assert_eq!(
+        report.outcomes[0].1,
+        FrameOutcome::ReEnter {
+            stub_id: 0,
+            new_anchor: 20
+        }
+    );
     assert_eq!(
         report.outcomes[1].1,
-        FrameOutcome::MaterializeT0 { reason: T0Reason::CertificateFailed { live_set: true, tokens: false } }
+        FrameOutcome::MaterializeT0 {
+            reason: T0Reason::CertificateFailed {
+                live_set: true,
+                tokens: false
+            }
+        }
     );
     assert_eq!(report.migrated(), 2);
 }
@@ -523,12 +747,23 @@ fn scenario_natural_exit_preserves_results() {
     runtime.install(1, 1);
     runtime.register_frames(0, vec![frame_xy(1, 1, 10)]);
     let plan = runtime
-        .request_swap(req(1, 2, Program::default(), AdoptionModel::NaturalExit, false, VersionConstraint::default(), StaticFacts::default()))
+        .request_swap(req(
+            1,
+            2,
+            Program::default(),
+            AdoptionModel::NaturalExit,
+            false,
+            VersionConstraint::default(),
+            StaticFacts::default(),
+        ))
         .unwrap();
     runtime.publish(plan).unwrap();
     assert_eq!(runtime.dispatch(1).unwrap().version, 2);
     let report = runtime.at_safepoint(0, vec![frame_xy(1, 1, 10)]);
-    assert_eq!(report.outcomes[0].1, FrameOutcome::NaturalExit { refusal: None });
+    assert_eq!(
+        report.outcomes[0].1,
+        FrameOutcome::NaturalExit { refusal: None }
+    );
     assert_eq!(runtime.residency_of(1, 1), 1);
     assert!(runtime.is_pinned(1, 1));
     let exited = runtime.at_safepoint(0, vec![]);
@@ -557,14 +792,27 @@ fn scenario_cert_mismatch_routes_t0() {
     runtime.install(1, 1);
     runtime.register_frames(0, vec![frame_xy(1, 1, 10)]);
     let plan = runtime
-        .request_swap(req(1, 2, Program::default(), AdoptionModel::OptimizedReEntry, false, VersionConstraint::default(), StaticFacts::default()))
+        .request_swap(req(
+            1,
+            2,
+            Program::default(),
+            AdoptionModel::OptimizedReEntry,
+            false,
+            VersionConstraint::default(),
+            StaticFacts::default(),
+        ))
         .unwrap();
     runtime.publish(plan).unwrap();
     let mismatched = frame_xy(1, 1, 10).with_tokens(vec![tok(2, Effect::MemRead)]);
     let report = runtime.at_safepoint(0, vec![mismatched]);
     assert_eq!(
         report.outcomes[0].1,
-        FrameOutcome::MaterializeT0 { reason: T0Reason::CertificateFailed { live_set: true, tokens: false } }
+        FrameOutcome::MaterializeT0 {
+            reason: T0Reason::CertificateFailed {
+                live_set: true,
+                tokens: false
+            }
+        }
     );
     assert_eq!(runtime.residency_of(1, 1), 0);
     assert!(runtime.map_of(1).is_none());
@@ -587,16 +835,27 @@ fn scenario_atomic_publication() {
     let mut runtime = PhoenixRuntime::new();
     runtime.install(1, 1);
     let plan = runtime
-        .request_swap(req(1, 2, Program::default(), AdoptionModel::NaturalExit, false, VersionConstraint::default(), StaticFacts::default()))
+        .request_swap(req(
+            1,
+            2,
+            Program::default(),
+            AdoptionModel::NaturalExit,
+            false,
+            VersionConstraint::default(),
+            StaticFacts::default(),
+        ))
         .unwrap();
     assert!(runtime.map_of(1).is_none());
     let receipt = runtime.publish(plan).unwrap();
-    assert_eq!(receipt, vortex_phoenix::pipeline::PublicationReceipt {
-        function: 1,
-        old_version: 1,
-        new_version: 2,
-        epoch: 2,
-    });
+    assert_eq!(
+        receipt,
+        vortex_phoenix::pipeline::PublicationReceipt {
+            function: 1,
+            old_version: 1,
+            new_version: 2,
+            epoch: 2,
+        }
+    );
     assert!(runtime.map_of(1).is_some());
     assert_eq!(runtime.dispatch(1).unwrap().version, 2);
 }
@@ -617,10 +876,18 @@ fn scenario_atomic_publication() {
 fn residency_triple_gates_reclaim() {
     let mut ledger = ResidencyLedger::default();
     ledger.register(1, 1);
-    let caller = frame(2, 1, 50)
-        .with_refs(vec![CodeRef { function: 1, version: 1 }], vec![CodeRef { function: 1, version: 1 }]);
+    let caller = frame(2, 1, 50).with_refs(
+        vec![CodeRef {
+            function: 1,
+            version: 1,
+        }],
+        vec![CodeRef {
+            function: 1,
+            version: 1,
+        }],
+    );
     let executing = frame(1, 1, 10);
-    let record = ledger.recount(1, 1, &[caller, executing]);
+    let record = ledger.recount(1, 1, &[caller.clone(), executing]);
     assert_eq!(record.executing_frames, 1);
     assert_eq!(record.held_return_addresses, 1);
     assert_eq!(record.ffi_resume_slots, 1);
@@ -628,14 +895,26 @@ fn residency_triple_gates_reclaim() {
     assert!(ledger.is_pinned(1, 1));
     assert_eq!(
         ledger.reclaim(1, 1),
-        Err(SwapError::ResidencyNonZero { function: 1, version: 1, residency: 3 })
+        Err(SwapError::ResidencyNonZero {
+            function: 1,
+            version: 1,
+            residency: 3
+        })
     );
     let mut runtime = PhoenixRuntime::new();
     runtime.install(1, 1);
     runtime.install(2, 1);
     runtime.register_frames(0, vec![caller]);
     let plan = runtime
-        .request_swap(req(1, 2, Program::default(), AdoptionModel::NaturalExit, false, VersionConstraint::default(), StaticFacts::default()))
+        .request_swap(req(
+            1,
+            2,
+            Program::default(),
+            AdoptionModel::NaturalExit,
+            false,
+            VersionConstraint::default(),
+            StaticFacts::default(),
+        ))
         .unwrap();
     runtime.publish(plan).unwrap();
     assert_eq!(runtime.residency_of(1, 1), 1);
@@ -660,18 +939,32 @@ fn residency_triple_gates_reclaim() {
 // CEP:EVIDENCE cargo test -p vortex-phoenix
 #[test]
 fn chaining_composes_decisions() {
-    let map_a = build_migration_map(1, 1, 2, &diff(), &new_anchors(), &mut StubFactory::default()).unwrap();
+    let map_a = build_migration_map(
+        1,
+        1,
+        2,
+        &diff(),
+        &new_anchors(),
+        &mut StubFactory::default(),
+    )
+    .unwrap();
     let diff_b = AnchorDiff::from_pairs(vec![(20, vec![30])]);
     let anchors_b = vec![NewAnchor::resumable(30, Tier::T1, expect_xy())];
-    let map_b = build_migration_map(1, 2, 3, &diff_b, &anchors_b, &mut StubFactory::default()).unwrap();
+    let map_b =
+        build_migration_map(1, 2, 3, &diff_b, &anchors_b, &mut StubFactory::default()).unwrap();
     let frame = frame_xy(1, 1, 10);
     assert_eq!(
         compose_decision(&map_a, &map_b, &frame),
-        FrameDecision::Certified { stub_id: 0, new_anchor: 30 }
+        FrameDecision::Certified {
+            stub_id: 0,
+            new_anchor: 30
+        }
     );
     let stray = frame_xy(1, 1, 99);
     assert_eq!(
         compose_decision(&map_a, &map_b, &stray),
-        FrameDecision::MaterializeT0 { reason: T0Reason::NoMappedAnchor }
+        FrameDecision::MaterializeT0 {
+            reason: T0Reason::NoMappedAnchor
+        }
     );
 }

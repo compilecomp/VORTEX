@@ -1,0 +1,67 @@
+{
+  "MEM-z01": {
+    "domain": "MEM",
+    "function": "append",
+    "path": "crates/vortex-runtime/src/replay_gc.rs"
+  },
+  "MEM-z02": {
+    "domain": "MEM",
+    "function": "rewind_to",
+    "path": "crates/vortex-runtime/src/replay_gc.rs"
+  },
+  "MEM-z03": {
+    "domain": "MEM",
+    "function": "due",
+    "path": "crates/vortex-runtime/src/replay_gc.rs"
+  },
+  "MEM-z04": {
+    "domain": "MEM",
+    "function": "guard_budget",
+    "path": "crates/vortex-runtime/src/replay_gc.rs"
+  },
+  "MEM-z05": {
+    "domain": "MEM",
+    "function": "identity_token",
+    "path": "crates/vortex-runtime/src/side_tables.rs"
+  },
+  "MEM-z06": {
+    "domain": "MEM",
+    "function": "release_freed",
+    "path": "crates/vortex-runtime/src/side_tables.rs"
+  },
+  "MEM-z07": {
+    "domain": "MEM",
+    "function": "acquire_exclusive",
+    "path": "crates/vortex-runtime/src/monitor.rs"
+  },
+  "MEM-z08": {
+    "domain": "MEM",
+    "function": "make_root32",
+    "path": "crates/vortex-runtime/src/caps_ext.rs"
+  },
+  "MEM-z09": {
+    "domain": "MEM",
+    "function": "check32",
+    "path": "crates/vortex-runtime/src/caps_ext.rs"
+  },
+  "MEM-z10": {
+    "domain": "MEM",
+    "function": "attenuate32",
+    "path": "crates/vortex-runtime/src/caps_ext.rs"
+  },
+  "MEM-z11": {
+    "domain": "MEM",
+    "function": "draw",
+    "path": "crates/vortex-runtime/src/eh.rs"
+  },
+  "MEM-z12": {
+    "domain": "MEM",
+    "function": "unwind_to_root",
+    "path": "crates/vortex-runtime/src/eh.rs"
+  },
+  "MEM-z13": {
+    "domain": "MEM",
+    "function": "rewind_applies_inverse_in_reverse_order",
+    "path": "crates/vortex-runtime/src/replay_gc.rs"
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "JIT-z09": {
+    "domain": "JIT",
+    "function": "record_coaccess",
+    "path": "crates/vortex-t1/src/profile_ext.rs"
+  },
+  "JIT-z10": {
+    "domain": "JIT",
+    "function": "capture_writer",
+    "path": "crates/vortex-t1/src/profile_ext.rs"
+  }
+}

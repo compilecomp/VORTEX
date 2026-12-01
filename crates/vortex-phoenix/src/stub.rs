@@ -207,10 +207,7 @@ pub fn emit_stub(stub_id: u32, anchor: &NewAnchor) -> Result<ResumeStub, StubErr
 fn validate_stub(stub: &ResumeStub) -> Result<(), StubError> {
     let mut seen_targets: Vec<u32> = Vec::new();
     for var in &stub.expected.live {
-        let covered = stub
-            .slot_plan
-            .iter()
-            .any(|s| s.source_var == var.name);
+        let covered = stub.slot_plan.iter().any(|s| s.source_var == var.name);
         if !covered {
             return Err(StubError::SlotPlanIncomplete {
                 missing: var.name.clone(),
@@ -264,10 +261,19 @@ mod tests {
     #[test]
     fn emission_refusals() {
         let bare = NewAnchor::bare(5);
-        assert_eq!(emit_stub(0, &bare), Err(StubError::AnchorNotResumable { anchor: 5 }));
-        let multi =
-            NewAnchor::resumable(6, Tier::T1, FrameExpectation::multi(vec![int_var(0, "a")], vec![]));
-        assert_eq!(emit_stub(1, &multi), Err(StubError::AnchorNotResumable { anchor: 6 }));
+        assert_eq!(
+            emit_stub(0, &bare),
+            Err(StubError::AnchorNotResumable { anchor: 5 })
+        );
+        let multi = NewAnchor::resumable(
+            6,
+            Tier::T1,
+            FrameExpectation::multi(vec![int_var(0, "a")], vec![]),
+        );
+        assert_eq!(
+            emit_stub(1, &multi),
+            Err(StubError::AnchorNotResumable { anchor: 6 })
+        );
         let full = NewAnchor::resumable(
             7,
             Tier::T1,
@@ -277,7 +283,9 @@ mod tests {
         stub.slot_plan.clear();
         assert_eq!(
             validate_stub(&stub),
-            Err(StubError::SlotPlanIncomplete { missing: "b".into() })
+            Err(StubError::SlotPlanIncomplete {
+                missing: "a".into()
+            })
         );
     }
 
@@ -291,7 +299,11 @@ mod tests {
     // CEP:EVIDENCE cargo test -p vortex-phoenix
     #[test]
     fn plan_resolves_values() {
-        let anchor = NewAnchor::resumable(3, Tier::T1, FrameExpectation::new(vec![int_var(0, "x")], vec![]));
+        let anchor = NewAnchor::resumable(
+            3,
+            Tier::T1,
+            FrameExpectation::new(vec![int_var(0, "x")], vec![]),
+        );
         let stub = emit_stub(4, &anchor).unwrap();
         let frame = FrameState::bare(0, 1, 1, 10)
             .with_live(vec![int_var(8, "x")])
@@ -315,19 +327,28 @@ mod tests {
             Tier::T1,
             FrameExpectation::new(
                 vec![int_var(0, "x")],
-                vec![StateToken { region_class: 1, effect: Effect::MemRead }],
+                vec![StateToken {
+                    region_class: 1,
+                    effect: Effect::MemRead,
+                }],
             ),
         );
         let stub = emit_stub(4, &anchor).unwrap();
         let good = FrameState::bare(0, 1, 1, 10)
             .with_live(vec![int_var(8, "x")])
-            .with_tokens(vec![StateToken { region_class: 1, effect: Effect::MemRead }]);
+            .with_tokens(vec![StateToken {
+                region_class: 1,
+                effect: Effect::MemRead,
+            }]);
         assert!(stub.matches_frame(&good).is_ok());
         let bad_live = FrameState::bare(1, 1, 1, 10).with_live(vec![int_var(8, "y")]);
         assert!(stub.matches_frame(&bad_live).is_err());
         let bad_tokens = FrameState::bare(2, 1, 1, 10)
             .with_live(vec![int_var(8, "x")])
-            .with_tokens(vec![StateToken { region_class: 2, effect: Effect::MemRead }]);
+            .with_tokens(vec![StateToken {
+                region_class: 2,
+                effect: Effect::MemRead,
+            }]);
         assert!(stub.matches_frame(&bad_tokens).is_err());
     }
 }

@@ -65,11 +65,24 @@ pub trait TierForcing {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TaEvent {
     /// Install at a tier.
-    Installed { method: u32, tier: Tier },
+    Installed {
+        /// The installed method id.
+        method: u32,
+        /// The tier installed at.
+        tier: Tier,
+    },
     /// Promotion to a tier.
-    Promoted { method: u32, tier: Tier },
+    Promoted {
+        /// The promoted method id.
+        method: u32,
+        /// The tier promoted to.
+        tier: Tier,
+    },
     /// Demotion to T0.
-    Demoted { method: u32 },
+    Demoted {
+        /// The demoted method id.
+        method: u32,
+    },
 }
 
 /// Deterministic in-memory forcing implementation; the model of record
@@ -113,9 +126,14 @@ impl TierForcing for HookLog {
 /// Forcing adapter over the vortex-tier controller's forcing hooks
 /// (`install_ta_logical`, `force_promote`, `force_demote`): installs,
 /// stepwise promotions, and deopt demotions run against a real controller.
-#[derive(Debug)]
 pub struct ControllerForcing<'a> {
     controller: &'a Controller,
+}
+
+impl std::fmt::Debug for ControllerForcing<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ControllerForcing").finish_non_exhaustive()
+    }
 }
 
 impl<'a> ControllerForcing<'a> {
@@ -474,7 +492,7 @@ pub struct TaOsrStub {
 }
 
 /// The mid-loop migration plan produced from a stub.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct MigrationPlan {
     /// The migrating method.
     pub method: u32,

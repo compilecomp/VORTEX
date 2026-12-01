@@ -135,6 +135,9 @@ pub enum GscRejectReason {
     MissingHierarchyEntry,
     /// The compare-and-select recipe is unmodeled on this target.
     CompareSelectUnmodeled,
+    /// The GSC pass is disabled by the run configuration
+    /// ([`crate::CamtConfig`]); the op is left untouched.
+    PassDisabled,
 }
 
 /// The coalescing recipe selected for one vector memory op.
@@ -330,10 +333,24 @@ pub fn coalesce(
     }
     match extract_shape(op) {
         Shape::Rejected(reason) => GscRecipe::Unchanged(GscRejectReason::ShapeRejected(reason)),
-        Shape::Affine(affine) => coalesce_affine(op, &affine, proof, hierarchy, fs),
-        Shape::Indexed(indexed) => {
-            coalesce_indexed(op, &indexed, proof, reordered_across_footprint, alias, hierarchy, fs)
-        }
+        Shape::Affine(affine) => coalesce_affine(
+            op,
+            &affine,
+            proof,
+            reordered_across_footprint,
+            alias,
+            hierarchy,
+            fs,
+        ),
+        Shape::Indexed(indexed) => coalesce_indexed(
+            op,
+            &indexed,
+            proof,
+            reordered_across_footprint,
+            alias,
+            hierarchy,
+            fs,
+        ),
     }
 }
 
@@ -343,7 +360,8 @@ pub fn coalesce(
 //        other strides stay untouched by the rejection rule.
 // CEP:STATUS complete
 // CEP:FAILURE Returns Unchanged with the matrix reason.
-// CEP:ASSUMES The shape is well-formed affine.
+// CEP:ASSUMES The shape is well-formed affine; footprint is the
+//        region-class bitmask of ops the reorder would cross.
 // CEP:COST O(1).
 // CEP:EVIDENCE cargo test -p vortex-camt
 // CEP:ID: CAMT-a09
@@ -352,6 +370,8 @@ pub fn coalesce_affine(
     op: &VectorMemOp,
     affine: &crate::shape::AffineShape,
     proof: Option<&BoundsProof>,
+    reordered_across_footprint: u64,
+    alias: &AliasFacts,
     hierarchy: &MemoryHierarchy,
     fs: &FaultSuppress,
 ) -> GscRecipe {
@@ -387,7 +407,14 @@ pub fn coalesce_affine(
         };
     }
     if stride == e {
-        return emit_wide(op, &req(e, lanes * e), proof, fs);
+        return emit_wide(
+            op,
+            &req(e, lanes * e),
+            proof,
+            reordered_across_footprint,
+            alias,
+            fs,
+        );
     }
     let k = stride / e;
     if stride % e == 0 && (2..=4).contains(&k) {
@@ -409,14 +436,14 @@ pub fn coalesce_affine(
                 covered_lanes,
                 blend_tail_lanes,
             },
-            WideningDecision::FaultSuppressLegal { recovery_spill_slots } => {
-                GscRecipe::FaultSuppressWide {
-                    lanes: op.lanes,
-                    is_store: op.is_store,
-                    mask_test: true,
-                    recovery_spill_slots,
-                }
-            }
+            WideningDecision::FaultSuppressLegal {
+                recovery_spill_slots,
+            } => GscRecipe::FaultSuppressWide {
+                lanes: op.lanes,
+                is_store: op.is_store,
+                mask_test: true,
+                recovery_spill_slots,
+            },
             WideningDecision::Refused(r) => GscRecipe::Unchanged(map_refusal(r)),
         };
     }
@@ -466,7 +493,7 @@ pub fn coalesce_indexed(
             alignment: indexed.alignment,
             is_reference: indexed.is_reference,
         };
-        return emit_wide(op, &req, proof, fs);
+        return emit_wide(op, &req, proof, reordered_across_footprint, alias, fs);
     }
     let Some(unit) = hierarchy.gs_unit else {
         return GscRecipe::Unchanged(GscRejectReason::MissingHierarchyEntry);
@@ -477,26 +504,36 @@ pub fn coalesce_indexed(
     let Some(speedup) = unit.compare_select_speedup else {
         return GscRecipe::Unchanged(GscRejectReason::CompareSelectUnmodeled);
     };
-    if speedup > 1.0 && unit.compare_select_cost_cycles(op.lanes) < Some(unit.gather_cost_cycles(op.lanes)) {
+    if speedup > 1.0
+        && unit.compare_select_cost_cycles(op.lanes) < Some(unit.gather_cost_cycles(op.lanes))
+    {
         return GscRecipe::CompareSelect;
     }
     retained
 }
 
 /// Emits the wide load/store recipe from a widening verdict, running the
-/// scatter-ordering gate for stores (design 6.3).
+/// scatter-ordering gate for stores (design 6.3, invariant 3): a wide store
+/// reorders element writes, so stores additionally need an ordering legality
+/// route and are refused with [`GscRejectReason::ReorderingUnsafe`] when
+/// [`OrderingLegality::Unsafe`] holds; the versioned-guard route is
+/// recorded in the [`GscRecipe::WideStore`] recipe.
 // CEP:WHAT Emits WideLoad, WideStore, or the fault-suppress variant.
 // CEP:WHY Unit-stride affine and contiguous indexed shapes share the wide
 //        path; stores additionally need ordering legality.
 // CEP:STATUS complete
 // CEP:FAILURE Returns Unchanged on any refusal or unsafe reordering.
-// CEP:ASSUMES The request describes the widened range of the recipe.
-// CEP:COST O(1).
+// CEP:ASSUMES The request describes the widened range of the recipe;
+//        footprint is the region-class bitmask of ops the reorder would
+//        cross.
+// CEP:COST O(1) plus O(bits) ordering-legality scan for stores.
 // CEP:EVIDENCE cargo test -p vortex-camt
 fn emit_wide(
     op: &VectorMemOp,
     req: &WideningRequest,
     proof: Option<&BoundsProof>,
+    reordered_across_footprint: u64,
+    alias: &AliasFacts,
     fs: &FaultSuppress,
 ) -> GscRecipe {
     match widening_legality(req, proof, fs) {
@@ -505,9 +542,20 @@ fn emit_wide(
             blend_tail_lanes,
         } => {
             if op.is_store {
-                GscRecipe::WideStore {
-                    lanes: covered_lanes,
-                    versioning_guard: false,
+                // Scatter-ordering gate (design 6.3, invariant 3): coalescing
+                // a scatter into a wide store reorders element writes.
+                match scatter_ordering_legality(op.region, reordered_across_footprint, alias) {
+                    OrderingLegality::Provable => GscRecipe::WideStore {
+                        lanes: covered_lanes,
+                        versioning_guard: false,
+                    },
+                    OrderingLegality::VersionedGuard => GscRecipe::WideStore {
+                        lanes: covered_lanes,
+                        versioning_guard: true,
+                    },
+                    OrderingLegality::Unsafe => {
+                        GscRecipe::Unchanged(GscRejectReason::ReorderingUnsafe)
+                    }
                 }
             } else {
                 GscRecipe::WideLoad {
@@ -516,14 +564,14 @@ fn emit_wide(
                 }
             }
         }
-        WideningDecision::FaultSuppressLegal { recovery_spill_slots } => {
-            GscRecipe::FaultSuppressWide {
-                lanes: req.lanes,
-                is_store: op.is_store,
-                mask_test: true,
-                recovery_spill_slots,
-            }
-        }
+        WideningDecision::FaultSuppressLegal {
+            recovery_spill_slots,
+        } => GscRecipe::FaultSuppressWide {
+            lanes: req.lanes,
+            is_store: op.is_store,
+            mask_test: true,
+            recovery_spill_slots,
+        },
         WideningDecision::Refused(r) => GscRecipe::Unchanged(map_refusal(r)),
     }
 }

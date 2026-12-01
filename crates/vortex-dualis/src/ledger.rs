@@ -378,8 +378,7 @@ pub enum EntryState {
     Fired(FiredCause),
 }
 
-/// One ledger entry e = (kind, predicate ref, R(e), validation event, action)
-/// (design 6.2 Definitions).
+/// One ledger entry e = (kind, predicate ref, R(e), validation event, action).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LedgerEntry {
     /// Entry id; equals the insertion-order index.
@@ -390,8 +389,7 @@ pub struct LedgerEntry {
     pub subject: u32,
     /// Derived from PGO training data; never sealable (design 6.4).
     pub profile_biased: bool,
-    /// Optional predicate payload, for example the expected constant value
-    /// of a `ConstField` entry.
+    /// Optional predicate payload, for example a `ConstField` constant.
     pub payload: Option<u64>,
     /// Dependent code ranges R(e).
     pub ranges: Vec<CodeRange>,
@@ -423,27 +421,60 @@ impl LedgerEntry {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RuntimeEvent {
     /// An override registration or redefine touched the target.
-    OverrideRegistered { target: u32 },
+    OverrideRegistered {
+        /// The overridden target id.
+        target: u32,
+    },
     /// A subclass registration, eval, reflection, or polyglot subclass.
-    SubclassRegistered { class: u32 },
+    SubclassRegistered {
+        /// The subclassed class id.
+        class: u32,
+    },
     /// First active use of the class.
-    ClassFirstActiveUse { class: u32 },
+    ClassFirstActiveUse {
+        /// The initialized class id.
+        class: u32,
+    },
     /// A reflection write to the field.
-    ReflectionFieldWrite { field: u32 },
+    ReflectionFieldWrite {
+        /// The written field id.
+        field: u32,
+    },
     /// A shape transition.
-    ShapeTransitioned { shape: u32 },
+    ShapeTransitioned {
+        /// The transitioned shape id.
+        shape: u32,
+    },
     /// A redefinition event for the unit.
-    UnitRedefined { unit: u32 },
+    UnitRedefined {
+        /// The redefined unit id.
+        unit: u32,
+    },
     /// GCT growth or attenuation affecting token identity.
-    CapabilityChanged { family: u32 },
+    CapabilityChanged {
+        /// The capability family id.
+        family: u32,
+    },
     /// A dynamic FFI handler registration.
-    FfiHandlerRegistered { unit: u32 },
+    FfiHandlerRegistered {
+        /// The unit gaining a dynamic handler.
+        unit: u32,
+    },
     /// A member addition changed vtable offsets.
-    VtableLayoutChanged { layout: u32 },
+    VtableLayoutChanged {
+        /// The layout whose offsets changed.
+        layout: u32,
+    },
     /// A new UGB load touched the type.
-    UgbLoadTouchedType { ty: u32 },
+    UgbLoadTouchedType {
+        /// The type touched by the new load.
+        ty: u32,
+    },
     /// A BTI unserializable object was replaced (boot surgery path).
-    BtiObjectReplaced { obj: u32 },
+    BtiObjectReplaced {
+        /// The replaced object id.
+        obj: u32,
+    },
 }
 
 impl RuntimeEvent {
@@ -460,9 +491,7 @@ impl RuntimeEvent {
         match self {
             RuntimeEvent::OverrideRegistered { .. } => AssumptionKind::NoOverride.kind_key(),
             RuntimeEvent::SubclassRegistered { .. } => AssumptionKind::NoSubclass.kind_key(),
-            RuntimeEvent::ClassFirstActiveUse { .. } => {
-                AssumptionKind::ClassInitialized.kind_key()
-            }
+            RuntimeEvent::ClassFirstActiveUse { .. } => AssumptionKind::ClassInitialized.kind_key(),
             RuntimeEvent::ReflectionFieldWrite { .. } => AssumptionKind::ConstField.kind_key(),
             RuntimeEvent::ShapeTransitioned { .. } => AssumptionKind::ShapeStable.kind_key(),
             RuntimeEvent::UnitRedefined { .. } => AssumptionKind::NoRedefine.kind_key(),
@@ -523,8 +552,7 @@ impl RuntimeEvent {
     }
 }
 
-/// Re-compiled-range priority (design 6.5: boot invalidations run at
-/// maximal priority before first execution).
+/// Re-compiled-range priority (design 6.5: boot invalidations run first).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Priority {
     /// Boot validation and re-qualification work.
@@ -533,8 +561,7 @@ pub enum Priority {
     Normal,
 }
 
-/// The region deopt hand-off: ranges whose execution must divert to the
-/// interpreter with a valid T0 continuation (design 6.7).
+/// The region deopt hand-off: ranges diverting to a T0 continuation (6.7).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DeoptPlan {
     /// Invalidated dependent ranges.
@@ -559,8 +586,8 @@ pub struct RecompileRequest {
 pub enum LedgerEffect {
     /// No dependent entries; O(1) index miss.
     None,
-    /// An inline-guard kind fired: the family epoch was bumped and
-    /// dependent ranges are invalidated.
+    /// An inline-guard kind fired: the family epoch was bumped; the
+    /// dependents' ranges scope the deopt hand-off and recompile.
     EpochBumped {
         /// The bumped family.
         family: EpochFamily,
@@ -573,8 +600,8 @@ pub enum LedgerEffect {
         /// The deopt hand-off for the fired ranges.
         deopt: DeoptPlan,
     },
-    /// A ledger-event kind fired: dependent ranges are invalidated before
-    /// any dependent code runs (invariant 2).
+    /// A ledger-event kind fired: ranges invalidated before dependent
+    /// code runs (invariant 2); sites report `LedgerFired`.
     Invalidated {
         /// Fired entry ids.
         fired: Vec<u32>,
@@ -592,7 +619,7 @@ pub struct SpeculationLedger {
 
 impl SpeculationLedger {
     /// Builds the ledger from template entries, building the index and
-    /// rejecting duplicate ids.
+    /// rejecting duplicate or out-of-order ids.
     // CEP:WHAT Constructs the ledger and its per-kind index.
     // CEP:WHY Boot loads the read-only image template into this RW shadow
     //        table (design 6.3 ledger residency); fired state lives only
@@ -703,9 +730,12 @@ impl SpeculationLedger {
         Ok(())
     }
 
-    /// Handles one runtime event: consults the per-kind index, fires the
-    /// dependent entries, bumps the family epoch for inline-guard kinds,
-    /// and produces the deopt hand-off (design 6.4 runtime treatment).
+    /// Handles one runtime event: consults the per-kind index and applies
+    /// the kind's runtime treatment (design 6.4). Inline-guard kinds bump
+    /// the family epoch only; the guarded sites fail their epoch compare
+    /// at the next dispatch (invariant 2), so their entries stay active.
+    /// Ledger-event kinds carry no epoch guard, so firing the dependent
+    /// entries through the index is their only invalidation.
     // CEP:WHAT Applies one event of the runtime event stream.
     // CEP:WHY Violation handling must be O(|R(e)|) plus deopt scope, never
     //        O(total entries): the index lookup touches only dependents.
@@ -723,19 +753,28 @@ impl SpeculationLedger {
         };
         let mut fired = Vec::new();
         let mut ranges = Vec::new();
-        for id in dependents {
-            let Some(entry) = self.entries.get_mut(id as usize) else {
-                continue;
-            };
-            if entry.state == EntryState::Fired(FiredCause::RuntimeEvent) {
-                continue;
+        let family = event.epoch_family();
+        if family.is_none() {
+            for id in dependents {
+                let Some(entry) = self.entries.get_mut(id as usize) else {
+                    continue;
+                };
+                if entry.state == EntryState::Fired(FiredCause::RuntimeEvent) {
+                    continue;
+                }
+                entry.state = EntryState::Fired(FiredCause::RuntimeEvent);
+                ranges.extend(entry.ranges.iter().copied());
+                fired.push(id);
             }
-            entry.state = EntryState::Fired(FiredCause::RuntimeEvent);
-            ranges.extend(entry.ranges.iter().copied());
-            fired.push(id);
-        }
-        if fired.is_empty() {
-            return LedgerEffect::None;
+            if fired.is_empty() {
+                return LedgerEffect::None;
+            }
+        } else {
+            for id in dependents {
+                if let Some(entry) = self.entries.get(id as usize) {
+                    ranges.extend(entry.ranges.iter().copied());
+                }
+            }
         }
         let recompile = RecompileRequest {
             with_guards: true,
@@ -743,17 +782,18 @@ impl SpeculationLedger {
             ranges: ranges.clone(),
         };
         let deopt = DeoptPlan { ranges, recompile };
-        if let Some(family) = event.epoch_family() {
-            let (old, new) = epochs.bump(family);
-            LedgerEffect::EpochBumped {
-                family,
-                old,
-                new,
-                fired,
-                deopt,
+        match family {
+            Some(family) => {
+                let (old, new) = epochs.bump(family);
+                LedgerEffect::EpochBumped {
+                    family,
+                    old,
+                    new,
+                    fired,
+                    deopt,
+                }
             }
-        } else {
-            LedgerEffect::Invalidated { fired, deopt }
+            None => LedgerEffect::Invalidated { fired, deopt },
         }
     }
 }
