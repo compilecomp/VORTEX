@@ -45,13 +45,12 @@ pub use dispatch::{
 };
 pub use image::{
     ActivationDecision, ActivationTrigger, BootReport, ImageBuildError, ImageDecodeError,
-    ImageFacts, ImageFunction, ImagePlan, JitConfig, RecompileRequest, RelocEntry, Sections,
-    StartExecutable,
+    ImageFacts, ImageFunction, ImagePlan, JitConfig, RelocEntry, Sections, StartExecutable,
 };
 pub use ledger::{
-    Assumption, AssumptionKind, CodeRange, DeoptPlan, EpochFamily, EpochTable, FiredCause,
-    KindRegistry, LedgerBuildError, LedgerBuilder, LedgerEffect, LedgerEntry, EntryState,
-    Priority, RuntimeEvent, SpeculationLedger, WorldMode,
+    Assumption, AssumptionKind, CodeRange, DeoptPlan, EntryState, EpochFamily, EpochTable,
+    FiredCause, KindRegistry, LedgerBuildError, LedgerBuilder, LedgerEffect, LedgerEntry,
+    Priority, RecompileRequest, RuntimeEvent, SpeculationLedger, WorldMode,
 };
 pub use ta::{
     emit_osr_stubs, migrate_on_osr, ControllerForcing, HookLog, MigrationPlan, PgoProfile,

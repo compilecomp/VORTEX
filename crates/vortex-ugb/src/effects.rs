@@ -21,9 +21,9 @@
 // CEP:EVIDENCE cargo test -p vortex-ugb
 //! Allocation-effect bit and FFI effect summaries.
 
-use crate::instr::Instr;
+use crate::instr::{Instr, Operand};
 use crate::method::Program;
-use crate::ops::{CapReq, Op, Operand, OperandKind};
+use crate::ops::{CapReq, Op, OperandKind};
 use std::collections::BTreeMap;
 use std::fmt;
 
@@ -51,7 +51,8 @@ pub enum TaintKind {
 /// Heapless verification failures, each naming the rule.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AllocCheckError {
-    /// The function contains an allocating opcode (ALLOC, THROW sites).
+    /// The function contains an allocating opcode per the opcode table
+    /// (ALLOC is the only UGB opcode carrying MemAlloc).
     AllocatingOpcode {
         /// Method index.
         method: usize,
@@ -245,9 +246,11 @@ fn check_one_instr(
         offset,
         op: instr.op,
     };
-    // (a) allocating opcodes: heap allocation and Throw sites (the EH
-    // throw path allocates without the preallocated pool).
-    if matches!(instr.op, Op::Alloc | Op::Throw) {
+    // (a) allocating opcodes, decided by the opcode table (the only
+    // MemAlloc opcode is ALLOC). UGB encodes no Throw opcode: the throw
+    // path is pool-backed per the Kernelis EH amendment and raise stubs
+    // are runtime sites, so no throw-shaped bytecode is visible here.
+    if opcode_allocates(instr.op) {
         return Err(err_alloc());
     }
     // (c) always-tainting dynamic opcodes.
@@ -405,8 +408,9 @@ mod tests {
         verify_heapless(&p, true, &HeaplessExports::default()).expect("sound");
     }
 
-    // CEP:WHAT ALLOC and THROW sites reject in no_alloc functions.
-    // CEP:WHY Design rule (a): allocating opcodes and Throw sites.
+    // CEP:WHAT The table-allocating opcode (ALLOC) rejects in no_alloc
+    //        functions.
+    // CEP:WHY Design rule (a): allocating opcodes per the opcode table.
     // CEP:STATUS complete
     // CEP:FAILURE A failing assertion aborts the test binary.
     // CEP:ASSUMES None.
@@ -414,14 +418,17 @@ mod tests {
     // CEP:EVIDENCE cargo test -p vortex-ugb
     #[test]
     fn allocating_opcodes_reject() {
-        for op in [Op::Alloc, Op::Throw] {
-            let mut m = method_with(&[Instr::new(op, vec![Operand::Reg(0), Operand::Count(1)])]);
-            m.alloc_effect = AllocEffect::NoAlloc;
-            let p = program_of(vec![m]);
-            let e = verify_heapless(&p, true, &HeaplessExports::default())
-                .expect_err("must reject");
-            assert!(matches!(e, AllocCheckError::AllocatingOpcode { op: got, .. } if got == op));
-        }
+        let op = Op::Alloc;
+        let mut m = method_with(&[Instr::new(op, vec![Operand::Reg(0), Operand::Count(1)])]);
+        m.alloc_effect = AllocEffect::NoAlloc;
+        let p = program_of(vec![m]);
+        let e = verify_heapless(&p, true, &HeaplessExports::default()).expect_err("must reject");
+        assert!(matches!(e, AllocCheckError::AllocatingOpcode { op: got, .. } if got == op));
+        // Every opcode the table marks MemAlloc is classified allocating.
+        assert!(opcode_allocates(Op::Alloc));
+        assert!(!opcode_allocates(Op::Load));
+        assert!(!opcode_allocates(Op::Store));
+        assert!(!opcode_allocates(Op::Free));
     }
 
     // CEP:WHAT Dynamic opcodes and unresolved calls reject in strict mode.
@@ -433,8 +440,13 @@ mod tests {
     // CEP:EVIDENCE cargo test -p vortex-ugb
     #[test]
     fn dynamic_opcodes_and_indirect_calls_reject() {
-        for op in [Op::DynCall, Op::Eval, Op::Reflect, Op::LangSwitch] {
-            let mut m = method_with(&[Instr::new(op, vec![Operand::Reg(0)])]);
+        for (op, operands) in [
+            (Op::DynCall, vec![Operand::Reg(0), Operand::Reg(1), Operand::Count(0)]),
+            (Op::Eval, vec![Operand::Reg(0)]),
+            (Op::Reflect, vec![Operand::Reg(0), Operand::Reg(1)]),
+            (Op::LangSwitch, vec![Operand::LangId(0), Operand::Reg(0)]),
+        ] {
+            let mut m = method_with(&[Instr::new(op, operands)]);
             m.alloc_effect = AllocEffect::NoAlloc;
             let p = program_of(vec![m]);
             let e = verify_heapless(&p, true, &HeaplessExports::default())
@@ -479,7 +491,7 @@ mod tests {
         let mut caller = method_with(&[
             Instr::new(
                 Op::CallMethod,
-                vec![Operand::Reg(0), Operand::ConstIdx(0), Operand::Count(0)],
+                vec![Operand::Reg(0), Operand::ConstIdx(1), Operand::Count(0)],
             ),
             Instr::new(Op::Return, vec![Operand::Reg(0)]),
         ]);

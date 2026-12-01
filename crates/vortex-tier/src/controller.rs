@@ -16,7 +16,8 @@
 // CEP:EVIDENCE cargo test -p vortex-tier
 //! Tier controller with worker pool.
 
-use std::collections::HashMap;
+use crate::budget::{CheckpointAction, CompileBudget};
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant};
@@ -150,6 +151,21 @@ impl Request {
     }
 }
 
+/// Compile deadline policy applied to subsequently enqueued requests
+/// (Kernelis 6.7 owned amendment). Raw parameters; the quantum cap
+/// (quantum x expected_checkpoints <= 10% of the budget) is applied by
+/// `CompileBudget::new` at enqueue time.
+pub(crate) struct DeadlinePolicy {
+    /// Total budget in ticks.
+    pub(crate) budget_ticks: u64,
+    /// Requested checkpoint quantum before the cap.
+    pub(crate) requested_quantum: u64,
+    /// Expected checkpoint count used for the cap (B_k).
+    pub(crate) expected_checkpoints: u64,
+    /// Host opt-in: install expired compilations.
+    pub(crate) install_on_timeout: bool,
+}
+
 /// Queue entry: higher hotness-over-cost first (6.8); ties resolve by
 /// submission sequence. The queue is a sorted Vec, so no ordering traits
 /// are derived on foreign-ish fields.
@@ -158,10 +174,29 @@ pub(crate) struct QueueEntry {
     pub(crate) priority: f64,
     pub(crate) seq: u64,
     pub(crate) request: Request,
+    /// Deadline budget attached at enqueue time; None when no deadline
+    /// policy is active (pre-amendment unbounded compile).
+    pub(crate) budget: Option<CompileBudget>,
 }
 
 /// Shared controller internals accessible to same-crate extension
-/// modules (forcing hooks).
+/// modules (forcing hooks read the seal flag and TA set).
+pub(crate) struct Inner {
+    /// Per-function tier state.
+    pub(crate) functions: HashMap<u32, FunctionState>,
+    /// Next request id.
+    pub(crate) next_id: u64,
+    /// Submission sequence for queue tie-breaking.
+    pub(crate) seq: u64,
+    /// Sealed recording mode: adaptive thresholds freeze (Chronon 6.6).
+    pub(crate) sealed: bool,
+    /// Functions running in TA mode with a logical tier (Dualis 6.6).
+    pub(crate) ta_methods: HashSet<u32>,
+    /// Compile deadline policy for subsequent requests (Kernelis 6.7).
+    pub(crate) deadline: Option<DeadlinePolicy>,
+}
+
+/// Controller state.
 pub struct Controller {
     pub(crate) inner: Arc<Mutex<Inner>>,
     pub(crate) queue: Arc<Mutex<Vec<QueueEntry>>>,
@@ -200,6 +235,9 @@ impl Controller {
                 functions: HashMap::new(),
                 next_id: 0,
                 seq: 0,
+                sealed: false,
+                ta_methods: HashSet::new(),
+                deadline: None,
             })),
             queue,
             cache,
@@ -222,11 +260,16 @@ impl Controller {
     }
 
     /// Records execution and returns a request when the function turns
-    /// hot enough to promote (6.6).
+    /// hot enough to promote (6.6). In sealed recording mode threshold-
+    /// driven promotion is disabled (Chronon 6.6 decision-forcing:
+    /// replay installs at recorded points via the forcing hooks), so the
+    /// hotness counters still advance but no request is produced.
     // CEP:WHAT Updates hotness and enqueues a promotion when due.
-    // CEP:WHY Transition policy: Hotness(f) >= Threshold(T_k).
+    // CEP:WHY Transition policy: Hotness(f) >= Threshold(T_k); sealed
+    //        recording freezes adaptive promotion entirely.
     // CEP:STATUS complete
-    // CEP:FAILURE None when no promotion is due or one is in flight.
+    // CEP:FAILURE None when no promotion is due, when sealed mode is
+    //            active, or when a promotion is already in flight.
     // CEP:ASSUMES None.
     // CEP:COST O(1).
     // CEP:EVIDENCE cargo test -p vortex-tier
@@ -240,8 +283,9 @@ impl Controller {
         // Phase 1: update hotness and decide the promotion under the
         // controller lock; the tier advances here so the next promotion
         // compares against the new threshold (monotonic taxonomy, 6.6).
-        let (hotness, seq, id, next) = {
+        let (hotness, seq, id, next, budget) = {
             let mut inner = self.inner.lock().expect("controller lock");
+            let sealed = inner.sealed;
             let fs = inner.functions.entry(method).or_insert(FunctionState {
                 tier: Tier::T0,
                 invocations: 0,
@@ -251,6 +295,11 @@ impl Controller {
             fs.invocations += invocations;
             fs.loop_iterations += loop_iterations;
             let hotness = fs.invocations + 10 * fs.loop_iterations;
+            // Sealed recording: decisions come through the forcing
+            // hooks, never from adaptive thresholds (Chronon 6.6).
+            if sealed {
+                return None;
+            }
             let next = fs.tier.next()?;
             let base = fs.tier.threshold_to_next().unwrap_or(u64::MAX);
             // Adaptive thresholds: backlog raises the bar (6.6).
@@ -263,7 +312,15 @@ impl Controller {
             let id = inner.next_id;
             inner.next_id += 1;
             inner.seq += 1;
-            (hotness, inner.seq, id, next)
+            // Attach the compile deadline (Kernelis 6.7): the quantum
+            // cap is applied by CompileBudget::new at enqueue time.
+            let budget = inner.deadline.as_ref().map(|p| {
+                let mut b =
+                    CompileBudget::new(p.budget_ticks, p.requested_quantum, p.expected_checkpoints);
+                b.install_on_timeout = p.install_on_timeout;
+                b
+            });
+            (hotness, inner.seq, id, next, budget)
         };
         // Phase 2: enqueue with hotness-over-cost priority (6.8).
         let request = Request {
@@ -279,6 +336,7 @@ impl Controller {
             priority,
             seq,
             request: request.clone(),
+            budget,
         });
         self.backlog.fetch_add(1, Ordering::Relaxed);
         Some(request)
@@ -353,6 +411,66 @@ impl Controller {
             Ordering::AcqRel,
             Ordering::Acquire,
         );
+    }
+
+    /// Sets the compile deadline policy applied to subsequently enqueued
+    /// requests (Kernelis 6.7 owned cancellation amendment): every
+    /// interruption checkpoint evaluates the deadline, the checkpoint
+    /// quantum is capped so quantum x expected_checkpoints stays within
+    /// 10% of the budget, and a compilation whose deadline expired
+    /// before COMPLETED is quarantined (not installed) unless the host
+    /// opted into install-on-timeout.
+    // CEP:WHAT Configures deadline enforcement for future compiles.
+    // CEP:WHY Kernelis 6.7: worst-case overshoot is one capped quantum
+    //        and timed-out compilations never install silently.
+    // CEP:STATUS complete
+    // CEP:FAILURE Cannot fail; degenerate inputs clamp inside
+    //            CompileBudget::new.
+    // CEP:ASSUMES Ticks are the deterministic compile clock (one tick
+    //            per checkpoint quantum of simulated work).
+    // CEP:COST O(1).
+    // CEP:ID: JIT-z05
+    // CEP:EVIDENCE cargo test -p vortex-tier
+    pub fn set_deadline_policy(
+        &self,
+        budget_ticks: u64,
+        requested_quantum: u64,
+        expected_checkpoints: u64,
+        install_on_timeout: bool,
+    ) {
+        self.inner.lock().expect("controller lock").deadline = Some(DeadlinePolicy {
+            budget_ticks,
+            requested_quantum,
+            expected_checkpoints,
+            install_on_timeout,
+        });
+    }
+
+    /// Clears the deadline policy: subsequent compiles run unbounded
+    /// (the pre-amendment behavior). In-flight requests keep the budget
+    /// they were enqueued with.
+    // CEP:WHAT Removes deadline enforcement.
+    // CEP:WHY Hosts opt in per recording/session; unsetting restores
+    //        the plain cancellation behavior.
+    // CEP:STATUS complete
+    // CEP:FAILURE Cannot fail.
+    // CEP:ASSUMES None.
+    // CEP:COST O(1).
+    // CEP:EVIDENCE cargo test -p vortex-tier
+    pub fn clear_deadline_policy(&self) {
+        self.inner.lock().expect("controller lock").deadline = None;
+    }
+
+    /// Whether deadline enforcement is active for new requests.
+    // CEP:WHAT Reports the deadline policy presence.
+    // CEP:WHY Hosts and tests assert the amendment is wired.
+    // CEP:STATUS complete
+    // CEP:FAILURE Cannot fail.
+    // CEP:ASSUMES None.
+    // CEP:COST O(1).
+    // CEP:EVIDENCE cargo test -p vortex-tier
+    pub fn deadline_enforced(&self) -> bool {
+        self.inner.lock().expect("controller lock").deadline.is_some()
     }
 
     /// Waits until a request reaches Installed or Cancelled.
@@ -451,19 +569,16 @@ fn worker_loop(
                     backlog.fetch_sub(1, Ordering::Relaxed);
                     continue;
                 }
-                // Compile with interruption points every 100 nodes.
-                let mut cancelled = false;
-                let mut done = 0usize;
-                while done < req.nodes {
-                    if req.cancel.load(Ordering::Acquire) {
-                        cancelled = true;
-                        break;
-                    }
-                    done += 100;
-                }
-                if cancelled {
-                    // COMPILING -> CANCELLING -> CANCELLED (cleanup is
-                    // dropping the partial work; idempotent by ownership).
+                // Compile with interruption points every 100 nodes,
+                // evaluating the compile deadline at every checkpoint
+                // when a budget is attached (Kernelis 6.7).
+                let mut budget = entry.budget;
+                let finished = compile_with_checkpoints(&req, &mut budget);
+                if !finished {
+                    // Cancelled or quarantined (deadline expired without
+                    // install-on-timeout): cleanup to CANCELLED and
+                    // install nothing — a quarantined compile never
+                    // leaves a code handle behind.
                     let _ = req.state.compare_exchange(
                         ReqState::Compiling as u8,
                         ReqState::Cancelling as u8,
@@ -518,5 +633,92 @@ fn tier_from_ordinal(ordinal: u8) -> Tier {
         3 => Tier::T3,
         4 => Tier::T4,
         _ => Tier::T5,
+    }
+}
+
+/// Runs one request's compile loop with interruption points every 100
+/// nodes, evaluating the compile deadline at every checkpoint when the
+/// request carries a budget (Kernelis 6.7 owned cancellation amendment).
+/// The clock is deterministic: one tick advances per checkpoint quantum,
+/// so worst-case overshoot is one capped quantum. Returns true when the
+/// compile reached COMPLETED (install may proceed); false when it was
+/// cancelled or quarantined — a quarantined (expired without
+/// install-on-timeout) compile must never install.
+// CEP:WHAT Compiles with deadline checkpoints and quarantine ruling.
+// CEP:WHY The deadline check lives inside the checkpoint so overshoot
+//        is bounded by one quantum; expired compiles are quarantined
+//        unless install-on-timeout was opted into.
+// CEP:STATUS complete
+// CEP:FAILURE False for cancelled or quarantined compiles; the caller
+//            transitions the state machine and installs nothing.
+// CEP:ASSUMES The budget's tick counter starts at zero per request.
+// CEP:COST O(nodes / 100).
+// CEP:ID: JIT-z06
+// CEP:EVIDENCE cargo test -p vortex-tier
+fn compile_with_checkpoints(req: &Request, budget: &mut Option<CompileBudget>) -> bool {
+    let mut done = 0usize;
+    let mut ticks = 0u64;
+    while done < req.nodes {
+        if req.cancel.load(Ordering::Acquire) {
+            return false;
+        }
+        done += 100;
+        let action = match budget.as_mut() {
+            None => CheckpointAction::Continue,
+            Some(b) => {
+                ticks += b.quantum;
+                b.checkpoint(ticks)
+            }
+        };
+        match action {
+            CheckpointAction::Continue => {}
+            CheckpointAction::Quarantine => return false,
+            CheckpointAction::ExpiredInstallOnTimeout => {
+                // Deadline expired; the host opted into install-on-
+                // timeout, so compilation proceeds to install.
+            }
+        }
+    }
+    true
+}
+
+#[cfg(test)]
+mod deadline_tests {
+    use super::*;
+
+    #[test]
+    fn expired_deadline_quarantines_compile() {
+        let c = Controller::new(1);
+        c.set_deadline_policy(1, 10, 1, false);
+        assert!(c.deadline_enforced());
+        let req = c.note_execution(1, 100, 0).expect("hot request");
+        assert!(c.wait_done(&req, Duration::from_secs(2)));
+        assert_eq!(req.state(), ReqState::Cancelled);
+        assert_eq!(c.installed_tier(1), None);
+        c.shutdown();
+    }
+
+    #[test]
+    fn install_on_timeout_optin_installs_expired_compile() {
+        let c = Controller::new(1);
+        c.set_deadline_policy(1, 10, 1, true);
+        let req = c.note_execution(1, 100, 0).expect("hot request");
+        assert!(c.wait_done(&req, Duration::from_secs(2)));
+        assert_eq!(req.state(), ReqState::Installed);
+        assert_eq!(c.installed_tier(1), Some(Tier::T1));
+        c.shutdown();
+    }
+
+    #[test]
+    fn without_policy_compiles_install_as_before() {
+        let c = Controller::new(1);
+        assert!(!c.deadline_enforced());
+        let req = c.note_execution(1, 100, 0).expect("hot request");
+        assert!(c.wait_done(&req, Duration::from_secs(2)));
+        assert_eq!(req.state(), ReqState::Installed);
+        assert_eq!(c.installed_tier(1), Some(Tier::T1));
+        c.clear_deadline_policy();
+        assert!(!c.deadline_enforced());
+        c.shutdown();
     }
 }

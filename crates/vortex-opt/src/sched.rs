@@ -471,3 +471,122 @@ fn modulo_attempt(
         None
     }
 }
+
+/// Whether the dependency model must treat the instruction as an
+/// ordering barrier (Aegis design, owned scheduling extension):
+/// barrier-flagged speculative Guard nodes are ordering barriers after
+/// lowering — selection and scheduling cannot reorder them.
+// CEP:WHAT Reports the barrier classification of one flag entry.
+// CEP:WHY The anti-reorder rule keys on the lowered guard's barrier
+//        flag, carried by the caller alongside the instruction list.
+// CEP:STATUS complete
+// CEP:FAILURE Cannot fail.
+// CEP:ASSUMES The flag slice is parallel to the function's instruction
+//        list (one entry per instruction).
+// CEP:COST O(1).
+// CEP:EVIDENCE cargo test -p vortex-opt
+pub fn is_ordering_barrier(barrier_flags: &[bool], index: usize) -> bool {
+    barrier_flags.get(index).copied().unwrap_or(false)
+}
+
+/// Builds the dependency graph with the guard anti-reorder rule (Aegis
+/// design 6.2 constraint, owned scheduling extension): every
+/// barrier-flagged instruction is a full ordering barrier — ordering
+/// edges against every earlier and later instruction in the block, so
+/// barrier-flagged guards never reorder across each other or the
+/// guarded access (guards cannot sink below their loads, and guards
+/// never cross guards). Regular data, anti, and output edges are kept.
+// CEP:WHAT Extends the dependency graph with guard barrier edges.
+// CEP:WHY "The dependency model must treat guard nodes as ordering
+//        barriers": the barrier flag exists in the Machine IR for
+//        calls; extending its emission to lowered guards is the owned
+//        scheduling extension the Aegis design requires.
+// CEP:STATUS complete
+// CEP:FAILURE Cannot fail.
+// CEP:ASSUMES The flag slice is parallel to the instruction list.
+// CEP:COST O(|I|^2).
+// CEP:ID: JIT-z03
+// CEP:EVIDENCE cargo test -p vortex-opt
+pub fn build_dependencies_with_guards(
+    func: &MachineFunction,
+    barrier_flags: &[bool],
+) -> Vec<DepEdge> {
+    let mut edges = build_dependencies(func);
+    let n = func.instrs.len();
+    for i in 0..n {
+        if !is_ordering_barrier(barrier_flags, i) {
+            continue;
+        }
+        for j in 0..n {
+            if i == j {
+                continue;
+            }
+            let (from, to) = if i < j { (i, j) } else { (j, i) };
+            let already = edges
+                .iter()
+                .any(|e| (e.from == from && e.to == to) || (e.from == to && e.to == from));
+            if !already {
+                edges.push(DepEdge {
+                    from,
+                    to,
+                    latency: 0,
+                    distance: 0,
+                    ordering_only: true,
+                });
+            }
+        }
+    }
+    edges
+}
+
+/// Validates a schedule against dependencies, resources, and the guard
+/// anti-reorder rule: for any two instructions in original order where
+/// either is barrier-flagged, issue cycles must not invert the original
+/// order (a barrier-flagged guard never issues after an instruction
+/// that follows it, nor before one that precedes it).
+// CEP:WHAT Validates dependencies, resources, and guard barriers.
+// CEP:WHY The Aegis rule is a scheduling invariant, so validation
+//        rejects schedules that hoist or sink guarded accesses across a
+//        barrier-flagged guard.
+// CEP:STATUS complete
+// CEP:FAILURE ScheduleError::Invalid naming the violated invariant.
+// CEP:ASSUMES The flag slice is parallel to the instruction list.
+// CEP:COST O(|I| log |I| + |E|).
+// CEP:ID: JIT-z04
+// CEP:EVIDENCE cargo test -p vortex-opt
+pub fn validate_with_guards(
+    func: &MachineFunction,
+    deps: &[DepEdge],
+    schedule: &[Scheduled],
+    target: TargetModel,
+    ii: u32,
+    barrier_flags: &[bool],
+) -> Result<(), ScheduleError> {
+    validate(func, deps, schedule, target, ii)?;
+    let cycle_of: BTreeMap<usize, u32> =
+        schedule.iter().map(|s| (s.index, s.cycle)).collect();
+    let n = func.instrs.len();
+    for i in 0..n {
+        if !is_ordering_barrier(barrier_flags, i) {
+            continue;
+        }
+        let ci = cycle_of.get(&i).copied().unwrap_or(0);
+        for j in 0..n {
+            if i == j {
+                continue;
+            }
+            let cj = cycle_of.get(&j).copied().unwrap_or(0);
+            if i < j && ci > cj {
+                return Err(ScheduleError::Invalid {
+                    what: "guard anti-reorder order",
+                });
+            }
+            if j < i && cj > ci {
+                return Err(ScheduleError::Invalid {
+                    what: "guard anti-reorder order",
+                });
+            }
+        }
+    }
+    Ok(())
+}

@@ -26,7 +26,9 @@ use std::collections::BTreeSet;
 
 use vortex_tier::Tier;
 
-use crate::frame::{live_set_equal, tokens_compatible, FrameState, LiveVar, StateToken};
+use crate::frame::{
+    live_set_equal, sort_live, tokens_compatible, FrameState, LiveVar, StateToken,
+};
 use crate::stub::{emit_stub, ResumeStub, StubError};
 
 /// The role an anchor plays in the old or new code.
@@ -485,7 +487,7 @@ fn same_name_set(a: &[LiveVar], b: &[LiveVar]) -> bool {
 // CEP:COST O(n log n).
 // CEP:EVIDENCE cargo test -p vortex-phoenix
 fn sorted_live(mut live: Vec<LiveVar>) -> Vec<LiveVar> {
-    live.sort();
+    sort_live(&mut live);
     live
 }
 

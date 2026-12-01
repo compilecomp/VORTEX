@@ -334,7 +334,8 @@ fn count_instructions(method: &Method) -> Result<usize, RedefineError> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ops::{Op, Operand};
+    use crate::instr::Operand;
+    use crate::ops::Op;
 
     // CEP:WHAT Builds a one-instruction method for protocol tests.
     // CEP:WHY Tests start from a minimal verified shape.
@@ -411,7 +412,8 @@ mod tests {
         let old_unit = method_of(&[Instr::new(Op::Nop, vec![])]);
         let old = IdTable::initial(&old_unit).expect("table");
         let two = method_of(&[Instr::new(Op::Nop, vec![]), Instr::new(Op::Nop, vec![])]);
-        let e = redefine_unit(&old, &two, &Redefinition::from_claims(vec![None, None]))
+        // One claim for a two-instruction unit: claimed != found.
+        let e = redefine_unit(&old, &two, &Redefinition::from_claims(vec![None]))
             .expect_err("count mismatch");
         assert!(matches!(e, RedefineError::InstructionCountMismatch { .. }));
         let e = redefine_unit(&old, &old_unit, &Redefinition::from_claims(vec![Some(9)]))

@@ -305,7 +305,7 @@ impl FactTable {
     pub fn facts_for(&self, node: NodeId) -> Vec<&FactEntry> {
         let mut out = Vec::new();
         for entry in &self.entries {
-            if fact_references(entry.fact.clone().clone(), node) {
+            if fact_references(entry.fact.clone(), node) {
                 out.push(entry);
             }
         }
@@ -376,6 +376,7 @@ impl FactTable {
 // CEP:ASSUMES None.
 // CEP:COST O(1).
 // CEP:EVIDENCE cargo test -p vortex-aegis
+// CEP:ID: AEGIS-a27
 fn fact_references(fact: Fact, node: NodeId) -> bool {
     match fact {
         Fact::IvRange { var, .. } | Fact::ValueRange { value: var, .. } => var == node,

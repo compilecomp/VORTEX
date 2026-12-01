@@ -8,3 +8,7 @@ description = "Polyglot Shared Heap (VOM object model, per-language lenses, toke
 
 [lints]
 workspace = true
+
+[dependencies]
+vortex-nv1 = { path = "../vortex-nv1" }
+vortex-runtime = { path = "../vortex-runtime" }

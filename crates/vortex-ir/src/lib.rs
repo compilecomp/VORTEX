@@ -14,14 +14,20 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
+pub mod alias;
 pub mod deopt;
 pub mod graph;
 pub mod gvn;
+pub mod request;
 pub mod types;
 pub mod verify;
 
-pub use deopt::{DeoptMeta, DeoptValue};
+pub use alias::{AliasError, AliasFacts, AliasSnapshot};
+pub use deopt::{DeoptMeta, DeoptValue, ProofRef};
 pub use graph::{Builder, EdgeSlot, Graph, Node, NodeClass, NodeId, Op};
 pub use gvn::gvn;
+pub use request::{
+    CompilationRequest, DeltaEstimate, RequestError, DELTA_RATIO_THRESHOLD, MIN_INCREMENTAL_NODES,
+};
 pub use types::{Effect, EffectSet, FpFlag, FpSet, Type};
 pub use verify::{verify, VerifyError};

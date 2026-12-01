@@ -708,6 +708,15 @@ pub enum DiceError {
         /// Static explanation.
         detail: &'static str,
     },
+    /// An instrumented build detected a read outside the tracked-read API
+    /// (invariant 2): the query failed loudly instead of reusing silently.
+    PoisonedRead,
+    /// A fallback tried to discard an unvalidated version that is sealed by
+    /// validation, children, or live readers; the chain refuses.
+    DiscardRefused {
+        /// The version that could not be discarded.
+        version: u32,
+    },
 }
 
 impl std::fmt::Display for DiceError {

@@ -228,7 +228,14 @@ impl PhoenixRuntime {
             .table
             .dispatch(request.function)
             .ok_or(SwapError::UnknownFunction { function: request.function })?;
-        let drained = self.ledger.residency_of(request.function, old.version) == 0;
+        // Drain rule (design 6.8): swap B begins only after the previous
+        // swap's retired version reached residency zero, unless the
+        // request opts into chaining. A function with no retired version
+        // is always drained.
+        let drained = match self.retired.get(&request.function) {
+            Some(&previous_old) => self.ledger.residency_of(request.function, previous_old) == 0,
+            None => true,
+        };
         self.gate.begin(request.function, drained, request.chained)?;
         let prepared = self.prepare(&request, old.version);
         match prepared {

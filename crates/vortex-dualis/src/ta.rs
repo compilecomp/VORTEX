@@ -12,12 +12,10 @@
 // CEP:FAILURE Promotion on a stripped-JIT build is refused with
 //        `TaError::JitStripped`; unknown methods are refused; budget
 //        starvation is never a demotion path (design 6.6).
-// CEP:ASSUMES The vortex-tier forcing-hook extension (install at a forced
-//        tier) does not exist yet; `TierForcing` models it locally and
-//        `ControllerForcing` uses only the existing vortex-tier public
-//        API, so the demote path is live and install/promotion is
-//        reported as `TaError::HookUnavailable` until the extension
-//        lands.
+// CEP:ASSUMES `ControllerForcing` drives the vortex-tier forcing hooks
+//        (`install_ta_logical`, `force_promote`, `force_demote`), so
+//        installs, stepwise promotions, and deopt demotions are live
+//        against a real controller.
 // CEP:COST O(1) per event per method; OSR stub emission O(loop headers).
 // CEP:EVIDENCE cargo test -p vortex-dualis
 //! TA mode, tier integration, and TA OSR stubs.
@@ -25,13 +23,14 @@
 use std::collections::BTreeMap;
 use vortex_ir::{DeoptMeta, DeoptValue};
 use vortex_tier::controller::{Controller, Tier};
+use vortex_tier::forcing::ForcingError;
 
 /// Errors of the TA runtime and the forcing hook.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TaError {
-    /// The vortex-tier forcing hook (install or promote at a forced tier)
-    /// is not part of the controller's public API yet.
-    HookUnavailable,
+    /// A budget-reason demotion was refused for a TA function (design
+    /// 6.6: TA code never demotes for budget reasons).
+    BudgetDemotionRefused,
     /// The build stripped the JIT; promotion is refused and the function
     /// stays in TA mode (design 6.7).
     JitStripped,
@@ -111,10 +110,9 @@ impl TierForcing for HookLog {
     }
 }
 
-/// Forcing adapter over the existing vortex-tier controller, public API
-/// only: the deopt demotion path is live (`Controller::demote`), while
-/// forced install and promotion report `HookUnavailable` until the
-/// vortex-tier extension exists.
+/// Forcing adapter over the vortex-tier controller's forcing hooks
+/// (`install_ta_logical`, `force_promote`, `force_demote`): installs,
+/// stepwise promotions, and deopt demotions run against a real controller.
 #[derive(Debug)]
 pub struct ControllerForcing<'a> {
     controller: &'a Controller,
@@ -135,20 +133,81 @@ impl<'a> ControllerForcing<'a> {
     }
 }
 
+/// Maps a vortex-tier forcing error onto the TA error taxonomy.
+// CEP:WHAT Translates one forcing-hook failure.
+// CEP:WHY Dualis reports forcing failures through its own typed error so
+//        callers never depend on the vortex-tier error type.
+// CEP:STATUS complete
+// CEP:FAILURE Cannot fail; every forcing error has a TA counterpart.
+// CEP:ASSUMES None.
+// CEP:COST O(1).
+// CEP:EVIDENCE cargo test -p vortex-dualis
+fn map_forcing(error: ForcingError) -> TaError {
+    match error {
+        ForcingError::UnknownFunction => TaError::UnknownFunction,
+        ForcingError::NotStepwise | ForcingError::NotDemotion => TaError::TierNotStepwise,
+        ForcingError::BudgetDemotionRefused => TaError::BudgetDemotionRefused,
+    }
+}
+
 impl TierForcing for ControllerForcing<'_> {
-    fn install_at(&mut self, _method: u32, _tier: Tier) -> Result<(), TaError> {
-        Err(TaError::HookUnavailable)
+    /// Installs the TA logical tier through the hook, then walks the
+    /// stepwise ladder when a tier above T1-equivalent is requested.
+    // CEP:WHAT Performs the forced install on a real controller.
+    // CEP:WHY TA is a mode holding T1-equivalent logical tier state; the
+    //        hook records TA membership so budget demotion is refused.
+    // CEP:STATUS complete
+    // CEP:FAILURE `UnknownFunction` and stepwise violations surface as
+    //        typed `TaError` values; the controller state stays consistent.
+    // CEP:ASSUMES The controller's TA install creates the tracked state.
+    // CEP:COST O(ladder length) worst case, bounded by the tier count.
+    // CEP:EVIDENCE cargo test -p vortex-dualis
+    fn install_at(&mut self, method: u32, tier: Tier) -> Result<(), TaError> {
+        if tier < Tier::T1 {
+            return Err(TaError::TierNotStepwise);
+        }
+        self.controller.install_ta_logical(method);
+        let mut current = self.controller.tier_of(method);
+        while current != tier {
+            let next = current.next().ok_or(TaError::TierNotStepwise)?;
+            self.controller
+                .force_promote(method, next)
+                .map_err(map_forcing)?;
+            current = next;
+        }
+        Ok(())
     }
 
-    fn promote_to(&mut self, _method: u32, _tier: Tier) -> Result<(), TaError> {
-        Err(TaError::HookUnavailable)
+    /// Promotes through the hook's stepwise guard.
+    // CEP:WHAT Performs the forced promotion on a real controller.
+    // CEP:WHY Stepwise promotion is enforced by the hook itself, so a
+    //        skipped tier is refused, never silently applied.
+    // CEP:STATUS complete
+    // CEP:FAILURE Stepwise violations and unknown functions surface as
+    //        typed `TaError` values.
+    // CEP:ASSUMES The method is tracked by the controller.
+    // CEP:COST O(1) plus the compile-request enqueue.
+    // CEP:EVIDENCE cargo test -p vortex-dualis
+    fn promote_to(&mut self, method: u32, tier: Tier) -> Result<(), TaError> {
+        self.controller
+            .force_promote(method, tier)
+            .map_err(map_forcing)?;
+        Ok(())
     }
 
+    /// Demotes through the hook's non-budget deopt path.
+    // CEP:WHAT Performs the forced T0 demotion on a real controller.
+    // CEP:WHY Fallback totality (invariant 4): guarded-site failures land
+    //        in valid T0 state; budget demotion is refused by the hook.
+    // CEP:STATUS complete
+    // CEP:FAILURE Unknown functions surface as `TaError::UnknownFunction`.
+    // CEP:ASSUMES The demotion reason is a deopt, never a budget event.
+    // CEP:COST O(1).
+    // CEP:EVIDENCE cargo test -p vortex-dualis
     fn demote_to_t0(&mut self, method: u32) -> Result<(), TaError> {
-        // vortex-tier's deopt demotion: steps the tier down and removes
-        // the installed code; for functions unknown to the controller it
-        // is an idempotent no-op that clears the cache entry.
-        self.controller.demote(method);
+        self.controller
+            .force_demote(method, Tier::T0, false)
+            .map_err(map_forcing)?;
         Ok(())
     }
 }
@@ -471,7 +530,7 @@ pub fn migrate_on_osr(
     from_tier: Tier,
     to_tier: Tier,
 ) -> Result<MigrationPlan, TaError> {
-    if (to_tier as u8) < Tier::T2 as u8 {
+    if to_tier < Tier::T2 {
         return Err(TaError::TierNotStepwise);
     }
     Ok(MigrationPlan {

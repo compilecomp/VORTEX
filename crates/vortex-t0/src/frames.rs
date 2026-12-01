@@ -201,6 +201,19 @@ impl Default for Thresholds {
     }
 }
 
+/// Sampling interval for writer-thread capture (CAMT 6.5 "sampled"):
+/// every Nth capture call updates the stored last-writer sample.
+pub const WRITER_SAMPLE_INTERVAL: u64 = 8;
+
+/// One sampled writer-thread observation (CAMT design 6.5).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WriterSample {
+    /// Id of the thread that last wrote the field.
+    pub thread: u64,
+    /// Capture sequence number at which the sample was taken.
+    pub seq: u64,
+}
+
 /// Profiling slots for one method (T0 design 6.8).
 #[derive(Debug, Clone, Default)]
 pub struct ProfileSlots {
@@ -210,6 +223,72 @@ pub struct ProfileSlots {
     pub float_seen: Vec<u64>,
     /// Reference observations per site.
     pub ref_seen: Vec<u64>,
+    /// DSLO field co-access counters (CAMT design 6.5 owned T0
+    /// extension): per site, unordered field-offset pairs touched in
+    /// the same loop iteration and how often each pair co-occurred.
+    pub field_coaccess: Vec<HashMap<(usize, usize), u64>>,
+    /// DSLO writer-thread capture (CAMT design 6.5 owned T0 extension):
+    /// per site, the last-writer thread id per field offset, sampled
+    /// every `WRITER_SAMPLE_INTERVAL` capture calls.
+    pub last_writer: Vec<HashMap<usize, WriterSample>>,
+    /// Capture sequence driving the writer sampling interval.
+    pub writer_seq: u64,
+}
+
+impl ProfileSlots {
+    /// Records one field co-access: two field offsets touched within the
+    /// same loop iteration at this site. Offsets are normalized so the
+    /// pair key is unordered.
+    // CEP:WHAT Increments the co-access counter for a field pair.
+    // CEP:WHY CAMT 6.5: the DSLO affinity graph consumes per-pair
+    //        co-access counts for false-sharing elimination.
+    // CEP:STATUS complete
+    // CEP:FAILURE No-op when the site index is out of range (verified
+    //            programs never pass one).
+    // CEP:ASSUMES Site vectors were allocated with matching lengths.
+    // CEP:COST O(1) amortized.
+    // CEP:ID: JIT-z07
+    // CEP:EVIDENCE cargo test -p vortex-t0
+    pub fn record_field_coaccess(&mut self, site: usize, off_a: usize, off_b: usize) {
+        if site >= self.field_coaccess.len() || off_a == off_b {
+            return;
+        }
+        let key = if off_a < off_b {
+            (off_a, off_b)
+        } else {
+            (off_b, off_a)
+        };
+        *self.field_coaccess[site].entry(key).or_insert(0) += 1;
+    }
+
+    /// Captures the writer thread for one field offset at this site,
+    /// sampled: every `WRITER_SAMPLE_INTERVAL`-th capture updates the
+    /// stored sample (CAMT 6.5 "last-writer thread id, sampled").
+    // CEP:WHAT Stores a sampled last-writer observation.
+    // CEP:WHY Per-field writer threads feed the DSLO false-sharing
+    //        term; full capture would cost a store per field write.
+    // CEP:STATUS complete
+    // CEP:FAILURE No-op when the site index is out of range.
+    // CEP:ASSUMES Site vectors were allocated with matching lengths.
+    // CEP:COST O(1).
+    // CEP:ID: JIT-z08
+    // CEP:EVIDENCE cargo test -p vortex-t0
+    pub fn capture_writer(&mut self, site: usize, field_off: usize, thread: u64) {
+        if site >= self.last_writer.len() {
+            return;
+        }
+        self.writer_seq += 1;
+        if self.writer_seq % WRITER_SAMPLE_INTERVAL != 0 {
+            return;
+        }
+        self.last_writer[site].insert(
+            field_off,
+            WriterSample {
+                thread,
+                seq: self.writer_seq,
+            },
+        );
+    }
 }
 
 /// One dispatch step's result.
@@ -352,6 +431,9 @@ impl Interp {
                     int_seen: vec![0; sites],
                     float_seen: vec![0; sites],
                     ref_seen: vec![0; sites],
+                    field_coaccess: (0..sites).map(|_| HashMap::new()).collect(),
+                    last_writer: (0..sites).map(|_| HashMap::new()).collect(),
+                    writer_seq: 0,
                 },
             );
         }

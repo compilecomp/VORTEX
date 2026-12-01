@@ -347,18 +347,33 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 [[package]]
 name = "vortex-aegis"
 version = "0.1.0"
+dependencies = [
+ "vortex-ir",
+ "vortex-nv1",
+]
 
 [[package]]
 name = "vortex-babel"
 version = "0.1.0"
+dependencies = [
+ "vortex-nv1",
+ "vortex-runtime",
+]
 
 [[package]]
 name = "vortex-camt"
 version = "0.1.0"
+dependencies = [
+ "vortex-ir",
+]
 
 [[package]]
 name = "vortex-chronon"
 version = "0.1.0"
+dependencies = [
+ "vortex-nv1",
+ "vortex-runtime",
+]
 
 [[package]]
 name = "vortex-cli"
@@ -378,10 +393,19 @@ dependencies = [
 [[package]]
 name = "vortex-dice"
 version = "0.1.0"
+dependencies = [
+ "vortex-ir",
+ "vortex-ugb",
+]
 
 [[package]]
 name = "vortex-dualis"
 version = "0.1.0"
+dependencies = [
+ "vortex-ir",
+ "vortex-tier",
+ "vortex-ugb",
+]
 
 [[package]]
 name = "vortex-ir"
@@ -390,6 +414,13 @@ version = "0.1.0"
 [[package]]
 name = "vortex-kernelis"
 version = "0.1.0"
+dependencies = [
+ "vortex-nv1",
+ "vortex-runtime",
+ "vortex-t0",
+ "vortex-t1",
+ "vortex-ugb",
+]
 
 [[package]]
 name = "vortex-nv1"
@@ -405,6 +436,11 @@ dependencies = [
 [[package]]
 name = "vortex-phoenix"
 version = "0.1.0"
+dependencies = [
+ "vortex-ir",
+ "vortex-tier",
+ "vortex-ugb",
+]
 
 [[package]]
 name = "vortex-runtime"

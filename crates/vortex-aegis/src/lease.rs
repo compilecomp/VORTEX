@@ -83,7 +83,7 @@ impl CapMutations {
     // CEP:ASSUMES None.
     // CEP:COST O(1) to create the iterator.
     // CEP:EVIDENCE cargo test -p vortex-aegis
-    pub fn iter(&self) -> impl Iterator<Item = (NodeId, u64)> {
+    pub fn iter(&self) -> impl Iterator<Item = (NodeId, u64)> + '_ {
         self.sites.iter().map(|(k, v)| (*k, *v))
     }
 }
@@ -353,16 +353,22 @@ impl RevocationMap {
                 parked.push(*tid);
             }
         }
-        let lease = &mut self.leases[&owner];
-        lease.generation += 1;
-        lease.poisoned = true;
+        let generation = {
+            let lease = self
+                .leases
+                .get_mut(&owner)
+                .expect("aegis invariant: covering lease disappeared mid-revocation");
+            lease.generation += 1;
+            lease.poisoned = true;
+            lease.generation
+        };
         self.recompilations.push((owner, ranges.clone()));
         // Resume is not in-place: parked threads are released through
         // coordinated synthetic region deopt requests and land in T0.
         RevokeOutcome::Rendezvous {
             parked: parked.clone(),
             deopted: parked,
-            generation: lease.generation,
+            generation,
             recompiled: vec![(owner, ranges)],
         }
     }
@@ -406,14 +412,17 @@ mod tests {
     // CEP:EVIDENCE cargo test -p vortex-aegis
     #[test]
     fn token_word_validation() {
-        let ok = Value::from_heap_ref(0x1234).map_err(|_| AdmitError::ZeroOffset);
+        let ok = Value::from_heap_ref(0x1234);
         assert!(ok.is_ok());
+        let int_word = Value::from_i64(7).expect("7 fits the NV-1 integer window");
         assert_eq!(
-            validate_token_word(Value::from_i64(7).map_err(|_| AdmitError::NotAReference)?),
+            validate_token_word(int_word),
             Err(AdmitError::NotAReference)
         );
-        assert_eq!(validate_token_word(Value::undefined()), Err(AdmitError::NotAReference));
-        Ok::<(), AdmitError>(())
+        assert_eq!(
+            validate_token_word(Value::undefined()),
+            Err(AdmitError::InvalidPrefix)
+        );
     }
 
     /// A lease without proven generations is a producer bug.

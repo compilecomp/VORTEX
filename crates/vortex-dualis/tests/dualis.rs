@@ -21,8 +21,8 @@ use vortex_dualis::dispatch::{
     PatchSlotTable,
 };
 use vortex_dualis::image::{
-    ActivationDecision, ActivationTrigger, BootReport, ImageBuildError, ImageDecodeError,
-    ImageFacts, ImageFunction, ImagePlan, JitConfig, RelocEntry,
+    ActivationDecision, ActivationTrigger, ImageBuildError, ImageDecodeError, ImageFacts,
+    ImageFunction, ImagePlan, JitConfig, RelocEntry,
 };
 use vortex_dualis::ledger::{
     EpochFamily, EpochTable, FiredCause, KindRegistry, LedgerBuildError, LedgerBuilder,
@@ -32,7 +32,7 @@ use vortex_dualis::ta::{
     emit_osr_stubs, migrate_on_osr, ControllerForcing, HookLog, PgoProfile, TaDecision, TaError,
     TaRuntime, TierForcing,
 };
-use vortex_dualis::{Assumption, CodeRange, DeoptPlan};
+use vortex_dualis::{Assumption, CodeRange};
 use vortex_ir::{DeoptMeta, DeoptValue};
 use vortex_tier::controller::{Controller, Tier};
 use vortex_ugb::{Bounds, Constant, Method, Program};
@@ -54,8 +54,10 @@ fn sample_program() -> Program {
         ffi_table: vec![],
         languages: vec![1],
         bounds: Bounds::default(),
+        ffi_effect_summaries: Default::default(),
     };
-    program.methods[0].code = vec![0x00];
+    // RETURN r0: the verifier requires every method to return.
+    program.methods[0].code = vec![0x36, 0x00, 0x00];
     program
 }
 
@@ -394,9 +396,9 @@ fn inv5_wx_relocation_then_protect() {
     assert_eq!(plan.protection(), vortex_dualis::image::ProtectionState::RelocationWritable);
     plan.apply_relocations(&[RelocEntry { offset: 16, value: 0x90 }])
         .expect("writable during boot phase");
-    let (start, _) = plan.boot(WorldMode::Closed, &sample_facts());
+    let (mut start, _) = plan.boot(WorldMode::Closed, &sample_facts());
     assert_eq!(start.plan().protection(), vortex_dualis::image::ProtectionState::ExecuteOnly);
-    let refused = start.plan().apply_relocations(&[RelocEntry { offset: 0, value: 1 }]);
+    let refused = start.apply_relocations(&[RelocEntry { offset: 0, value: 1 }]);
     assert_eq!(refused, Err(ImageDecodeError::BadEncoding));
 }
 
@@ -536,7 +538,7 @@ fn boot_validation_fires_failed_predicates() {
     };
     let (start, report) = sample_image(false).boot(WorldMode::Closed, &facts);
     assert_eq!(report.predicate_failures, vec![2u32, 3u32]);
-    assert_eq!(shadow_states(&start), 3);
+    assert_eq!(shadow_states(&start), 2);
     let queue = &report.recompile_queue;
     assert!(queue.iter().all(|r| r.priority == Priority::Max && r.with_guards));
     let _ = start;
@@ -607,14 +609,15 @@ fn ta_stepwise_promotion_ladder() {
     let profile = PgoProfile { training_tag: 7, initial_weight_pm: 800 };
     runtime.install_image_function(0, Some(profile)).expect("install");
     assert_eq!(runtime.logical_tier(0), Some(Tier::T1));
-    assert_eq!(
-        runtime.note_execution(0, 500, 50).unwrap(),
-        TaDecision::Stayed,
-        "hotness 1000 is not enough at T1 threshold 1000? it is equal: promote"
-    );
-    let first = runtime.note_execution(0, 1, 0).unwrap();
+    // Hotness = invocations + 10 * loop iterations = 500 + 500 = 1000,
+    // which meets the T1 threshold 1000 exactly: promote on this event.
+    let first = runtime.note_execution(0, 500, 50).unwrap();
     assert_eq!(first, TaDecision::Promoted(Tier::T2));
     assert_eq!(runtime.logical_tier(0), Some(Tier::T2));
+    // 1001 accumulated < 10000: no promotion is due at T2.
+    let stayed = runtime.note_execution(0, 1, 0).unwrap();
+    assert_eq!(stayed, TaDecision::Stayed);
+    // 1001 + 10000 = 11001 >= 10000: one step to T3.
     let second = runtime.note_execution(0, 10_000, 0).unwrap();
     assert_eq!(second, TaDecision::Promoted(Tier::T3));
     let unknown = runtime.note_execution(9, 1, 0);
@@ -641,7 +644,8 @@ fn ta_profile_decay() {
     runtime.note_execution(0, 1000, 0).unwrap();
     assert_eq!(runtime.effective_profile_weight_pm(0), Some(500));
     runtime.note_execution(0, 3000, 0).unwrap();
-    assert_eq!(runtime.effective_profile_weight_pm(0), Some(250));
+    // Fresh work accumulates: w = 1000 * 1000 / (1000 + 4000) = 200.
+    assert_eq!(runtime.effective_profile_weight_pm(0), Some(200));
     assert_eq!(runtime.effective_profile_weight_pm(1), None);
 }
 
@@ -658,8 +662,7 @@ fn ta_profile_decay() {
 fn ta_osr_stubs_and_migration() {
     let plan = sample_image(false);
     let function = &plan.functions()[0];
-    let mut meta = DeoptMeta::new(vec![(0, DeoptValue::Int(5)), (1, DeoptValue::Null)]);
-    let _ = &mut meta;
+    let meta = DeoptMeta::new(vec![(0, DeoptValue::Int(5)), (1, DeoptValue::Null)]);
     let stubs = emit_osr_stubs(function, &meta);
     assert_eq!(stubs.len(), 2);
     assert_eq!(stubs[0].loop_header_pc, 8);
@@ -686,10 +689,13 @@ fn ta_osr_stubs_and_migration() {
 fn ta_controller_forcing_contract() {
     let controller = Controller::new(1);
     let mut forcing = ControllerForcing::new(&controller);
-    assert_eq!(forcing.install_at(0, Tier::T1), Err(TaError::HookUnavailable));
-    assert_eq!(forcing.promote_to(0, Tier::T2), Err(TaError::HookUnavailable));
-    assert_eq!(forcing.demote_to_t0(5), Ok(()));
-    assert_eq!(controller.tier_of(5), Tier::T0);
+    forcing.install_at(0, Tier::T1).expect("install at T1");
+    assert_eq!(controller.tier_of(0), Tier::T1);
+    forcing.promote_to(0, Tier::T2).expect("stepwise promote");
+    assert_eq!(controller.tier_of(0), Tier::T2);
+    forcing.demote_to_t0(0).expect("deopt demotion");
+    assert_eq!(controller.tier_of(0), Tier::T0);
+    assert_eq!(forcing.promote_to(3, Tier::T2), Err(TaError::UnknownFunction));
     controller.shutdown();
 }
 

@@ -15,8 +15,10 @@
 // CEP:EVIDENCE cargo test -p vortex-tier --test forcing
 //! Tier-transition forcing hooks (Chronon 6.6; Dualis 6.6).
 
+use crate::budget::CompileBudget;
 use crate::controller::{Controller, QueueEntry, ReqState, Request, Tier};
-use std::sync::atomic::{AtomicU8, Arc, Ordering};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 
 /// Forcing-hook failures.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -34,12 +36,13 @@ pub enum ForcingError {
 }
 
 impl Controller {
-    /// Enters sealed recording mode: adaptive thresholds freeze so
-    /// recorded runs lose adaptivity, never reproducibility (Chronon
-    /// 6.6 sealed mode).
+    /// Enters sealed recording mode (Chronon 6.6): threshold-driven
+    /// promotion is disabled while sealed — Bit-Exact replay installs,
+    /// deopts, and moves at the recorded points through the forcing
+    /// hooks, so recorded runs lose adaptivity, never reproducibility.
     // CEP:WHAT Freezes adaptive thresholds via the inner seal flag.
-    // CEP:WHY note_execution consults the flag before applying the
-    //        backlog multiplier.
+    // CEP:WHY note_execution consults the flag and defers promotion
+    //        decisions to the forcing hooks while sealed.
     // CEP:STATUS complete
     // CEP:FAILURE Cannot fail.
     // CEP:ASSUMES None.
@@ -127,8 +130,9 @@ impl Controller {
     // CEP:COST O(1).
     // CEP:EVIDENCE cargo test -p vortex-tier --test forcing
     pub fn force_promote(&self, method: u32, to: Tier) -> Result<Request, ForcingError> {
-        let (hotness, seq, id) = {
+        let (hotness, seq, id, budget) = {
             let mut inner = self.inner.lock().expect("controller lock");
+            let sealed = inner.sealed;
             let fs = inner
                 .functions
                 .get_mut(&method)
@@ -137,22 +141,28 @@ impl Controller {
             if to <= current {
                 return Err(ForcingError::NotDemotion);
             }
-            let sealed = inner.sealed;
             if !sealed && current.next() != Some(to) {
                 return Err(ForcingError::NotStepwise);
             }
             fs.tier = to;
+            let hotness = fs.invocations + 10 * fs.loop_iterations;
             let id = inner.next_id;
             inner.next_id += 1;
             inner.seq += 1;
-            (fs.invocations + 10 * fs.loop_iterations, inner.seq, id)
+            let budget = inner.deadline.as_ref().map(|p| {
+                let mut b =
+                    CompileBudget::new(p.budget_ticks, p.requested_quantum, p.expected_checkpoints);
+                b.install_on_timeout = p.install_on_timeout;
+                b
+            });
+            (hotness, inner.seq, id, budget)
         };
         let request = Request {
             id,
             method,
             tier: to,
             state: Arc::new(AtomicU8::new(ReqState::Queued as u8)),
-            cancel: Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            cancel: Arc::new(AtomicBool::new(false)),
             nodes: 200,
         };
         let priority = hotness as f64 / (request.nodes as f64).max(1.0);
@@ -160,6 +170,7 @@ impl Controller {
             priority,
             seq,
             request: request.clone(),
+            budget,
         });
         self.backlog.fetch_add(1, Ordering::Relaxed);
         Ok(request)
@@ -179,19 +190,20 @@ impl Controller {
     // CEP:COST O(1).
     // CEP:EVIDENCE cargo test -p vortex-tier --test forcing
     pub fn force_demote(&self, method: u32, to: Tier, budget_reason: bool) -> Result<(), ForcingError> {
-        let mut inner = self.inner.lock().expect("controller lock");
-        let fs = inner
-            .functions
-            .get_mut(&method)
-            .ok_or(ForcingError::UnknownFunction)?;
-        if to >= fs.tier {
-            return Err(ForcingError::NotDemotion);
+        {
+            let mut inner = self.inner.lock().expect("controller lock");
+            if inner.ta_methods.contains(&method) && budget_reason {
+                return Err(ForcingError::BudgetDemotionRefused);
+            }
+            let fs = inner
+                .functions
+                .get_mut(&method)
+                .ok_or(ForcingError::UnknownFunction)?;
+            if to >= fs.tier {
+                return Err(ForcingError::NotDemotion);
+            }
+            fs.tier = to;
         }
-        if budget_reason && inner.ta_methods.contains(&method) {
-            return Err(ForcingError::BudgetDemotionRefused);
-        }
-        fs.tier = to;
-        drop(inner);
         self.cache.write().expect("cache lock").remove(&method);
         Ok(())
     }
@@ -205,7 +217,10 @@ mod tests {
     fn force_promote_requires_stepwise_unless_sealed() {
         let c = Controller::new(1);
         c.note_execution(1, 0, 0);
-        assert_eq!(c.force_promote(1, Tier::T3), Err(ForcingError::NotStepwise));
+        assert_eq!(
+            c.force_promote(1, Tier::T3).map(|_| ()),
+            Err(ForcingError::NotStepwise)
+        );
         c.seal();
         assert!(c.force_promote(1, Tier::T3).is_ok());
         c.unseal();

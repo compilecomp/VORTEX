@@ -15,8 +15,12 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
+pub mod budget;
 pub mod concurrent;
 pub mod controller;
+pub mod forcing;
 
+pub use budget::{CheckpointAction, CompileBudget, QUANTUM_BUDGET_FRACTION};
 pub use concurrent::{Invalidation, InvalidationMap, SafepointGate};
 pub use controller::{Controller, FunctionState, ReqState, Request, Tier};
+pub use forcing::ForcingError;

@@ -8,3 +8,7 @@ description = "Deterministic Execution Replay (semantic and bit-exact replay, un
 
 [lints]
 workspace = true
+
+[dependencies]
+vortex-nv1 = { path = "../vortex-nv1" }
+vortex-runtime = { path = "../vortex-runtime" }

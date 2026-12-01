@@ -15,7 +15,7 @@
 // CEP:EVIDENCE cargo test -p vortex-aegis
 //! Proof solving: proven conditions, speculative planning, retain reasons.
 
-use vortex_ir::{NodeId, Type};
+use vortex_ir::NodeId;
 
 use crate::checks::CheckKind;
 use crate::checks::CheckSite;
@@ -99,6 +99,12 @@ pub enum RetainReason {
     TierRestriction,
     /// No lease covers the capability family (checks stay per 6.5.4).
     NotLeased,
+    /// The carrier consumes no state token on its region class; the effect
+    /// chain cannot be rewound soundly.
+    ChainUnwired,
+    /// The covering lease, grant, or admission names a generation set that
+    /// no longer includes the lease's current generation.
+    NoGrant,
     /// The covering lease was poisoned by a rendezvous revocation.
     LeasePoisoned,
     /// No entry admission validated the site's token.
@@ -701,13 +707,13 @@ pub fn plan_speculative(
 
 /// The guard family of one check site.
 // CEP:WHAT Derives the fusion family of a site.
-// CEP:WHY One guard covers a family: same IV/object per region.
+// CEP:WHY Fusion, insertion, and ledger entries must agree on families.
 // CEP:STATUS complete
 // CEP:FAILURE None for sites without operands.
 // CEP:ASSUMES None.
 // CEP:COST O(1).
 // CEP:EVIDENCE cargo test -p vortex-aegis
-fn guard_family_of(site_info: &CheckSite) -> Option<GuardFamily> {
+pub fn guard_family_of(site_info: &CheckSite) -> Option<GuardFamily> {
     let kind = match site_info.kind {
         CheckKind::Bounds => FamilyKind::BoundsIv,
         CheckKind::Null => FamilyKind::NullRef,

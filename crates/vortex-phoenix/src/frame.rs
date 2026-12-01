@@ -27,8 +27,11 @@ use std::collections::BTreeSet;
 use vortex_ir::{DeoptMeta, DeoptValue, Effect, Type};
 use vortex_tier::Tier;
 
-/// One live source-level variable at a safepoint.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+/// One live source-level variable at a safepoint. Ordering is by
+/// (name, slot) for canonical set comparison; `vortex_ir::Type` carries
+/// no order, so equality and the sort key deliberately omit it (the
+/// certificate binds names and types, the canonical order binds names).
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LiveVar {
     /// The deopt-metadata slot that carries the value.
     pub slot: u32,
@@ -118,7 +121,7 @@ impl FrameState {
     // CEP:COST O(n log n) for the sort.
     // CEP:EVIDENCE cargo test -p vortex-phoenix
     pub fn with_live(mut self, live: Vec<LiveVar>) -> FrameState {
-        live.sort();
+        sort_live(&mut live);
         self.live = live;
         self
     }
@@ -243,6 +246,20 @@ impl GuestPredicate {
             }
         }
     }
+}
+
+/// The canonical order for live sets: by source name, then by the deopt
+/// slot that carries the value.
+// CEP:WHAT Sorts a live set into canonical order.
+// CEP:WHY Set comparisons need a deterministic order; `vortex_ir::Type`
+//        has no `Ord`, so the derive is replaced by this explicit key.
+// CEP:STATUS complete
+// CEP:FAILURE Cannot fail.
+// CEP:ASSUMES None.
+// CEP:COST O(n log n).
+// CEP:EVIDENCE cargo test -p vortex-phoenix
+pub fn sort_live(live: &mut [LiveVar]) {
+    live.sort_by(|a, b| a.name.cmp(&b.name).then(a.slot.cmp(&b.slot)));
 }
 
 /// Live-set equality by name and type (certificate half one, design 6.4).

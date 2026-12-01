@@ -236,7 +236,7 @@ impl AliasFacts {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::graph::Builder;
+    use crate::graph::{Builder, Node};
     use crate::types::Type;
 
     // CEP:WHAT Builds a two-class graph with one store and one load.
@@ -277,7 +277,7 @@ mod tests {
         assert_eq!(s1.fact_epoch(), 1);
         let s2 = facts.assign(&g).expect("re-assign");
         assert_eq!(s2.fact_epoch(), 2);
-        assert!(s1.is_current(&facts) == false);
+        assert!(!s1.is_current(&facts));
         assert!(s2.is_current(&facts));
         assert!(facts.newest().is_some_and(|n| n.fact_epoch == 2));
     }
@@ -295,9 +295,10 @@ mod tests {
         let g = small_graph();
         let mut facts = AliasFacts::new();
         let s = facts.assign(&g).expect("assign");
-        let ids: Vec<NodeId> = g.iter().map(|(id, n)| (n.op == Op::Store || n.op == Op::Load))
+        let ids: Vec<NodeId> = g
+            .iter()
             .enumerate()
-            .filter(|(_, k)| *k)
+            .filter(|(_, (_, n))| n.op == Op::Store || n.op == Op::Load)
             .map(|(i, _)| NodeId(i))
             .collect();
         let (store, load) = (ids[0], ids[1]);
