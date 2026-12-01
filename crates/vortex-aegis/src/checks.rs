@@ -359,6 +359,7 @@ mod tests {
     // CEP:ASSUMES None.
     // CEP:COST O(1).
     // CEP:EVIDENCE cargo test -p vortex-aegis
+    // CEP:ID: AEGIS-a28
     #[test]
     fn candidates_exclude_non_builtin_and_tainted() {
         let mut map = CheckMap::new();

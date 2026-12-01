@@ -46,9 +46,9 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use vortex_ir::{Graph, NodeId};
 
-use crate::depgraph::{DepGraph, Instrumentation, QueryId, QueryKind, RegistryAudit, ReoptOutcome};
-use crate::delta::{NodeDelta, UnitDiff, compute_node_delta};
-use crate::gate::{CompileRoute, engage};
+use crate::delta::{compute_node_delta, NodeDelta, UnitDiff};
+use crate::depgraph::{DepGraph, Instrumentation, QueryId, QueryKind, ReoptOutcome};
+use crate::gate::{engage, CompileRoute};
 use crate::model::{
     AliasFacts, AnchorMap, DiceError, FunctionId, LoopId, LoopTable, SessionContext, TrapMap,
 };
@@ -157,10 +157,11 @@ impl DiceSession {
         anchors: &AnchorMap,
         traps: &TrapMap,
     ) -> Result<PersistOutcome, DiceError> {
-        let outcome = self.stores.entry(function).or_insert_with(|| {
-            FunctionStore::new(function)
-        })
-        .persist(graph, anchors, traps, &mut self.session)?;
+        let outcome = self
+            .stores
+            .entry(function)
+            .or_insert_with(|| FunctionStore::new(function))
+            .persist(graph, anchors, traps, &mut self.session)?;
         self.loops.entry(function).or_default();
         self.aliases.entry(function).or_default();
         self.depgraphs.entry(function).or_default();
@@ -179,7 +180,9 @@ impl DiceSession {
     // CEP:EVIDENCE cargo test -p vortex-dice
     pub fn run_full(&mut self, function: FunctionId) -> Result<(), DiceError> {
         let Some(store) = self.stores.get(&function) else {
-            return Err(DiceError::UnknownFunction { function: function.0 });
+            return Err(DiceError::UnknownFunction {
+                function: function.0,
+            });
         };
         let loops = self.loops.entry(function).or_default();
         let aliases = self.aliases.entry(function).or_default();
@@ -204,12 +207,11 @@ impl DiceSession {
         kind: QueryKind,
         eval: crate::depgraph::EvalFn,
     ) -> Result<QueryId, DiceError> {
-        let dg = self
-            .depgraphs
-            .entry(function)
-            .or_default();
+        let dg = self.depgraphs.entry(function).or_default();
         if !self.stores.contains_key(&function) {
-            return Err(DiceError::UnknownFunction { function: function.0 });
+            return Err(DiceError::UnknownFunction {
+                function: function.0,
+            });
         }
         Ok(dg.register_query(function, kind, eval))
     }
@@ -252,7 +254,9 @@ impl DiceSession {
         profile_shift: bool,
     ) -> Result<ReoptReport, DiceError> {
         let Some(store) = self.stores.get(&function) else {
-            return Err(DiceError::UnknownFunction { function: function.0 });
+            return Err(DiceError::UnknownFunction {
+                function: function.0,
+            });
         };
         let delta = compute_node_delta(store, diff, profile_shift);
         let report_base = |route: CompileRoute, delta: &NodeDelta| ReoptReport {
@@ -424,11 +428,17 @@ impl DiceSession {
     // CEP:ASSUMES Called at session quiescence points (6.3).
     // CEP:COST O(versions log versions).
     // CEP:EVIDENCE cargo test -p vortex-dice
-    pub fn prune(&mut self, function: FunctionId, keep_recent: usize) -> Result<Vec<GraphVersion>, DiceError> {
+    pub fn prune(
+        &mut self,
+        function: FunctionId,
+        keep_recent: usize,
+    ) -> Result<Vec<GraphVersion>, DiceError> {
         let store = self
             .stores
             .get_mut(&function)
-            .ok_or(DiceError::UnknownFunction { function: function.0 })?;
+            .ok_or(DiceError::UnknownFunction {
+                function: function.0,
+            })?;
         store.prune(keep_recent)
     }
 }

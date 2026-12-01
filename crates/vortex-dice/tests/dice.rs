@@ -1,18 +1,12 @@
 // CEP:FILE crates/vortex-dice/tests/dice.rs
-// CEP:WHAT DICE test suite: design invariants 1 through 7 plus the
-//        negative tests (unanchored identity refusal, poisoned read,
-//        prune blocked, parse mismatch, overhead-cap fallback), the
-//        persist validation and re-spine self-map regression tests, and
-//        the fact-table derivation checks.
-// CEP:WHY Every validity invariant of design 6.10 needs a deterministic
-//        test with a documented failure mode, and every refusal path must
-//        actually refuse.
+// CEP:WHAT DICE test suite: design invariants 1 through 7, the negative
+//        refusal and regression tests, and the fact-table checks.
+// CEP:WHY Every invariant of design 6.10 needs a deterministic test.
 // CEP:CLASS CEP-2
 // CEP:STATUS complete
 // CEP:FAILURE Failing assertions abort the test binary.
 // CEP:ASSUMES Test graphs are well formed and children precede producers.
-// CEP:COST O(graph) per case; the differential harness is O(scenarios x
-//        |G|^2) over small generated graphs.
+// CEP:COST O(graph) per case over small generated graphs.
 // CEP:EVIDENCE cargo test -p vortex-dice
 
 #![allow(clippy::expect_used, clippy::unwrap_used)]
@@ -23,22 +17,22 @@ use std::collections::{BTreeSet, HashMap};
 
 use vortex_ir::{Effect, EffectSet, FpSet, Graph, Node, NodeId, Op, Type};
 
+use vortex_dice::delta::{compute_node_delta, IdTable, UnitDiff};
 use vortex_dice::depgraph::{
-    DepGraph, EvalFn, EvalOutput, Instrumentation, QueryEval, QueryKind, QueryRegistry,
-    versioned_inputs,
+    versioned_inputs, DepGraph, EvalFn, EvalOutput, Instrumentation, QueryEval, QueryKind,
+    QueryRegistry,
 };
-use vortex_dice::delta::{IdTable, UnitDiff, compute_node_delta};
 use vortex_dice::differential::run_differential;
 use vortex_dice::gate::{CompilationRequestExt, CompileRoute, N_MIN_NODES};
 use vortex_dice::gvn_inc::GvnClassTable;
 use vortex_dice::licm_inc::LicmFactTable;
 use vortex_dice::model::{
-    AliasFacts, AnchorKey, AnchorMap, DiceError, FunctionId, InstrId, LoopId, LoopRecord, LoopTable,
-    Role, TrapMap, TrapQual,
+    AliasFacts, AnchorKey, AnchorMap, DiceError, FunctionId, InstrId, LoopId, LoopRecord,
+    LoopTable, Role, SessionContext, TrapMap, TrapQual,
 };
 use vortex_dice::store::FunctionStore;
 use vortex_dice::version::{GraphVersion, NodeTemplate, PinReason, RegionParse};
-use vortex_dice::{DiceSession, SessionContext};
+use vortex_dice::DiceSession;
 
 /// Builds the standard six-node chain: Start, two constants, an add, a
 /// Load, and a Return.
@@ -64,7 +58,7 @@ fn chain_graph(first: u64) -> (Graph, AnchorMap) {
         footprint: 0,
     });
     let c1 = graph.insert(Node {
-        op: Op::ConstInt(first),
+        op: Op::ConstInt(first as i64),
         ty: Type::Int64,
         data: Vec::new(),
         ctrl: Vec::new(),
@@ -125,7 +119,13 @@ fn chain_graph(first: u64) -> (Graph, AnchorMap) {
         (load, 4, Role::CallSite),
         (ret, 5, Role::Branch),
     ] {
-        anchors.insert(nid, AnchorKey { instr: InstrId(instr), role });
+        anchors.insert(
+            nid,
+            AnchorKey {
+                instr: InstrId(instr),
+                role,
+            },
+        );
     }
     (graph, anchors)
 }
@@ -142,7 +142,9 @@ fn chain_store(first: u64) -> (FunctionStore, SessionContext, GraphVersion) {
     let (graph, anchors) = chain_graph(first);
     let mut store = FunctionStore::new(FunctionId(1));
     let mut ctx = SessionContext::new(9);
-    let out = store.persist(&graph, &anchors, &TrapMap::new(), &mut ctx).unwrap();
+    let out = store
+        .persist(&graph, &anchors, &TrapMap::new(), &mut ctx)
+        .unwrap();
     (store, ctx, out.version)
 }
 
@@ -162,7 +164,7 @@ fn retype_parse(store: &FunctionStore) -> RegionParse {
         TrapQual::None,
         Vec::new(),
     );
-    let old = store.tables.by_content.get(&key).copied().unwrap();
+    let old = store.by_content(&key).unwrap();
     RegionParse {
         templates: vec![NodeTemplate {
             op: Op::ConstInt(100),
@@ -170,7 +172,10 @@ fn retype_parse(store: &FunctionStore) -> RegionParse {
             fp: FpSet::STRICT,
             trap: TrapQual::None,
             data: Vec::new(),
-            anchor: Some(AnchorKey { instr: InstrId(1), role: Role::Def }),
+            anchor: Some(AnchorKey {
+                instr: InstrId(1),
+                role: Role::Def,
+            }),
             footprint: 0,
             replaces: Some(old),
         }],
@@ -243,11 +248,8 @@ fn inv1_differential_equivalence() {
 // CEP:ID: DICE-a43
 #[test]
 fn inv2_tracked_read_reuse_green() {
-    let mut session = DiceSession::new(
-        1,
-        vec!["gvn_pass", "licm_pass"],
-        Instrumentation::Poisoning,
-    );
+    let mut session =
+        DiceSession::new(1, vec!["gvn_pass", "licm_pass"], Instrumentation::Poisoning);
     session.register_pass("gvn_pass", vec![QueryKind::GvnClass]);
     session.register_pass("licm_pass", vec![QueryKind::LicmFacts]);
     let mut graph = Graph::new(1);
@@ -298,7 +300,7 @@ fn inv2_tracked_read_reuse_green() {
     });
     for i in 0..N_MIN_NODES + 8 {
         let nid = graph.insert(Node {
-            op: Op::ConstInt(10 + i as u64),
+            op: Op::ConstInt(10 + i as i64),
             ty: Type::Int64,
             data: Vec::new(),
             ctrl: Vec::new(),
@@ -310,7 +312,10 @@ fn inv2_tracked_read_reuse_green() {
         });
         anchors.insert(
             nid,
-            AnchorKey { instr: InstrId(100 + i as u32), role: Role::Def },
+            AnchorKey {
+                instr: InstrId(100 + i as u32),
+                role: Role::Def,
+            },
         );
     }
     let ret = graph.insert(Node {
@@ -324,12 +329,38 @@ fn inv2_tracked_read_reuse_green() {
         fp: FpSet::STRICT,
         footprint: 0,
     });
-    anchors.insert(c1, AnchorKey { instr: InstrId(1), role: Role::Def });
-    anchors.insert(c2, AnchorKey { instr: InstrId(2), role: Role::Def });
-    anchors.insert(add, AnchorKey { instr: InstrId(3), role: Role::Def });
-    anchors.insert(ret, AnchorKey { instr: InstrId(640), role: Role::Branch });
+    anchors.insert(
+        c1,
+        AnchorKey {
+            instr: InstrId(1),
+            role: Role::Def,
+        },
+    );
+    anchors.insert(
+        c2,
+        AnchorKey {
+            instr: InstrId(2),
+            role: Role::Def,
+        },
+    );
+    anchors.insert(
+        add,
+        AnchorKey {
+            instr: InstrId(3),
+            role: Role::Def,
+        },
+    );
+    anchors.insert(
+        ret,
+        AnchorKey {
+            instr: InstrId(640),
+            role: Role::Branch,
+        },
+    );
     let fid = FunctionId(1);
-    session.persist_function(fid, &graph, &anchors, &TrapMap::new()).unwrap();
+    session
+        .persist_function(fid, &graph, &anchors, &TrapMap::new())
+        .unwrap();
     let store = session.store(fid).unwrap();
     let key = vortex_dice::model::ContentKey::build(
         &Op::ConstInt(1),
@@ -338,7 +369,7 @@ fn inv2_tracked_read_reuse_green() {
         TrapQual::None,
         Vec::new(),
     );
-    let old = store.tables.by_content.get(&key).copied().unwrap();
+    let old = store.by_content(&key).unwrap();
     let q_touched = session
         .attach_query(fid, QueryKind::GvnClass, read_node_eval(old, 1))
         .unwrap();
@@ -360,7 +391,10 @@ fn inv2_tracked_read_reuse_green() {
             fp: FpSet::STRICT,
             trap: TrapQual::None,
             data: Vec::new(),
-            anchor: Some(AnchorKey { instr: InstrId(1), role: Role::Def }),
+            anchor: Some(AnchorKey {
+                instr: InstrId(1),
+                role: Role::Def,
+            }),
             footprint: 0,
             replaces: Some(old),
         }],
@@ -404,11 +438,21 @@ fn inv2_poisoned_read_negative() {
     let aliases = AliasFacts::default();
     let inputs = versioned_inputs(&store, &loops);
     let err = dg
-        .run_full(&store, &inputs, &aliases, &loops, Instrumentation::Poisoning)
+        .run_full(
+            &store,
+            &inputs,
+            &aliases,
+            &loops,
+            Instrumentation::Poisoning,
+        )
         .unwrap_err();
     assert!(matches!(err, DiceError::PoisonedRead));
     let mut dg_ok = DepGraph::default();
-    dg_ok.register_query(FunctionId(1), QueryKind::GvnClass, read_node_eval(NodeId(1), 1));
+    dg_ok.register_query(
+        FunctionId(1),
+        QueryKind::GvnClass,
+        read_node_eval(NodeId(1), 1),
+    );
     dg_ok
         .run_full(&store, &inputs, &aliases, &loops, Instrumentation::Release)
         .unwrap();
@@ -435,13 +479,18 @@ fn inv3_sharing_bound() {
                 fp: FpSet::STRICT,
                 trap: TrapQual::None,
                 data: Vec::new(),
-                anchor: Some(AnchorKey { instr: InstrId(100 + i), role: Role::Def }),
+                anchor: Some(AnchorKey {
+                    instr: InstrId((100 + i) as u32),
+                    role: Role::Def,
+                }),
                 footprint: 0,
                 replaces: None,
             }],
         };
         let reparse = store.apply_reparse(&parse, &mut ctx).unwrap();
-        store.respine(&HashMap::new(), &BTreeSet::new(), &mut ctx).unwrap();
+        store
+            .respine(&HashMap::new(), &BTreeSet::new(), &mut ctx)
+            .unwrap();
         let materialized: BTreeSet<NodeId> = reparse.added.iter().copied().collect();
         current = store.commit_version(Some(current), Vec::new(), materialized, BTreeSet::new());
         store.validate(current).unwrap();
@@ -465,14 +514,13 @@ fn inv4_pinning_and_prune_blocked() {
     let (mut store, _ctx, v1) = chain_store(1);
     store.pin(v1, PinReason::AegisProofLedger).unwrap();
     let v2 = store.commit_version(Some(v1), Vec::new(), BTreeSet::new(), BTreeSet::new());
-    let v3 = store.commit_version(Some(v2), Vec::new(), BTreeSet::new(), BTreeSet::new());
-    let pruned = store.prune(0).unwrap();
-    assert!(!pruned.contains(&v1), "pinned version was pruned");
+    let _v3 = store.commit_version(Some(v2), Vec::new(), BTreeSet::new(), BTreeSet::new());
     store.open_reader(v2).unwrap();
     let err = store.prune(0).unwrap_err();
     assert!(matches!(err, DiceError::PruneBlocked { .. }));
     store.close_reader(v2).unwrap();
     let pruned = store.prune(0).unwrap();
+    assert!(!pruned.contains(&v1), "pinned version was pruned");
     assert!(pruned.contains(&v2));
     assert!(!pruned.contains(&v1));
     assert!(matches!(store.record(v1), Ok(rec) if rec.pins.contains(&PinReason::AegisProofLedger)));
@@ -494,24 +542,34 @@ fn inv5_delta_totality_and_mismatch() {
     let id_table = IdTable::new();
     let diff = UnitDiff::compute(&legacy, &id_table);
     assert_eq!(diff, UnitDiff::LegacyNoIdTable);
-    let (store, mut ctx, _v) = chain_store(1);
+    let (mut store, mut ctx, _v) = chain_store(1);
     let delta = compute_node_delta(&store, &diff, false);
     assert!(delta.total_kill);
     let mut session = DiceSession::new(2, vec!["p"], Instrumentation::Release);
     session.register_pass("p", vec![QueryKind::GvnClass]);
     let (graph, anchors) = chain_graph(1);
-    session.persist_function(FunctionId(1), &graph, &anchors, &TrapMap::new()).unwrap();
+    session
+        .persist_function(FunctionId(1), &graph, &anchors, &TrapMap::new())
+        .unwrap();
     let report = session
-        .apply_redefinition(FunctionId(1), &UnitDiff::LegacyNoIdTable, &RegionParse::default(), false)
+        .apply_redefinition(
+            FunctionId(1),
+            &UnitDiff::LegacyNoIdTable,
+            &RegionParse::default(),
+            false,
+        )
         .unwrap();
     assert_eq!(report.route, CompileRoute::FullRecompile);
-    let mut killed_only: HashMap<NodeId, NodeId> = HashMap::new();
+    let killed_only: HashMap<NodeId, NodeId> = HashMap::new();
     let err = store
         .respine(&killed_only, &BTreeSet::from([NodeId(1)]), &mut ctx)
         .unwrap_err();
     assert!(matches!(err, DiceError::ParseMismatch { .. }));
     let request = CompilationRequestExt::at_event_time(None, 3, 6);
-    assert_eq!(request.delta_estimate.unwrap().route, CompileRoute::FullRecompile);
+    assert_eq!(
+        request.delta_estimate.unwrap().route,
+        CompileRoute::FullRecompile
+    );
 }
 
 /// Invariant 6: when red evaluation exceeds twice the full baseline the
@@ -542,13 +600,20 @@ fn inv6_overhead_cap() {
     let loops = LoopTable::default();
     let aliases = AliasFacts::default();
     let inputs = versioned_inputs(&store, &loops);
-    dg.run_full(&store, &inputs, &aliases, &loops, Instrumentation::Poisoning)
-        .unwrap();
+    dg.run_full(
+        &store,
+        &inputs,
+        &aliases,
+        &loops,
+        Instrumentation::Poisoning,
+    )
+    .unwrap();
     let mut bumped_store = {
         let mut s = FunctionStore::new(FunctionId(1));
         let (graph, anchors) = chain_graph(1);
         let mut ctx = SessionContext::new(9);
-        s.persist(&graph, &anchors, &TrapMap::new(), &mut ctx).unwrap();
+        s.persist(&graph, &anchors, &TrapMap::new(), &mut ctx)
+            .unwrap();
         s.alias_epoch += 1;
         s
     };
@@ -587,10 +652,14 @@ fn inv7_session_determinism() {
     let (graph, anchors) = chain_graph(1);
     let mut a = FunctionStore::new(FunctionId(1));
     let mut ca = SessionContext::new(77);
-    let out_a = a.persist(&graph, &anchors, &TrapMap::new(), &mut ca).unwrap();
+    let out_a = a
+        .persist(&graph, &anchors, &TrapMap::new(), &mut ca)
+        .unwrap();
     let mut b = FunctionStore::new(FunctionId(1));
     let mut cb = SessionContext::new(77);
-    let out_b = b.persist(&graph, &anchors, &TrapMap::new(), &mut cb).unwrap();
+    let out_b = b
+        .persist(&graph, &anchors, &TrapMap::new(), &mut cb)
+        .unwrap();
     assert_eq!(out_a, out_b);
     assert_eq!(
         a.visible_nodes(out_a.version).unwrap(),
@@ -616,9 +685,11 @@ fn persist_validation_and_unanchored_refusal() {
     let (graph, anchors) = chain_graph(1);
     let mut store = FunctionStore::new(FunctionId(1));
     let mut ctx = SessionContext::new(5);
-    let out = store.persist(&graph, &anchors, &TrapMap::new(), &mut ctx).unwrap();
+    let out = store
+        .persist(&graph, &anchors, &TrapMap::new(), &mut ctx)
+        .unwrap();
     assert!(store.record(out.version).unwrap().validated);
-    let mut bare = AnchorMap::new();
+    let bare = AnchorMap::new();
     let (no_anchor_graph, _) = chain_graph(3);
     let mut store2 = FunctionStore::new(FunctionId(2));
     let mut ctx2 = SessionContext::new(5);
@@ -636,7 +707,7 @@ fn persist_validation_and_unanchored_refusal() {
 //        refresh the Load would keep its input into the replaced node.
 // CEP:STATUS complete
 // CEP:FAILURE A failed assert aborts the test binary.
-// CEP:ASSUMES The Load and Return consume the replaced constant.
+// CEP:ASSUMES The Load and Return consume the re-spined add.
 // CEP:COST O(graph).
 // CEP:EVIDENCE cargo test -p vortex-dice
 // CEP:ID: DICE-a51
@@ -650,10 +721,15 @@ fn respine_identity_self_map_refresh() {
         .respine(&reparse.replacements, &delta.killed, &mut ctx)
         .unwrap();
     let new_const = reparse.replacements.values().copied().next().unwrap();
-    let load = store.nodes_for_instr(InstrId(4));
-    let load = load.into_iter().next().unwrap();
-    assert_eq!(store.node(load).unwrap().data, vec![new_const]);
-    assert!(store.consumers_of(new_const).contains(&load));
+    let load_set = store.nodes_for_instr(InstrId(4));
+    let load = load_set.into_iter().next().unwrap();
+    let new_add = respine.remap.get(&NodeId(3)).copied().unwrap();
+    assert_eq!(
+        store.node(new_add).unwrap().data,
+        vec![new_const, NodeId(2)]
+    );
+    assert_eq!(store.node(load).unwrap().data, vec![new_add]);
+    assert!(store.consumers_of(new_add).contains(&load));
     assert!(respine.remap.contains_key(&NodeId(3)) || store.node(NodeId(3)).is_some());
 }
 
@@ -703,14 +779,19 @@ fn registry_licm_gvn_fact_derivation() {
     store.loop_body_epochs.insert(LoopId(0), 4);
     let aliases = AliasFacts::default();
     let mut facts = LicmFactTable::default();
-    let summary = facts.rederive_loop(&store, &loops, &aliases, LoopId(0)).unwrap();
+    let summary = facts
+        .rederive_loop(&store, &loops, &aliases, LoopId(0))
+        .unwrap();
     assert_eq!(summary.examined, 2);
     let fact = facts.fact(LoopId(0), NodeId(1)).unwrap();
     assert!(fact.invariant);
     store.loop_body_epochs.insert(LoopId(0), 5);
     let undone = facts.sweep_red_loops(&store, &BTreeSet::new());
-    assert_eq!(undone, facts.len() + undone);
+    assert_eq!(undone, 2);
+    assert_eq!(facts.len(), 0);
     assert!(facts.fact(LoopId(0), NodeId(1)).is_none());
-    let summary = facts.rederive_loop(&store, &loops, &aliases, LoopId(0)).unwrap();
+    let summary = facts
+        .rederive_loop(&store, &loops, &aliases, LoopId(0))
+        .unwrap();
     assert!(summary.hoistable >= 1);
 }

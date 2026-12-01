@@ -450,7 +450,9 @@ pub fn plan_prefetches(
                 skipped.push((site.op_id, SppSkipReason::HardwareCovered));
                 continue;
             }
-            Some(false) => {}
+            Some(false) => {
+                // Coverage too low: intentionally no prefetch site.
+            }
         }
         // Variant selection: streaming tails never double-hint lines that
         // non-temporal stores in the same loop already cover.

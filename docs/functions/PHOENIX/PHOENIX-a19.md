@@ -7,7 +7,7 @@ Do not edit manually.
 
 # negative_stub_emission_refusals (PHOENIX-a19)
 
-Registered per the Rosetta Protocol (CEP&CC 68.2). Source: `crates/vortex-phoenix/tests/phoenix.rs`.
+Registered per the Rosetta Protocol (CEP&CC 68.2). Source: `crates/vortex-phoenix/tests/phoenix_negative.rs`.
 
 ## Tier 1: Beginner
 

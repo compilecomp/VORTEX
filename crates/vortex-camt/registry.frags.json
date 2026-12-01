@@ -152,46 +152,46 @@
   "CAMT-a31": {
     "domain": "CAMT",
     "function": "neg_unproven_widening_refused",
-    "path": "crates/vortex-camt/tests/camt.rs"
+    "path": "crates/vortex-camt/tests/camt_negatives.rs"
   },
   "CAMT-a32": {
     "domain": "CAMT",
     "function": "neg_interior_mask_without_fault_suppress_refused",
-    "path": "crates/vortex-camt/tests/camt.rs"
+    "path": "crates/vortex-camt/tests/camt_negatives.rs"
   },
   "CAMT-a33": {
     "domain": "CAMT",
     "function": "neg_reference_elements_refused",
-    "path": "crates/vortex-camt/tests/camt.rs"
+    "path": "crates/vortex-camt/tests/camt_negatives.rs"
   },
   "CAMT-a34": {
     "domain": "CAMT",
     "function": "neg_pinned_memory_refused",
-    "path": "crates/vortex-camt/tests/camt.rs"
+    "path": "crates/vortex-camt/tests/camt_negatives.rs"
   },
   "CAMT-a35": {
     "domain": "CAMT",
     "function": "neg_unsafe_reorder_refused",
-    "path": "crates/vortex-camt/tests/camt.rs"
+    "path": "crates/vortex-camt/tests/camt_negatives.rs"
   },
   "CAMT-a36": {
     "domain": "CAMT",
     "function": "neg_budget_overrun_disables",
-    "path": "crates/vortex-camt/tests/camt.rs"
+    "path": "crates/vortex-camt/tests/camt_negatives.rs"
   },
   "CAMT-a37": {
     "domain": "CAMT",
     "function": "neg_pinned_layout_never_transformed",
-    "path": "crates/vortex-camt/tests/camt.rs"
+    "path": "crates/vortex-camt/tests/camt_negatives.rs"
   },
   "CAMT-a38": {
     "domain": "CAMT",
     "function": "run_camt_pipeline_aggregates",
-    "path": "crates/vortex-camt/tests/camt.rs"
+    "path": "crates/vortex-camt/tests/camt_pipeline.rs"
   },
   "CAMT-a39": {
     "domain": "CAMT",
     "function": "dslo_transformations_static_contract",
-    "path": "crates/vortex-camt/tests/camt.rs"
+    "path": "crates/vortex-camt/tests/camt_pipeline.rs"
   }
 }

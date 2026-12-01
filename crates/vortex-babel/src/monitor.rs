@@ -20,7 +20,7 @@
 
 use crate::error::{VomError, VomResult, KIND_MONITOR_CONTENDED};
 use std::collections::HashMap;
-use vortex_runtime::heap::{Heap, HEADER_SIZE};
+use vortex_runtime::heap::Heap;
 
 /// Lock-mode bits of the mark word (the existing lock-state slot).
 pub const LOCK_MODE_MASK: u64 = 0b11;
@@ -178,7 +178,8 @@ pub fn release_monitor(heap: &mut Heap, fat: &mut HashMap<u64, FatMonitor>, off:
                 }
             }
         }
+        // UNLOCKED: nothing outstanding, so release is a no-op. The arm is
+        // empty because the thin unlocked state has no hold to retire.
         _ => {}
     }
-    let _ = HEADER_SIZE;
 }

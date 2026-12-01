@@ -17,13 +17,11 @@
 //! Version chain of the persistent store: records, persist, re-spine,
 //! pinning, and pruning.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap};
 
 use vortex_ir::{EffectSet, FpSet, NodeClass, NodeId, Op, Type};
 
-use crate::model::{
-    AnchorKey, AnchorMap, DiceError, DiceNode, SessionContext, TrapMap, TrapQual,
-};
+use crate::model::{AnchorKey, AnchorMap, DiceError, DiceNode, SessionContext, TrapMap, TrapQual};
 use crate::store::FunctionStore;
 
 /// Handle to one persisted graph version.
@@ -210,11 +208,9 @@ impl FunctionStore {
                 // refuses.
                 None
             } else {
-                Some(
-                    anchors
-                        .get(ir_id)
-                        .ok_or(DiceError::UnanchoredIdentity { node: ir_id.0 as u32 })?,
-                )
+                Some(anchors.get(ir_id).ok_or(DiceError::UnanchoredIdentity {
+                    node: ir_id.0 as u32,
+                })?)
             };
             if ir_node.op.class() == NodeClass::Pure {
                 let children: Vec<NodeId> = ir_node
@@ -244,7 +240,11 @@ impl FunctionStore {
                 // their UGB instruction, so re-typed instructions resolve
                 // to them in the delta mapping (design 6.4).
                 if let Some(key) = anchor {
-                    self.tables.by_instr.entry(key.instr).or_default().insert(got.id);
+                    self.tables
+                        .by_instr
+                        .entry(key.instr)
+                        .or_default()
+                        .insert(got.id);
                 }
             } else {
                 let children: Vec<NodeId> = ir_node
@@ -275,12 +275,7 @@ impl FunctionStore {
                         ctrl,
                         key,
                     ),
-                    None => self.intern_entry(
-                        &ir_node.op,
-                        &ir_node.ty,
-                        children,
-                        ctrl,
-                    ),
+                    None => self.intern_entry(&ir_node.op, &ir_node.ty, children, ctrl),
                 };
                 interned += 1;
                 canon.insert(ir_id, id);
@@ -385,14 +380,8 @@ impl FunctionStore {
                 }
                 let frag = node.clone();
                 let new_id = if frag.is_pure() {
-                    let got = self.intern_pure(
-                        session,
-                        &frag.op,
-                        &frag.ty,
-                        frag.fp,
-                        frag.trap,
-                        new_data,
-                    );
+                    let got =
+                        self.intern_pure(session, &frag.op, &frag.ty, frag.fp, frag.trap, new_data);
                     if got.joined {
                         out.joined += 1;
                     }

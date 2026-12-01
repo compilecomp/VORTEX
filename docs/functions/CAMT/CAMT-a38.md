@@ -7,7 +7,7 @@ Do not edit manually.
 
 # run_camt_pipeline_aggregates (CAMT-a38)
 
-Registered per the Rosetta Protocol (CEP&CC 68.2). Source: `crates/vortex-camt/tests/camt.rs`.
+Registered per the Rosetta Protocol (CEP&CC 68.2). Source: `crates/vortex-camt/tests/camt_pipeline.rs`.
 
 ## Tier 1: Beginner
 

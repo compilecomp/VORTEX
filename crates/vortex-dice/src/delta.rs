@@ -340,10 +340,10 @@ pub fn compute_node_delta(
         delta.fresh_anchors.insert(*id);
     }
     delta.changed = changed;
-    delta.effect_chain_touched = delta
-        .killed
-        .iter()
-        .chain(delta.changed.iter())
-        .any(|id| store.node(*id).is_some_and(crate::model::DiceNode::is_effect_chain));
+    delta.effect_chain_touched = delta.killed.iter().chain(delta.changed.iter()).any(|id| {
+        store
+            .node(*id)
+            .is_some_and(crate::model::DiceNode::is_effect_chain)
+    });
     delta
 }

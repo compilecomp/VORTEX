@@ -1,0 +1,93 @@
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.02s
+     Running `target/debug/cep_lint`
+crates/vortex-babel/src/monitor.rs:183: CEP-LINT-EMPTY-BRANCH [sev 2]: empty match arm; document the intentional no-op
+crates/vortex-babel/src/roots.rs:658: CEP-LINT-EMPTY-BRANCH [sev 2]: empty match arm; document the intentional no-op
+crates/vortex-babel/src/strings.rs:144: CEP-LINT-DOC-ID [sev 1]: function `wtf8_to_utf16` (20 statements) lacks a CEP:ID (Rosetta 68.2)
+crates/vortex-babel/src/vom.rs:434: CEP-LINT-DOC-ID [sev 1]: function `string_bytes` (15 statements) lacks a CEP:ID (Rosetta 68.2)
+crates/vortex-camt/src/spp.rs:453: CEP-LINT-EMPTY-BRANCH [sev 2]: empty match arm; document the intentional no-op
+crates/vortex-camt/tests/camt.rs:1: CEP-LINT-ATOMIC-FILE [sev 1]: file has 1326 lines; class CEP-1 limit is 800 (62.5.1)
+crates/vortex-chronon/src/event.rs:1: CEP-LINT-ATOMIC-FILE [sev 1]: file has 869 lines; class CEP-1 limit is 800 (62.5.1)
+crates/vortex-chronon/src/event.rs:363: CEP-LINT-FUNC-BLOCK [sev 1]: function `encode_varint` (5 statements) lacks a CEP block: missing CEP:WHAT, CEP:WHY, CEP:STATUS, CEP:FAILURE, CEP:ASSUMES, CEP:COST, CEP:EVIDENCE
+crates/vortex-chronon/src/event.rs:388: CEP-LINT-FUNC-BLOCK [sev 1]: function `read_varint` (7 statements) lacks a CEP block: missing CEP:WHAT, CEP:WHY, CEP:STATUS, CEP:FAILURE, CEP:ASSUMES, CEP:COST, CEP:EVIDENCE
+crates/vortex-chronon/src/event.rs:565: CEP-LINT-DOC-ID [sev 1]: function `decode_kind` (24 statements) lacks a CEP:ID (Rosetta 68.2)
+crates/vortex-chronon/src/event.rs:565: CEP-LINT-FUNC-BLOCK [sev 1]: function `decode_kind` (24 statements) lacks a CEP block: missing CEP:WHAT, CEP:WHY, CEP:STATUS, CEP:FAILURE, CEP:ASSUMES, CEP:COST, CEP:EVIDENCE
+crates/vortex-chronon/src/event.rs:730: CEP-LINT-FUNC-BLOCK [sev 1]: function `varint_round_trip` (5 statements) lacks a CEP block: missing CEP:WHAT, CEP:WHY, CEP:STATUS, CEP:FAILURE, CEP:ASSUMES, CEP:COST, CEP:EVIDENCE
+crates/vortex-chronon/src/event.rs:746: CEP-LINT-FUNC-BLOCK [sev 1]: function `event_round_trip_all_kinds` (8 statements) lacks a CEP block: missing CEP:WHAT, CEP:WHY, CEP:STATUS, CEP:FAILURE, CEP:ASSUMES, CEP:COST, CEP:EVIDENCE
+crates/vortex-chronon/src/event.rs:847: CEP-LINT-FUNC-BLOCK [sev 1]: function `decode_failures_are_typed` (6 statements) lacks a CEP block: missing CEP:WHAT, CEP:WHY, CEP:STATUS, CEP:FAILURE, CEP:ASSUMES, CEP:COST, CEP:EVIDENCE
+crates/vortex-chronon/src/log.rs:1: CEP-LINT-ATOMIC-FILE [sev 1]: file has 876 lines; class CEP-1 limit is 800 (62.5.1)
+crates/vortex-chronon/src/log.rs:548: CEP-LINT-DOC-ID [sev 1]: function `to_bytes` (30 statements) lacks a CEP:ID (Rosetta 68.2)
+crates/vortex-chronon/src/log.rs:741: CEP-LINT-FUNC-BLOCK [sev 1]: function `read_varint` (8 statements) lacks a CEP block: missing CEP:WHAT, CEP:WHY, CEP:STATUS, CEP:FAILURE, CEP:ASSUMES, CEP:COST, CEP:EVIDENCE
+crates/vortex-chronon/src/log.rs:772: CEP-LINT-FUNC-BLOCK [sev 1]: function `push_varint` (5 statements) lacks a CEP block: missing CEP:WHAT, CEP:WHY, CEP:STATUS, CEP:FAILURE, CEP:ASSUMES, CEP:COST, CEP:EVIDENCE
+crates/vortex-chronon/src/log.rs:804: CEP-LINT-DOC-ID [sev 1]: function `append_and_decode_round_trip` (16 statements) lacks a CEP:ID (Rosetta 68.2)
+crates/vortex-chronon/src/log.rs:804: CEP-LINT-FUNC-BLOCK [sev 1]: function `append_and_decode_round_trip` (16 statements) lacks a CEP block: missing CEP:WHAT, CEP:WHY, CEP:STATUS, CEP:FAILURE, CEP:ASSUMES, CEP:COST, CEP:EVIDENCE
+crates/vortex-chronon/src/log.rs:825: CEP-LINT-FUNC-BLOCK [sev 1]: function `dictionary_compacts_repeats` (10 statements) lacks a CEP block: missing CEP:WHAT, CEP:WHY, CEP:STATUS, CEP:FAILURE, CEP:ASSUMES, CEP:COST, CEP:EVIDENCE
+crates/vortex-chronon/src/log.rs:840: CEP-LINT-FUNC-BLOCK [sev 1]: function `corrupt_block_fails_loudly` (7 statements) lacks a CEP block: missing CEP:WHAT, CEP:WHY, CEP:STATUS, CEP:FAILURE, CEP:ASSUMES, CEP:COST, CEP:EVIDENCE
+crates/vortex-chronon/src/log.rs:857: CEP-LINT-DOC-ID [sev 1]: function `failure_markings_follow_mode` (13 statements) lacks a CEP:ID (Rosetta 68.2)
+crates/vortex-chronon/src/log.rs:857: CEP-LINT-FUNC-BLOCK [sev 1]: function `failure_markings_follow_mode` (13 statements) lacks a CEP block: missing CEP:WHAT, CEP:WHY, CEP:STATUS, CEP:FAILURE, CEP:ASSUMES, CEP:COST, CEP:EVIDENCE
+crates/vortex-chronon/src/machine.rs:1: CEP-LINT-ATOMIC-FILE [sev 1]: file has 1298 lines; class CEP-1 limit is 800 (62.5.1)
+crates/vortex-chronon/src/machine.rs:774: CEP-LINT-FUNC-BLOCK [sev 1]: function `step_load_env` (7 statements) lacks a CEP block: missing CEP:WHAT, CEP:WHY, CEP:STATUS, CEP:FAILURE, CEP:ASSUMES, CEP:COST, CEP:EVIDENCE
+crates/vortex-chronon/src/machine.rs:824: CEP-LINT-FUNC-BLOCK [sev 1]: function `step_read_clock` (6 statements) lacks a CEP block: missing CEP:WHAT, CEP:WHY, CEP:STATUS, CEP:FAILURE, CEP:ASSUMES, CEP:COST, CEP:EVIDENCE
+crates/vortex-chronon/src/machine.rs:881: CEP-LINT-FUNC-BLOCK [sev 1]: function `step_draw_rng` (6 statements) lacks a CEP block: missing CEP:WHAT, CEP:WHY, CEP:STATUS, CEP:FAILURE, CEP:ASSUMES, CEP:COST, CEP:EVIDENCE
+crates/vortex-chronon/src/machine.rs:930: CEP-LINT-FUNC-BLOCK [sev 1]: function `step_read_fd` (7 statements) lacks a CEP block: missing CEP:WHAT, CEP:WHY, CEP:STATUS, CEP:FAILURE, CEP:ASSUMES, CEP:COST, CEP:EVIDENCE
+crates/vortex-chronon/src/machine.rs:990: CEP-LINT-FUNC-BLOCK [sev 1]: function `step_alloc` (10 statements) lacks a CEP block: missing CEP:WHAT, CEP:WHY, CEP:STATUS, CEP:FAILURE, CEP:ASSUMES, CEP:COST, CEP:EVIDENCE
+crates/vortex-chronon/src/machine.rs:1027: CEP-LINT-FUNC-BLOCK [sev 1]: function `step_sync_grant` (6 statements) lacks a CEP block: missing CEP:WHAT, CEP:WHY, CEP:STATUS, CEP:FAILURE, CEP:ASSUMES, CEP:COST, CEP:EVIDENCE
+crates/vortex-chronon/src/machine.rs:1052: CEP-LINT-FUNC-BLOCK [sev 1]: function `step_gc_trigger` (5 statements) lacks a CEP block: missing CEP:WHAT, CEP:WHY, CEP:STATUS, CEP:FAILURE, CEP:ASSUMES, CEP:COST, CEP:EVIDENCE
+crates/vortex-chronon/src/machine.rs:1164: CEP-LINT-FUNC-BLOCK [sev 1]: function `record_machine` (5 statements) lacks a CEP block: missing CEP:WHAT, CEP:WHY, CEP:STATUS, CEP:FAILURE, CEP:ASSUMES, CEP:COST, CEP:EVIDENCE
+crates/vortex-chronon/src/machine.rs:1183: CEP-LINT-DOC-ID [sev 1]: function `record_steps_produce_events_and_outcomes` (13 statements) lacks a CEP:ID (Rosetta 68.2)
+crates/vortex-chronon/src/machine.rs:1183: CEP-LINT-FUNC-BLOCK [sev 1]: function `record_steps_produce_events_and_outcomes` (13 statements) lacks a CEP block: missing CEP:WHAT, CEP:WHY, CEP:STATUS, CEP:FAILURE, CEP:ASSUMES, CEP:COST, CEP:EVIDENCE
+crates/vortex-chronon/src/machine.rs:1215: CEP-LINT-DOC-ID [sev 1]: function `replay_steps_serve_recorded_values` (17 statements) lacks a CEP:ID (Rosetta 68.2)
+crates/vortex-chronon/src/machine.rs:1215: CEP-LINT-FUNC-BLOCK [sev 1]: function `replay_steps_serve_recorded_values` (17 statements) lacks a CEP block: missing CEP:WHAT, CEP:WHY, CEP:STATUS, CEP:FAILURE, CEP:ASSUMES, CEP:COST, CEP:EVIDENCE
+crates/vortex-chronon/src/machine.rs:1274: CEP-LINT-DOC-ID [sev 1]: function `store_alloc_and_undo_boundary` (16 statements) lacks a CEP:ID (Rosetta 68.2)
+crates/vortex-chronon/src/machine.rs:1274: CEP-LINT-FUNC-BLOCK [sev 1]: function `store_alloc_and_undo_boundary` (16 statements) lacks a CEP block: missing CEP:WHAT, CEP:WHY, CEP:STATUS, CEP:FAILURE, CEP:ASSUMES, CEP:COST, CEP:EVIDENCE
+crates/vortex-chronon/src/recorder.rs:271: CEP-LINT-DOC-ID [sev 1]: function `stamps_and_failure_semantics` (15 statements) lacks a CEP:ID (Rosetta 68.2)
+crates/vortex-chronon/src/recorder.rs:271: CEP-LINT-FUNC-BLOCK [sev 1]: function `stamps_and_failure_semantics` (15 statements) lacks a CEP block: missing CEP:WHAT, CEP:WHY, CEP:STATUS, CEP:FAILURE, CEP:ASSUMES, CEP:COST, CEP:EVIDENCE
+crates/vortex-chronon/src/recorder.rs:295: CEP-LINT-FUNC-BLOCK [sev 1]: function `sync_edges_are_double_recorded` (10 statements) lacks a CEP block: missing CEP:WHAT, CEP:WHY, CEP:STATUS, CEP:FAILURE, CEP:ASSUMES, CEP:COST, CEP:EVIDENCE
+crates/vortex-chronon/src/replay.rs:265: CEP-LINT-EMPTY-BRANCH [sev 2]: empty match arm; document the intentional no-op
+crates/vortex-chronon/src/replay.rs:392: CEP-LINT-FUNC-BLOCK [sev 1]: function `check_header` (5 statements) lacks a CEP block: missing CEP:WHAT, CEP:WHY, CEP:STATUS, CEP:FAILURE, CEP:ASSUMES, CEP:COST, CEP:EVIDENCE
+crates/vortex-chronon/src/replay.rs:635: CEP-LINT-FUNC-BLOCK [sev 1]: function `environment_rebuild_matches_capture_order` (6 statements) lacks a CEP block: missing CEP:WHAT, CEP:WHY, CEP:STATUS, CEP:FAILURE, CEP:ASSUMES, CEP:COST, CEP:EVIDENCE
+crates/vortex-chronon/src/snapshot.rs:147: CEP-LINT-DOC-ID [sev 1]: function `capture_and_restore_round_trip` (16 statements) lacks a CEP:ID (Rosetta 68.2)
+crates/vortex-chronon/src/snapshot.rs:147: CEP-LINT-FUNC-BLOCK [sev 1]: function `capture_and_restore_round_trip` (16 statements) lacks a CEP block: missing CEP:WHAT, CEP:WHY, CEP:STATUS, CEP:FAILURE, CEP:ASSUMES, CEP:COST, CEP:EVIDENCE
+crates/vortex-chronon/src/snapshot.rs:170: CEP-LINT-DOC-ID [sev 1]: function `enumerated_state_is_carried` (14 statements) lacks a CEP:ID (Rosetta 68.2)
+crates/vortex-chronon/src/snapshot.rs:170: CEP-LINT-FUNC-BLOCK [sev 1]: function `enumerated_state_is_carried` (14 statements) lacks a CEP block: missing CEP:WHAT, CEP:WHY, CEP:STATUS, CEP:FAILURE, CEP:ASSUMES, CEP:COST, CEP:EVIDENCE
+crates/vortex-chronon/src/undo.rs:209: CEP-LINT-FUNC-BLOCK [sev 1]: function `record_write_captures_pre_word` (10 statements) lacks a CEP block: missing CEP:WHAT, CEP:WHY, CEP:STATUS, CEP:FAILURE, CEP:ASSUMES, CEP:COST, CEP:EVIDENCE
+crates/vortex-chronon/src/undo.rs:240: CEP-LINT-DOC-ID [sev 1]: function `rewind_applies_inverses_in_reverse_order` (12 statements) lacks a CEP:ID (Rosetta 68.2)
+crates/vortex-chronon/src/undo.rs:240: CEP-LINT-FUNC-BLOCK [sev 1]: function `rewind_applies_inverses_in_reverse_order` (12 statements) lacks a CEP block: missing CEP:WHAT, CEP:WHY, CEP:STATUS, CEP:FAILURE, CEP:ASSUMES, CEP:COST, CEP:EVIDENCE
+crates/vortex-chronon/src/undo.rs:264: CEP-LINT-FUNC-BLOCK [sev 1]: function `unaligned_slot_refused_and_noop_rewind` (7 statements) lacks a CEP block: missing CEP:WHAT, CEP:WHY, CEP:STATUS, CEP:FAILURE, CEP:ASSUMES, CEP:COST, CEP:EVIDENCE
+crates/vortex-chronon/src/virtualize.rs:237: CEP-LINT-DOC-ID [sev 1]: function `capture_serve_round_trip_and_underrun` (13 statements) lacks a CEP:ID (Rosetta 68.2)
+crates/vortex-chronon/src/virtualize.rs:237: CEP-LINT-FUNC-BLOCK [sev 1]: function `capture_serve_round_trip_and_underrun` (13 statements) lacks a CEP block: missing CEP:WHAT, CEP:WHY, CEP:STATUS, CEP:FAILURE, CEP:ASSUMES, CEP:COST, CEP:EVIDENCE
+crates/vortex-chronon/tests/chronon.rs:36: CEP-LINT-FUNC-BLOCK [sev 1]: function `host_table` (5 statements) lacks a CEP block: missing CEP:WHAT, CEP:WHY, CEP:STATUS, CEP:FAILURE, CEP:ASSUMES, CEP:COST, CEP:EVIDENCE
+crates/vortex-dice/src/depgraph.rs:450: CEP-LINT-EMPTY-BRANCH [sev 2]: empty match arm; document the intentional no-op
+crates/vortex-dice/src/differential.rs:552: CEP-LINT-DOC-ID [sev 1]: function `query_digests` (11 statements) lacks a CEP:ID (Rosetta 68.2)
+crates/vortex-phoenix/src/pipeline.rs:306: CEP-LINT-FUNC-BLOCK [sev 1]: function `publish` (11 statements) lacks a CEP block: missing CEP:WHY, CEP:STATUS
+crates/vortex-phoenix/tests/phoenix.rs:1: CEP-LINT-ATOMIC-FILE [sev 1]: file has 970 lines; class CEP-1 limit is 800 (62.5.1)
+docs/functions/AEGIS/AEGIS-a28.md:1: CEP-LINT-DOC-FILE [sev 1]: documentation file docs/functions/AEGIS/AEGIS-a28.md has no registry entry
+docs/functions/AEGIS/AEGIS-a29.md:1: CEP-LINT-DOC-FILE [sev 1]: documentation file docs/functions/AEGIS/AEGIS-a29.md has no registry entry
+docs/functions/AEGIS/AEGIS-a30.md:1: CEP-LINT-DOC-FILE [sev 1]: documentation file docs/functions/AEGIS/AEGIS-a30.md has no registry entry
+docs/functions/AEGIS/AEGIS-a31.md:1: CEP-LINT-DOC-FILE [sev 1]: documentation file docs/functions/AEGIS/AEGIS-a31.md has no registry entry
+docs/functions/AEGIS/AEGIS-a32.md:1: CEP-LINT-DOC-FILE [sev 1]: documentation file docs/functions/AEGIS/AEGIS-a32.md has no registry entry
+docs/functions/CHRONON/CHRONON-a01.md:1: CEP-LINT-DOC-FILE [sev 1]: documentation file docs/functions/CHRONON/CHRONON-a01.md has no registry entry
+docs/functions/CHRONON/CHRONON-a02.md:1: CEP-LINT-DOC-FILE [sev 1]: documentation file docs/functions/CHRONON/CHRONON-a02.md has no registry entry
+docs/functions/CHRONON/CHRONON-a03.md:1: CEP-LINT-DOC-FILE [sev 1]: documentation file docs/functions/CHRONON/CHRONON-a03.md has no registry entry
+docs/functions/CHRONON/CHRONON-a04.md:1: CEP-LINT-DOC-FILE [sev 1]: documentation file docs/functions/CHRONON/CHRONON-a04.md has no registry entry
+docs/functions/CHRONON/CHRONON-a05.md:1: CEP-LINT-DOC-FILE [sev 1]: documentation file docs/functions/CHRONON/CHRONON-a05.md has no registry entry
+docs/functions/CHRONON/CHRONON-a06.md:1: CEP-LINT-DOC-FILE [sev 1]: documentation file docs/functions/CHRONON/CHRONON-a06.md has no registry entry
+docs/functions/CHRONON/CHRONON-a07.md:1: CEP-LINT-DOC-FILE [sev 1]: documentation file docs/functions/CHRONON/CHRONON-a07.md has no registry entry
+docs/functions/CHRONON/CHRONON-a08.md:1: CEP-LINT-DOC-FILE [sev 1]: documentation file docs/functions/CHRONON/CHRONON-a08.md has no registry entry
+docs/functions/CHRONON/CHRONON-a09.md:1: CEP-LINT-DOC-FILE [sev 1]: documentation file docs/functions/CHRONON/CHRONON-a09.md has no registry entry
+docs/functions/CHRONON/CHRONON-a10.md:1: CEP-LINT-DOC-FILE [sev 1]: documentation file docs/functions/CHRONON/CHRONON-a10.md has no registry entry
+docs/functions/CHRONON/CHRONON-a11.md:1: CEP-LINT-DOC-FILE [sev 1]: documentation file docs/functions/CHRONON/CHRONON-a11.md has no registry entry
+docs/functions/CHRONON/CHRONON-a12.md:1: CEP-LINT-DOC-FILE [sev 1]: documentation file docs/functions/CHRONON/CHRONON-a12.md has no registry entry
+docs/functions/CHRONON/CHRONON-a13.md:1: CEP-LINT-DOC-FILE [sev 1]: documentation file docs/functions/CHRONON/CHRONON-a13.md has no registry entry
+docs/functions/CHRONON/CHRONON-a14.md:1: CEP-LINT-DOC-FILE [sev 1]: documentation file docs/functions/CHRONON/CHRONON-a14.md has no registry entry
+docs/functions/CHRONON/CHRONON-a15.md:1: CEP-LINT-DOC-FILE [sev 1]: documentation file docs/functions/CHRONON/CHRONON-a15.md has no registry entry
+docs/functions/CHRONON/CHRONON-a16.md:1: CEP-LINT-DOC-FILE [sev 1]: documentation file docs/functions/CHRONON/CHRONON-a16.md has no registry entry
+docs/functions/CHRONON/CHRONON-a17.md:1: CEP-LINT-DOC-FILE [sev 1]: documentation file docs/functions/CHRONON/CHRONON-a17.md has no registry entry
+docs/functions/CHRONON/CHRONON-a18.md:1: CEP-LINT-DOC-FILE [sev 1]: documentation file docs/functions/CHRONON/CHRONON-a18.md has no registry entry
+docs/functions/CHRONON/CHRONON-a19.md:1: CEP-LINT-DOC-FILE [sev 1]: documentation file docs/functions/CHRONON/CHRONON-a19.md has no registry entry
+docs/functions/CHRONON/CHRONON-a20.md:1: CEP-LINT-DOC-FILE [sev 1]: documentation file docs/functions/CHRONON/CHRONON-a20.md has no registry entry
+docs/functions/CHRONON/CHRONON-a21.md:1: CEP-LINT-DOC-FILE [sev 1]: documentation file docs/functions/CHRONON/CHRONON-a21.md has no registry entry
+docs/functions/CHRONON/CHRONON-a22.md:1: CEP-LINT-DOC-FILE [sev 1]: documentation file docs/functions/CHRONON/CHRONON-a22.md has no registry entry
+docs/functions/CHRONON/CHRONON-a23.md:1: CEP-LINT-DOC-FILE [sev 1]: documentation file docs/functions/CHRONON/CHRONON-a23.md has no registry entry
+docs/functions/CHRONON/CHRONON-a24.md:1: CEP-LINT-DOC-FILE [sev 1]: documentation file docs/functions/CHRONON/CHRONON-a24.md has no registry entry
+docs/functions/CHRONON/CHRONON-a25.md:1: CEP-LINT-DOC-FILE [sev 1]: documentation file docs/functions/CHRONON/CHRONON-a25.md has no registry entry
+cep_lint: 90 findings

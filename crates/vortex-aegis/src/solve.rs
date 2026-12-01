@@ -240,7 +240,9 @@ fn index_range(index: NodeId, ctx: &SolveCtx) -> Option<RangeFact> {
             (Fact::ValueRange { value, lo, hi }, Strength::Must) if *value == index => {
                 return Some((*lo, *hi, (entry.fact.clone(), entry.strength), false, 0));
             }
-            _ => {}
+            _ => {
+                // Only range facts bound the index here.
+            }
         }
     }
     None
@@ -291,6 +293,7 @@ pub fn solve_bounds(site: NodeId, site_info: &CheckSite, ctx: &SolveCtx) -> Solv
 // CEP:ASSUMES The range fact is current and non-negative.
 // CEP:COST O(|facts| + |region|).
 // CEP:EVIDENCE cargo test -p vortex-aegis
+// CEP:ID: AEGIS-a32
 fn proven_bounds(
     site: NodeId,
     site_info: &CheckSite,
@@ -359,7 +362,9 @@ fn proven_bounds(
                     len_path = Some((*covered_hi + 1, conj));
                 }
             }
-            _ => {}
+            _ => {
+                // Other fact kinds provide no length path.
+            }
         }
     }
     let (len, conj) = len_path?;
@@ -418,7 +423,9 @@ pub fn solve_null(site: NodeId, site_info: &CheckSite, ctx: &SolveCtx) -> SolveO
                     conj = vec![(entry.fact.clone(), entry.strength)];
                 }
             }
-            _ => {}
+            _ => {
+                // Other fact kinds say nothing about nullness.
+            }
         }
         if !conj.is_empty() {
             break;
@@ -521,7 +528,9 @@ pub fn solve_capability(site: NodeId, site_info: &CheckSite, ctx: &SolveCtx) -> 
                 admission = Some((generations.clone(), *permissions));
             }
             Fact::NoAttenuation { family: f } if *f == family => no_att = true,
-            _ => {}
+            _ => {
+                // Other fact kinds are not capability facts.
+            }
         }
     }
     let Some(lease) = ctx.leases.lease_covering(family) else {

@@ -127,11 +127,7 @@ impl LicmFactTable {
             .iter()
             .filter(|(key, fact)| {
                 red_loops.contains(&key.0)
-                    || store
-                        .loop_body_epochs
-                        .get(&key.0)
-                        .copied()
-                        .unwrap_or(0)
+                    || store.loop_body_epochs.get(&key.0).copied().unwrap_or(0)
                         != fact.derived_at_epoch
             })
             .map(|(key, _)| *key)
@@ -166,12 +162,9 @@ impl LicmFactTable {
         alias: &AliasFacts,
         lid: LoopId,
     ) -> Result<LicmLoopSummary, DiceError> {
-        let record = loops
-            .loops
-            .get(&lid)
-            .ok_or(DiceError::ParseMismatch {
-                detail: "unknown loop id in the loop table",
-            })?;
+        let record = loops.loops.get(&lid).ok_or(DiceError::ParseMismatch {
+            detail: "unknown loop id in the loop table",
+        })?;
         let epoch = store.loop_body_epochs.get(&lid).copied().unwrap_or(0);
         let mut summary = LicmLoopSummary::default();
         let mut derived: BTreeMap<NodeId, LicmFact> = BTreeMap::new();

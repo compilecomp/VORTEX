@@ -30,13 +30,13 @@ use vortex_runtime::heap::{Heap, Tlab};
 use vortex_runtime::trap::RtResult;
 
 use crate::event::{ClockDomain, EventKind, SourcePos, SyncEdge};
-use crate::log::{LogHeader, block_checksum};
+use crate::log::{block_checksum, LogHeader};
 use crate::recorder::{RecordMode, Recorder};
 use crate::snapshot::QuiescenceSnapshot;
 use crate::undo::UndoLog;
 use crate::virtualize::{
-    Observed, Resource, UnseenNondeterminism, VirtualEnvironment, clock_instance, le_word,
-    rng_instance,
+    clock_instance, le_word, rng_instance, Observed, Resource, UnseenNondeterminism,
+    VirtualEnvironment,
 };
 
 /// Queue instance folding for environment queries: the key is folded into
@@ -139,6 +139,14 @@ pub enum ObservableOutcome {
         resource: u32,
         /// Written bytes.
         bytes: Vec<u8>,
+    },
+    /// A heap store observed at the undo boundary (design 6.5): the slot
+    /// and the written word, reported in both modes.
+    Stored {
+        /// Heap slot that received the word.
+        slot: usize,
+        /// Word written into the slot.
+        word: u64,
     },
     /// A sync grant taken; replay reports the recorded grant, not the
     /// program's (design 6.6 grant-order re-enforcement).
@@ -329,7 +337,10 @@ impl core::fmt::Display for MachineError {
             MachineError::Heap(t) => write!(f, "heap trap: {t}"),
             MachineError::Unseen(u) => write!(f, "unseen nondeterminism: {u}"),
             MachineError::MissingHost { resource, slot } => {
-                write!(f, "host carries no value for resource {resource} slot {slot}")
+                write!(
+                    f,
+                    "host carries no value for resource {resource} slot {slot}"
+                )
             }
             MachineError::NoGrantRecorded => write!(f, "no recorded grant left to re-enforce"),
             MachineError::InvalidValue(w) => write!(f, "word {w:#x} is not a valid NV-1 value"),
@@ -646,10 +657,15 @@ impl Machine {
     // CEP:EVIDENCE cargo test -p vortex-chronon
     pub fn capture_snapshot(&self) -> QuiescenceSnapshot {
         let mut snapshot = QuiescenceSnapshot::capture(&self.heap);
-        snapshot.registers.insert(
-            self.thread,
-            self.regs.values().copied().collect(),
-        );
+        // The model carves the whole region into the TLAB at refill, so
+        // the region cursor covers buffer slack; the image keeps the
+        // words below the allocation bump pointer (the resident span).
+        if let Some(tlab) = self.tlab {
+            snapshot.heap_image.retain(|(slot, _)| *slot < tlab.top);
+        }
+        snapshot
+            .registers
+            .insert(self.thread, self.regs.values().copied().collect());
         snapshot
     }
 
@@ -742,7 +758,11 @@ impl Machine {
                 Step::WriteFd { resource, data } => self.step_write_fd(*resource, data, pos),
                 Step::Alloc { words } => self.step_alloc(*words, pos)?,
                 Step::Store { slot, word } => {
-                    self.undo.record_write(&mut self.heap, *slot, *word)?
+                    self.undo.record_write(&mut self.heap, *slot, *word)?;
+                    self.outcomes.push(ObservableOutcome::Stored {
+                        slot: *slot,
+                        word: *word,
+                    });
                 }
                 Step::SyncGrant { lock, granted_to } => {
                     self.step_sync_grant(*lock, *granted_to, pos)?
@@ -757,8 +777,7 @@ impl Machine {
     }
 
     fn set_reg0(&mut self, word: u64) -> Result<(), MachineError> {
-        let value = Value::from_word(word)
-            .map_err(|_| MachineError::InvalidValue(word))?;
+        let value = Value::from_word(word).map_err(|_| MachineError::InvalidValue(word))?;
         self.regs.insert(0, value);
         Ok(())
     }
@@ -807,10 +826,8 @@ impl Machine {
         };
         let word = le_word(&value);
         self.set_reg0(word)?;
-        self.outcomes.push(ObservableOutcome::Observed {
-            word,
-            bytes: value,
-        });
+        self.outcomes
+            .push(ObservableOutcome::Observed { word, bytes: value });
         Ok(())
     }
 
@@ -858,7 +875,10 @@ impl Machine {
             }
             ticks
         } else {
-            match self.env.serve(Resource::Clock, clock_instance(resource, domain))? {
+            match self
+                .env
+                .serve(Resource::Clock, clock_instance(resource, domain))?
+            {
                 Observed::Word(ticks) => ticks,
                 Observed::Bytes(bytes) => le_word(&bytes),
             }
@@ -907,7 +927,10 @@ impl Machine {
             }
             drawn
         } else {
-            match self.env.serve(Resource::Rng, rng_instance(resource, stream))? {
+            match self
+                .env
+                .serve(Resource::Rng, rng_instance(resource, stream))?
+            {
                 Observed::Word(drawn) => drawn,
                 Observed::Bytes(bytes) => le_word(&bytes),
             }
@@ -933,8 +956,11 @@ impl Machine {
                 Some(data) => data,
                 None => return Err(Self::record_host_miss(resource, 0)),
             };
-            self.env
-                .capture(Resource::Fd, u64::from(resource), Observed::Bytes(data.clone()));
+            self.env.capture(
+                Resource::Fd,
+                u64::from(resource),
+                Observed::Bytes(data.clone()),
+            );
             if let Some(recorder) = self.recorder.as_mut() {
                 let _ = recorder.record_event(
                     self.thread,
@@ -954,10 +980,8 @@ impl Machine {
         };
         let word = le_word(&data);
         self.set_reg0(word)?;
-        self.outcomes.push(ObservableOutcome::Observed {
-            word,
-            bytes: data,
-        });
+        self.outcomes
+            .push(ObservableOutcome::Observed { word, bytes: data });
         Ok(())
     }
 
@@ -1020,7 +1044,10 @@ impl Machine {
         }
         .tag();
         self.push_decision(tag, object);
-        self.outcomes.push(ObservableOutcome::Decision { tag, detail: object });
+        self.outcomes.push(ObservableOutcome::Decision {
+            tag,
+            detail: object,
+        });
         Ok(())
     }
 
@@ -1045,7 +1072,8 @@ impl Machine {
         };
         let tag = EventKind::SyncEdge { lock, granted_to }.tag();
         self.push_decision(tag, u64::from(granted_to));
-        self.outcomes.push(ObservableOutcome::Granted { lock, granted_to });
+        self.outcomes
+            .push(ObservableOutcome::Granted { lock, granted_to });
         Ok(())
     }
 
@@ -1069,8 +1097,10 @@ impl Machine {
         }
         .tag();
         self.push_decision(tag, u64::from(cause));
-        self.outcomes
-            .push(ObservableOutcome::Decision { tag, detail: u64::from(cause) });
+        self.outcomes.push(ObservableOutcome::Decision {
+            tag,
+            detail: u64::from(cause),
+        });
     }
 
     fn step_halt(&mut self) {
@@ -1184,13 +1214,31 @@ mod tests {
         let mut machine = record_machine();
         let pos = SourcePos { function: 1, pc: 0 };
         machine
-            .step(&Step::LoadEnv { resource: 1, key: 2 }, pos)
+            .step(
+                &Step::LoadEnv {
+                    resource: 1,
+                    key: 2,
+                },
+                pos,
+            )
             .expect("env step");
         machine
-            .step(&Step::ReadClock { resource: 3, domain: ClockDomain::Wall }, pos)
+            .step(
+                &Step::ReadClock {
+                    resource: 3,
+                    domain: ClockDomain::Wall,
+                },
+                pos,
+            )
             .expect("clock step");
         machine
-            .step(&Step::DrawRng { resource: 4, stream: 5 }, pos)
+            .step(
+                &Step::DrawRng {
+                    resource: 4,
+                    stream: 5,
+                },
+                pos,
+            )
             .expect("rng step");
         machine.step(&Step::Halt, pos).expect("halt");
         assert!(machine.is_halted());
@@ -1236,16 +1284,34 @@ mod tests {
         let mut machine = Machine::new_replay(1, env, grants, heap, max);
         let pos = SourcePos { function: 1, pc: 0 };
         machine
-            .step(&Step::LoadEnv { resource: 1, key: 2 }, pos)
+            .step(
+                &Step::LoadEnv {
+                    resource: 1,
+                    key: 2,
+                },
+                pos,
+            )
             .expect("env");
         machine
-            .step(&Step::DrawRng { resource: 4, stream: 5 }, pos)
+            .step(
+                &Step::DrawRng {
+                    resource: 4,
+                    stream: 5,
+                },
+                pos,
+            )
             .expect("rng");
         machine
             .step(&Step::ReadFd { resource: 6 }, pos)
             .expect("fd");
         machine
-            .step(&Step::SyncGrant { lock: 9, granted_to: 8 }, pos)
+            .step(
+                &Step::SyncGrant {
+                    lock: 9,
+                    granted_to: 8,
+                },
+                pos,
+            )
             .expect("grant");
         assert_eq!(
             machine.outcomes()[0],
@@ -1256,14 +1322,25 @@ mod tests {
         );
         assert_eq!(
             machine.outcomes()[3],
-            ObservableOutcome::Granted { lock: 9, granted_to: 2 }
+            ObservableOutcome::Granted {
+                lock: 9,
+                granted_to: 2
+            }
         );
         let err = machine
-            .step(&Step::DrawRng { resource: 4, stream: 5 }, pos)
+            .step(
+                &Step::DrawRng {
+                    resource: 4,
+                    stream: 5,
+                },
+                pos,
+            )
             .expect_err("the single recorded draw was consumed");
         assert_eq!(
             err,
-            MachineError::Unseen(UnseenNondeterminism { resource: Resource::Rng })
+            MachineError::Unseen(UnseenNondeterminism {
+                resource: Resource::Rng
+            })
         );
     }
 
@@ -1275,9 +1352,7 @@ mod tests {
         let mut machine = record_machine();
         let pos = SourcePos { function: 1, pc: 0 };
         let slot = vortex_runtime::heap::ARENA_BASE_RESERVE;
-        machine
-            .step(&Step::Alloc { words: 4 }, pos)
-            .expect("alloc");
+        machine.step(&Step::Alloc { words: 4 }, pos).expect("alloc");
         machine
             .step(&Step::Store { slot, word: 1_234 }, pos)
             .expect("store");

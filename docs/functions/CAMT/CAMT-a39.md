@@ -7,7 +7,7 @@ Do not edit manually.
 
 # dslo_transformations_static_contract (CAMT-a39)
 
-Registered per the Rosetta Protocol (CEP&CC 68.2). Source: `crates/vortex-camt/tests/camt.rs`.
+Registered per the Rosetta Protocol (CEP&CC 68.2). Source: `crates/vortex-camt/tests/camt_pipeline.rs`.
 
 ## Tier 1: Beginner
 

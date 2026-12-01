@@ -1,0 +1,127 @@
+{
+  "CHRONON-a01": {
+    "domain": "CHRONON",
+    "function": "encode_event",
+    "path": "crates/vortex-chronon/src/event.rs"
+  },
+  "CHRONON-a02": {
+    "domain": "CHRONON",
+    "function": "decode_event",
+    "path": "crates/vortex-chronon/src/event.rs"
+  },
+  "CHRONON-a03": {
+    "domain": "CHRONON",
+    "function": "intern",
+    "path": "crates/vortex-chronon/src/log.rs"
+  },
+  "CHRONON-a04": {
+    "domain": "CHRONON",
+    "function": "append_event",
+    "path": "crates/vortex-chronon/src/log.rs"
+  },
+  "CHRONON-a05": {
+    "domain": "CHRONON",
+    "function": "finish",
+    "path": "crates/vortex-chronon/src/log.rs"
+  },
+  "CHRONON-a06": {
+    "domain": "CHRONON",
+    "function": "from_bytes",
+    "path": "crates/vortex-chronon/src/log.rs"
+  },
+  "CHRONON-a07": {
+    "domain": "CHRONON",
+    "function": "events",
+    "path": "crates/vortex-chronon/src/log.rs"
+  },
+  "CHRONON-a08": {
+    "domain": "CHRONON",
+    "function": "record_event",
+    "path": "crates/vortex-chronon/src/recorder.rs"
+  },
+  "CHRONON-a09": {
+    "domain": "CHRONON",
+    "function": "record_sync_edge",
+    "path": "crates/vortex-chronon/src/recorder.rs"
+  },
+  "CHRONON-a10": {
+    "domain": "CHRONON",
+    "function": "note_failure",
+    "path": "crates/vortex-chronon/src/recorder.rs"
+  },
+  "CHRONON-a11": {
+    "domain": "CHRONON",
+    "function": "capture",
+    "path": "crates/vortex-chronon/src/virtualize.rs"
+  },
+  "CHRONON-a12": {
+    "domain": "CHRONON",
+    "function": "serve",
+    "path": "crates/vortex-chronon/src/virtualize.rs"
+  },
+  "CHRONON-a13": {
+    "domain": "CHRONON",
+    "function": "build_environment",
+    "path": "crates/vortex-chronon/src/replay.rs"
+  },
+  "CHRONON-a14": {
+    "domain": "CHRONON",
+    "function": "new",
+    "path": "crates/vortex-chronon/src/replay.rs"
+  },
+  "CHRONON-a15": {
+    "domain": "CHRONON",
+    "function": "run_forward",
+    "path": "crates/vortex-chronon/src/replay.rs"
+  },
+  "CHRONON-a16": {
+    "domain": "CHRONON",
+    "function": "step_backward",
+    "path": "crates/vortex-chronon/src/replay.rs"
+  },
+  "CHRONON-a17": {
+    "domain": "CHRONON",
+    "function": "differential_check",
+    "path": "crates/vortex-chronon/src/replay.rs"
+  },
+  "CHRONON-a18": {
+    "domain": "CHRONON",
+    "function": "record_run",
+    "path": "crates/vortex-chronon/src/lib.rs"
+  },
+  "CHRONON-a19": {
+    "domain": "CHRONON",
+    "function": "record_then_forward_replay_both_modes",
+    "path": "crates/vortex-chronon/tests/chronon.rs"
+  },
+  "CHRONON-a20": {
+    "domain": "CHRONON",
+    "function": "step_backward_lands_on_earlier_snapshot",
+    "path": "crates/vortex-chronon/tests/chronon.rs"
+  },
+  "CHRONON-a21": {
+    "domain": "CHRONON",
+    "function": "log_negatives_bad_magic_and_corrupt_block",
+    "path": "crates/vortex-chronon/tests/chronon.rs"
+  },
+  "CHRONON-a22": {
+    "domain": "CHRONON",
+    "function": "unknown_kind_tag_refused",
+    "path": "crates/vortex-chronon/tests/chronon.rs"
+  },
+  "CHRONON-a23": {
+    "domain": "CHRONON",
+    "function": "truncated_log_refused_by_session",
+    "path": "crates/vortex-chronon/tests/chronon.rs"
+  },
+  "CHRONON-a24": {
+    "domain": "CHRONON",
+    "function": "unseen_nondeterminism_stops_replay",
+    "path": "crates/vortex-chronon/tests/chronon.rs"
+  },
+  "CHRONON-a25": {
+    "domain": "CHRONON",
+    "function": "step",
+    "path": "crates/vortex-chronon/src/machine.rs"
+  }
+}

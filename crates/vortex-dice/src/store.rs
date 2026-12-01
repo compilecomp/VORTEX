@@ -166,8 +166,9 @@ impl FunctionStore {
     // CEP:COST O(1).
     // CEP:EVIDENCE cargo test -p vortex-dice
     #[must_use]
-    pub fn current_record(&self) -> Option<(crate::version::GraphVersion, &crate::version::VersionRecord)>
-    {
+    pub fn current_record(
+        &self,
+    ) -> Option<(crate::version::GraphVersion, &crate::version::VersionRecord)> {
         let v = self.current?;
         let rec = self.versions.get(&v)?;
         Some((v, rec))
@@ -268,7 +269,25 @@ impl FunctionStore {
     // CEP:EVIDENCE cargo test -p vortex-dice
     #[must_use]
     pub fn nodes_for_instr(&self, instr: InstrId) -> BTreeSet<NodeId> {
-        self.tables.by_instr.get(&instr).cloned().unwrap_or_default()
+        self.tables
+            .by_instr
+            .get(&instr)
+            .cloned()
+            .unwrap_or_default()
+    }
+
+    /// The interned representative of one content key, for tests and
+    /// fact-table reads.
+    // CEP:WHAT Looks up the interned node of a content key.
+    // CEP:WHY GVN fact tables and the tests read the class representative.
+    // CEP:STATUS complete
+    // CEP:FAILURE Cannot fail.
+    // CEP:ASSUMES None.
+    // CEP:COST O(1).
+    // CEP:EVIDENCE cargo test -p vortex-dice
+    #[must_use]
+    pub fn by_content(&self, key: &ContentKey) -> Option<NodeId> {
+        self.tables.by_content.get(key).copied()
     }
 
     /// Interns one pure node by content key: an existing key joins its
@@ -300,6 +319,7 @@ impl FunctionStore {
                 slot: session.shared_slot(&key),
             };
         }
+        let fresh_const = data.is_empty() && matches!(op, Op::ConstInt(_) | Op::ConstFloat(_));
         let node = DiceNode {
             op: *op,
             ty: ty.clone(),
@@ -314,7 +334,7 @@ impl FunctionStore {
         let id = self.insert_node(node);
         self.tables.by_content.insert(key.clone(), id);
         let mut slot = None;
-        if data.is_empty() && matches!(op, Op::ConstInt(_) | Op::ConstFloat(_)) {
+        if fresh_const {
             slot = Some(session.intern_shared_constant(&key));
         }
         InternedNode {
@@ -335,6 +355,7 @@ impl FunctionStore {
     // CEP:COST O(1) expected.
     // CEP:EVIDENCE cargo test -p vortex-dice
     // CEP:ID: DICE-a06
+    #[allow(clippy::too_many_arguments)]
     pub fn intern_identity(
         &mut self,
         op: &Op,
@@ -360,7 +381,11 @@ impl FunctionStore {
             anchor: Some(anchor),
         });
         self.tables.by_anchor.insert(anchor, id);
-        self.tables.by_instr.entry(anchor.instr).or_default().insert(id);
+        self.tables
+            .by_instr
+            .entry(anchor.instr)
+            .or_default()
+            .insert(id);
         id
     }
 
@@ -456,7 +481,11 @@ impl FunctionStore {
             // Anchored pure templates join the instruction index so
             // re-typed instructions resolve to them (design 6.4).
             if let Some(key) = tpl.anchor {
-                self.tables.by_instr.entry(key.instr).or_default().insert(got.id);
+                self.tables
+                    .by_instr
+                    .entry(key.instr)
+                    .or_default()
+                    .insert(got.id);
             }
             return Ok((got.id, got.joined));
         }

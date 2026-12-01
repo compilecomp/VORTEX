@@ -421,11 +421,12 @@ fn execute_backend(
         let mut hp = Heap::new(heap);
         match plan.exec.run(plan.method, &args, &mut hp) {
             Ok(v) => return Ok((v, hp.arena_size())),
-            // The planner admits opcodes the stencil executor does not
-            // run (allocation among them): demote to the T0 interpreter,
-            // which implements the full ISA, on a fresh model heap.
-            // Stencil-unsupported opcodes run on the T0 path below.
-            Err(Trap::Unsupported { .. }) => {}
+            Err(Trap::Unsupported { .. }) => {
+                // The planner admits opcodes the stencil executor does not
+                // run (allocation among them): demote to the T0
+                // interpreter, which implements the full ISA, on a fresh
+                // model heap. Fall through to the T0 path below.
+            }
             Err(t) => return Err((t, hp.arena_size())),
         }
     }

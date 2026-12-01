@@ -1,0 +1,187 @@
+{
+  "BABEL-a01": {
+    "domain": "BABEL",
+    "function": "Vom::new",
+    "path": "crates/vortex-babel/src/vom.rs"
+  },
+  "BABEL-a02": {
+    "domain": "BABEL",
+    "function": "Vom::intern_descriptor",
+    "path": "crates/vortex-babel/src/vom.rs"
+  },
+  "BABEL-a03": {
+    "domain": "BABEL",
+    "function": "Vom::alloc_object",
+    "path": "crates/vortex-babel/src/vom.rs"
+  },
+  "BABEL-a04": {
+    "domain": "BABEL",
+    "function": "Vom::alloc_string",
+    "path": "crates/vortex-babel/src/vom.rs"
+  },
+  "BABEL-a05": {
+    "domain": "BABEL",
+    "function": "inv1_header_neutrality_side_tables",
+    "path": "crates/vortex-babel/tests/babel.rs"
+  },
+  "BABEL-a06": {
+    "domain": "BABEL",
+    "function": "Vom::set_field",
+    "path": "crates/vortex-babel/src/vom.rs"
+  },
+  "BABEL-a07": {
+    "domain": "BABEL",
+    "function": "IdentityTable::identity_of",
+    "path": "crates/vortex-babel/src/identity.rs"
+  },
+  "BABEL-a08": {
+    "domain": "BABEL",
+    "function": "monitor::acquire_shared",
+    "path": "crates/vortex-babel/src/monitor.rs"
+  },
+  "BABEL-a09": {
+    "domain": "BABEL",
+    "function": "monitor::acquire_exclusive",
+    "path": "crates/vortex-babel/src/monitor.rs"
+  },
+  "BABEL-a10": {
+    "domain": "BABEL",
+    "function": "monitor::release_monitor",
+    "path": "crates/vortex-babel/src/monitor.rs"
+  },
+  "BABEL-a11": {
+    "domain": "BABEL",
+    "function": "strings::wtf8_from_utf16",
+    "path": "crates/vortex-babel/src/strings.rs"
+  },
+  "BABEL-a12": {
+    "domain": "BABEL",
+    "function": "Vom::expose",
+    "path": "crates/vortex-babel/src/exposure.rs"
+  },
+  "BABEL-a13": {
+    "domain": "BABEL",
+    "function": "Vom::cross",
+    "path": "crates/vortex-babel/src/exposure.rs"
+  },
+  "BABEL-a14": {
+    "domain": "BABEL",
+    "function": "Vom::revoke_exposure",
+    "path": "crates/vortex-babel/src/exposure.rs"
+  },
+  "BABEL-a15": {
+    "domain": "BABEL",
+    "function": "ForeignRootTable::register",
+    "path": "crates/vortex-babel/src/roots.rs"
+  },
+  "BABEL-a16": {
+    "domain": "BABEL",
+    "function": "Vom::weak_ref",
+    "path": "crates/vortex-babel/src/roots.rs"
+  },
+  "BABEL-a17": {
+    "domain": "BABEL",
+    "function": "Vom::weak_get",
+    "path": "crates/vortex-babel/src/roots.rs"
+  },
+  "BABEL-a18": {
+    "domain": "BABEL",
+    "function": "FinalizerRegistry::run_dead",
+    "path": "crates/vortex-babel/src/roots.rs"
+  },
+  "BABEL-a19": {
+    "domain": "BABEL",
+    "function": "Vom::collect",
+    "path": "crates/vortex-babel/src/roots.rs"
+  },
+  "BABEL-a20": {
+    "domain": "BABEL",
+    "function": "Vom::add_context",
+    "path": "crates/vortex-babel/src/calls.rs"
+  },
+  "BABEL-a21": {
+    "domain": "BABEL",
+    "function": "Vom::interop_call",
+    "path": "crates/vortex-babel/src/calls.rs"
+  },
+  "BABEL-a22": {
+    "domain": "BABEL",
+    "function": "PyLens::py_int",
+    "path": "crates/vortex-babel/src/lens_python.rs"
+  },
+  "BABEL-a23": {
+    "domain": "BABEL",
+    "function": "PyLens::dict_set",
+    "path": "crates/vortex-babel/src/lens_python.rs"
+  },
+  "BABEL-a24": {
+    "domain": "BABEL",
+    "function": "PyIter::next",
+    "path": "crates/vortex-babel/src/lens_python.rs"
+  },
+  "BABEL-a25": {
+    "domain": "BABEL",
+    "function": "PyLens::getattr",
+    "path": "crates/vortex-babel/src/lens_python.rs"
+  },
+  "BABEL-a27": {
+    "domain": "BABEL",
+    "function": "JsLens::define_shape",
+    "path": "crates/vortex-babel/src/lens_js.rs"
+  },
+  "BABEL-a28": {
+    "domain": "BABEL",
+    "function": "JsLens::get_prop",
+    "path": "crates/vortex-babel/src/lens_js.rs"
+  },
+  "BABEL-a29": {
+    "domain": "BABEL",
+    "function": "JsLens::set_prop",
+    "path": "crates/vortex-babel/src/lens_js.rs"
+  },
+  "BABEL-a30": {
+    "domain": "BABEL",
+    "function": "JsLens::js_number",
+    "path": "crates/vortex-babel/src/lens_js.rs"
+  },
+  "BABEL-a31": {
+    "domain": "BABEL",
+    "function": "inv2_lens_fidelity_python_and_js",
+    "path": "crates/vortex-babel/tests/babel.rs"
+  },
+  "BABEL-a32": {
+    "domain": "BABEL",
+    "function": "inv3_crossing_gating_capabilities",
+    "path": "crates/vortex-babel/tests/babel.rs"
+  },
+  "BABEL-a33": {
+    "domain": "BABEL",
+    "function": "inv4_rooting_totality_and_weak_finalizer",
+    "path": "crates/vortex-babel/tests/babel.rs"
+  },
+  "BABEL-a34": {
+    "domain": "BABEL",
+    "function": "inv5_token_identity_across_evacuation",
+    "path": "crates/vortex-babel/tests/babel.rs"
+  },
+  "BABEL-a35": {
+    "domain": "BABEL",
+    "function": "inv6_error_unification",
+    "path": "crates/vortex-babel/tests/babel.rs"
+  },
+  "BABEL-a36": {
+    "domain": "BABEL",
+    "function": "negative_frozen_write_and_monitor_contention",
+    "path": "crates/vortex-babel/tests/babel.rs"
+  },
+  "BABEL-a37": {
+    "domain": "BABEL",
+    "function": "negative_bad_refs_iteration_and_js_exhaustion",
+    "path": "crates/vortex-babel/tests/babel.rs"
+  },
+  "BABEL-a38": {
+    "domain": "BABEL",
+    "function": "stamp_object",
+    "path": "crates/vortex-babel/tests/babel.rs"
+  }
+}

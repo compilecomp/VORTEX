@@ -82,22 +82,22 @@
   "PHOENIX-a17": {
     "domain": "PHOENIX",
     "function": "negative_drain_refusal_and_serialization",
-    "path": "crates/vortex-phoenix/tests/phoenix.rs"
+    "path": "crates/vortex-phoenix/tests/phoenix_negative.rs"
   },
   "PHOENIX-a18": {
     "domain": "PHOENIX",
     "function": "negative_static_validation_aborts",
-    "path": "crates/vortex-phoenix/tests/phoenix.rs"
+    "path": "crates/vortex-phoenix/tests/phoenix_negative.rs"
   },
   "PHOENIX-a19": {
     "domain": "PHOENIX",
     "function": "negative_stub_emission_refusals",
-    "path": "crates/vortex-phoenix/tests/phoenix.rs"
+    "path": "crates/vortex-phoenix/tests/phoenix_negative.rs"
   },
   "PHOENIX-a20": {
     "domain": "PHOENIX",
     "function": "negative_certificate_mismatch_refuses_reentry",
-    "path": "crates/vortex-phoenix/tests/phoenix.rs"
+    "path": "crates/vortex-phoenix/tests/phoenix_negative.rs"
   },
   "PHOENIX-a21": {
     "domain": "PHOENIX",

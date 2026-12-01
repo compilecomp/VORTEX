@@ -118,5 +118,30 @@
     "domain": "AEGIS",
     "function": "fact_references",
     "path": "crates/vortex-aegis/src/facts.rs"
+  },
+  "AEGIS-a28": {
+    "domain": "AEGIS",
+    "function": "candidates_exclude_non_builtin_and_tainted",
+    "path": "crates/vortex-aegis/src/checks.rs"
+  },
+  "AEGIS-a29": {
+    "domain": "AEGIS",
+    "function": "apply_speculative",
+    "path": "crates/vortex-aegis/src/eliminate.rs"
+  },
+  "AEGIS-a30": {
+    "domain": "AEGIS",
+    "function": "rederive_capability",
+    "path": "crates/vortex-aegis/src/ledger.rs"
+  },
+  "AEGIS-a31": {
+    "domain": "AEGIS",
+    "function": "ledger_text_and_scope",
+    "path": "crates/vortex-aegis/src/ledger.rs"
+  },
+  "AEGIS-a32": {
+    "domain": "AEGIS",
+    "function": "proven_bounds",
+    "path": "crates/vortex-aegis/src/solve.rs"
   }
 }

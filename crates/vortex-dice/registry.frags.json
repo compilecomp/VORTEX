@@ -1,0 +1,267 @@
+{
+  "DICE-a01": {
+    "domain": "DICE",
+    "function": "opcode_key",
+    "path": "crates/vortex-dice/src/model.rs"
+  },
+  "DICE-a02": {
+    "domain": "DICE",
+    "function": "build",
+    "path": "crates/vortex-dice/src/model.rs"
+  },
+  "DICE-a03": {
+    "domain": "DICE",
+    "function": "visible_nodes",
+    "path": "crates/vortex-dice/src/version.rs"
+  },
+  "DICE-a04": {
+    "domain": "DICE",
+    "function": "persist",
+    "path": "crates/vortex-dice/src/version.rs"
+  },
+  "DICE-a05": {
+    "domain": "DICE",
+    "function": "intern_pure",
+    "path": "crates/vortex-dice/src/store.rs"
+  },
+  "DICE-a06": {
+    "domain": "DICE",
+    "function": "intern_identity",
+    "path": "crates/vortex-dice/src/store.rs"
+  },
+  "DICE-a07": {
+    "domain": "DICE",
+    "function": "kill",
+    "path": "crates/vortex-dice/src/store.rs"
+  },
+  "DICE-a08": {
+    "domain": "DICE",
+    "function": "apply_reparse",
+    "path": "crates/vortex-dice/src/store.rs"
+  },
+  "DICE-a09": {
+    "domain": "DICE",
+    "function": "respine",
+    "path": "crates/vortex-dice/src/version.rs"
+  },
+  "DICE-a10": {
+    "domain": "DICE",
+    "function": "commit_version",
+    "path": "crates/vortex-dice/src/version.rs"
+  },
+  "DICE-a11": {
+    "domain": "DICE",
+    "function": "phoenix_release",
+    "path": "crates/vortex-dice/src/version.rs"
+  },
+  "DICE-a12": {
+    "domain": "DICE",
+    "function": "prune",
+    "path": "crates/vortex-dice/src/version.rs"
+  },
+  "DICE-a13": {
+    "domain": "DICE",
+    "function": "note_edges",
+    "path": "crates/vortex-dice/src/store.rs"
+  },
+  "DICE-a14": {
+    "domain": "DICE",
+    "function": "compute",
+    "path": "crates/vortex-dice/src/delta.rs"
+  },
+  "DICE-a15": {
+    "domain": "DICE",
+    "function": "compute_node_delta",
+    "path": "crates/vortex-dice/src/delta.rs"
+  },
+  "DICE-a16": {
+    "domain": "DICE",
+    "function": "engage",
+    "path": "crates/vortex-dice/src/gate.rs"
+  },
+  "DICE-a17": {
+    "domain": "DICE",
+    "function": "at_event_time",
+    "path": "crates/vortex-dice/src/gate.rs"
+  },
+  "DICE-a18": {
+    "domain": "DICE",
+    "function": "type_key_into",
+    "path": "crates/vortex-dice/src/model.rs"
+  },
+  "DICE-a19": {
+    "domain": "DICE",
+    "function": "rewire_identity_data",
+    "path": "crates/vortex-dice/src/store.rs"
+  },
+  "DICE-a20": {
+    "domain": "DICE",
+    "function": "register_pass",
+    "path": "crates/vortex-dice/src/depgraph.rs"
+  },
+  "DICE-a21": {
+    "domain": "DICE",
+    "function": "audit_totality",
+    "path": "crates/vortex-dice/src/depgraph.rs"
+  },
+  "DICE-a22": {
+    "domain": "DICE",
+    "function": "register_query",
+    "path": "crates/vortex-dice/src/depgraph.rs"
+  },
+  "DICE-a23": {
+    "domain": "DICE",
+    "function": "run_full",
+    "path": "crates/vortex-dice/src/depgraph.rs"
+  },
+  "DICE-a24": {
+    "domain": "DICE",
+    "function": "reopt",
+    "path": "crates/vortex-dice/src/depgraph.rs"
+  },
+  "DICE-a25": {
+    "domain": "DICE",
+    "function": "compute_red_set",
+    "path": "crates/vortex-dice/src/depgraph.rs"
+  },
+  "DICE-a26": {
+    "domain": "DICE",
+    "function": "topo_order",
+    "path": "crates/vortex-dice/src/depgraph.rs"
+  },
+  "DICE-a27": {
+    "domain": "DICE",
+    "function": "versioned_inputs",
+    "path": "crates/vortex-dice/src/depgraph.rs"
+  },
+  "DICE-a28": {
+    "domain": "DICE",
+    "function": "derive_full",
+    "path": "crates/vortex-dice/src/gvn_inc.rs"
+  },
+  "DICE-a29": {
+    "domain": "DICE",
+    "function": "revalidate_users",
+    "path": "crates/vortex-dice/src/gvn_inc.rs"
+  },
+  "DICE-a30": {
+    "domain": "DICE",
+    "function": "rederive_phi_classes",
+    "path": "crates/vortex-dice/src/gvn_inc.rs"
+  },
+  "DICE-a31": {
+    "domain": "DICE",
+    "function": "sweep_red_loops",
+    "path": "crates/vortex-dice/src/licm_inc.rs"
+  },
+  "DICE-a32": {
+    "domain": "DICE",
+    "function": "rederive_loop",
+    "path": "crates/vortex-dice/src/licm_inc.rs"
+  },
+  "DICE-a33": {
+    "domain": "DICE",
+    "function": "digest_subtree_eval",
+    "path": "crates/vortex-dice/src/differential.rs"
+  },
+  "DICE-a34": {
+    "domain": "DICE",
+    "function": "project_visible",
+    "path": "crates/vortex-dice/src/differential.rs"
+  },
+  "DICE-a35": {
+    "domain": "DICE",
+    "function": "fingerprint",
+    "path": "crates/vortex-dice/src/differential.rs"
+  },
+  "DICE-a36": {
+    "domain": "DICE",
+    "function": "oracle_gvn_digest",
+    "path": "crates/vortex-dice/src/differential.rs"
+  },
+  "DICE-a37": {
+    "domain": "DICE",
+    "function": "build_scenario_graph",
+    "path": "crates/vortex-dice/src/differential.rs"
+  },
+  "DICE-a38": {
+    "domain": "DICE",
+    "function": "run_differential",
+    "path": "crates/vortex-dice/src/differential.rs"
+  },
+  "DICE-a39": {
+    "domain": "DICE",
+    "function": "run_scenario",
+    "path": "crates/vortex-dice/src/differential.rs"
+  },
+  "DICE-a40": {
+    "domain": "DICE",
+    "function": "persist_function",
+    "path": "crates/vortex-dice/src/lib.rs"
+  },
+  "DICE-a41": {
+    "domain": "DICE",
+    "function": "apply_redefinition",
+    "path": "crates/vortex-dice/src/lib.rs"
+  },
+  "DICE-a42": {
+    "domain": "DICE",
+    "function": "inv1_differential_equivalence",
+    "path": "crates/vortex-dice/tests/dice.rs"
+  },
+  "DICE-a43": {
+    "domain": "DICE",
+    "function": "inv2_tracked_read_reuse_green",
+    "path": "crates/vortex-dice/tests/dice.rs"
+  },
+  "DICE-a44": {
+    "domain": "DICE",
+    "function": "inv2_poisoned_read_negative",
+    "path": "crates/vortex-dice/tests/dice.rs"
+  },
+  "DICE-a45": {
+    "domain": "DICE",
+    "function": "inv3_sharing_bound",
+    "path": "crates/vortex-dice/tests/dice.rs"
+  },
+  "DICE-a46": {
+    "domain": "DICE",
+    "function": "inv4_pinning_and_prune_blocked",
+    "path": "crates/vortex-dice/tests/dice.rs"
+  },
+  "DICE-a47": {
+    "domain": "DICE",
+    "function": "inv5_delta_totality_and_mismatch",
+    "path": "crates/vortex-dice/tests/dice.rs"
+  },
+  "DICE-a48": {
+    "domain": "DICE",
+    "function": "inv6_overhead_cap",
+    "path": "crates/vortex-dice/tests/dice.rs"
+  },
+  "DICE-a49": {
+    "domain": "DICE",
+    "function": "inv7_session_determinism",
+    "path": "crates/vortex-dice/tests/dice.rs"
+  },
+  "DICE-a50": {
+    "domain": "DICE",
+    "function": "persist_validation_and_unanchored_refusal",
+    "path": "crates/vortex-dice/tests/dice.rs"
+  },
+  "DICE-a51": {
+    "domain": "DICE",
+    "function": "respine_identity_self_map_refresh",
+    "path": "crates/vortex-dice/tests/dice.rs"
+  },
+  "DICE-a52": {
+    "domain": "DICE",
+    "function": "registry_licm_gvn_fact_derivation",
+    "path": "crates/vortex-dice/tests/dice.rs"
+  },
+  "DICE-a53": {
+    "domain": "DICE",
+    "function": "query_digests",
+    "path": "crates/vortex-dice/src/differential.rs"
+  }
+}

@@ -28,12 +28,10 @@ use core::fmt;
 
 use crate::event::{Event, EventKind, QuiescencePoint, SyncEdge};
 use crate::log::{LogError, LogHeader, ReplayLog, Replayability, WorldMode};
-use crate::machine::{
-    Machine, MachineError, ObservableOutcome, Step, env_instance,
-};
+use crate::machine::{env_instance, Machine, MachineError, ObservableOutcome, Step};
 use crate::recorder::RecordMode;
 use crate::snapshot::QuiescenceSnapshot;
-use crate::virtualize::{Observed, Resource, VirtualEnvironment, clock_instance, rng_instance};
+use crate::virtualize::{clock_instance, rng_instance, Observed, Resource, VirtualEnvironment};
 
 /// A snapshot captured by the recording run, tied to its log coordinate:
 /// the quiescence point, the step coordinate, and the undo length at
@@ -114,9 +112,15 @@ impl fmt::Display for ReplayError {
                 field,
                 expected,
                 found,
-            } => write!(f, "header {field} mismatch: replay needs {expected}, log pins {found}"),
+            } => write!(
+                f,
+                "header {field} mismatch: replay needs {expected}, log pins {found}"
+            ),
             ReplayError::WorldModeMismatch { expected, found } => {
-                write!(f, "world mode mismatch: replay needs {expected:?}, log pins {found:?}")
+                write!(
+                    f,
+                    "world mode mismatch: replay needs {expected:?}, log pins {found:?}"
+                )
             }
             ReplayError::NotReplayable(r) => write!(f, "log is not replayable: {r:?}"),
             ReplayError::Log(e) => write!(f, "log decode failed: {e}"),
@@ -294,6 +298,7 @@ impl ReplaySession {
     // CEP:COST O(|log|) decode plus O(events) rebuild.
     // CEP:EVIDENCE cargo test -p vortex-chronon
     // CEP:ID: CHRONON-a14
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         mode: RecordMode,
         log: ReplayLog,
@@ -521,8 +526,7 @@ impl ReplaySession {
         let snapshot = self
             .snapshots
             .iter()
-            .filter(|snap| snap.step_index <= target)
-            .next_back()
+            .rfind(|snap| snap.step_index <= target)
             .ok_or(ReplayError::NoSnapshotBefore { target })?
             .clone();
         let undo_target = match target {

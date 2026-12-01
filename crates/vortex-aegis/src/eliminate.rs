@@ -278,6 +278,7 @@ fn erase_proven(
 // CEP:ASSUMES The plan was produced for this site by crate::solve.
 // CEP:COST O(|N|) per insertion or fusion.
 // CEP:EVIDENCE cargo test -p vortex-aegis
+// CEP:ID: AEGIS-a29
 #[allow(clippy::too_many_arguments)]
 fn apply_speculative(
     graph: &mut vortex_ir::Graph,

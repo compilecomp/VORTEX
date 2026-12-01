@@ -238,10 +238,18 @@ mod tests {
         let mut env = VirtualEnvironment::new();
         env.capture(Resource::Rng, rng_instance(2, 1), Observed::Word(42));
         env.capture(Resource::Rng, rng_instance(2, 1), Observed::Word(43));
-        env.capture(Resource::Clock, clock_instance(3, ClockDomain::Wall), Observed::Word(1000));
+        env.capture(
+            Resource::Clock,
+            clock_instance(3, ClockDomain::Wall),
+            Observed::Word(1000),
+        );
         env.capture(Resource::Fd, 4, Observed::Bytes(b"abc".to_vec()));
         env.capture(Resource::Identity, 9, Observed::Word(0xBEEF));
-        env.capture(Resource::Ffi, ffi_instance(5, 1), Observed::Bytes(vec![7, 8]));
+        env.capture(
+            Resource::Ffi,
+            ffi_instance(5, 1),
+            Observed::Bytes(vec![7, 8]),
+        );
         assert_eq!(env.pending(Resource::Rng, rng_instance(2, 1)), 2);
         assert_eq!(env.total_pending(), 6);
         assert_eq!(
@@ -255,6 +263,11 @@ mod tests {
         let err = env
             .serve(Resource::Env, 1)
             .expect_err("missing queue underruns");
-        assert_eq!(err, UnseenNondeterminism { resource: Resource::Env });
+        assert_eq!(
+            err,
+            UnseenNondeterminism {
+                resource: Resource::Env
+            }
+        );
     }
 }

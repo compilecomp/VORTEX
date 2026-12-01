@@ -17,14 +17,12 @@
 // CEP:EVIDENCE cargo test -p vortex-chronon
 //! Integration tests: record, forward, backward, negatives (design 6.9).
 
-use std::vec;
-
-use vortex_chronon::{
-    ClockDomain, FailureKind, HostValues, LogError, LogHeader, RecordMode,
-    RecordedSnapshot, Recorder, ReplayError, ReplaySession, SourcePos, Step,
-};
 use vortex_chronon::event::{decode_event, DecodeError};
 use vortex_chronon::machine::env_instance;
+use vortex_chronon::{
+    ClockDomain, FailureKind, HostValues, LogError, LogHeader, RecordMode, RecordedSnapshot,
+    Recorder, ReplayError, ReplaySession, SourcePos, Step,
+};
 use vortex_runtime::heap::{Heap, HeapConfig};
 
 const SLOT: usize = 4096;
@@ -44,14 +42,50 @@ fn host_table() -> HostValues {
 
 fn program() -> Vec<(Step, SourcePos)> {
     vec![
-        (Step::LoadEnv { resource: 1, key: 2 }, pos(0)),
-        (Step::ReadClock { resource: 3, domain: ClockDomain::Wall }, pos(1)),
-        (Step::DrawRng { resource: 4, stream: 5 }, pos(2)),
+        (
+            Step::LoadEnv {
+                resource: 1,
+                key: 2,
+            },
+            pos(0),
+        ),
+        (
+            Step::ReadClock {
+                resource: 3,
+                domain: ClockDomain::Wall,
+            },
+            pos(1),
+        ),
+        (
+            Step::DrawRng {
+                resource: 4,
+                stream: 5,
+            },
+            pos(2),
+        ),
         (Step::ReadFd { resource: 6 }, pos(3)),
-        (Step::WriteFd { resource: 7, data: b"out".to_vec() }, pos(4)),
+        (
+            Step::WriteFd {
+                resource: 7,
+                data: b"out".to_vec(),
+            },
+            pos(4),
+        ),
         (Step::Alloc { words: 4 }, pos(5)),
-        (Step::Store { slot: SLOT, word: 0xABCD }, pos(6)),
-        (Step::SyncGrant { lock: 9, granted_to: 2 }, pos(7)),
+        (
+            Step::Store {
+                slot: SLOT,
+                word: 0xABCD,
+            },
+            pos(6),
+        ),
+        (
+            Step::SyncGrant {
+                lock: 9,
+                granted_to: 2,
+            },
+            pos(7),
+        ),
         (Step::GcTrigger { cause: 1 }, pos(8)),
         (Step::Halt, pos(9)),
     ]
@@ -107,19 +141,15 @@ fn record_then_forward_replay_both_modes() {
     .expect("semantic session");
     let semantic_outcomes = semantic.run_forward().expect("semantic forward");
     assert_eq!(semantic_outcomes, run.outcomes);
-    assert!(ReplaySession::semantic_trace_equal(&run.outcomes, &semantic_outcomes));
+    assert!(ReplaySession::semantic_trace_equal(
+        &run.outcomes,
+        &semantic_outcomes
+    ));
 
     let (heap, max) = fresh_heap();
-    let mut bit_exact = ReplaySession::bit_exact(
-        run.log,
-        &expected,
-        run.snapshots,
-        program(),
-        1,
-        heap,
-        max,
-    )
-    .expect("bit-exact session");
+    let mut bit_exact =
+        ReplaySession::bit_exact(run.log, &expected, run.snapshots, program(), 1, heap, max)
+            .expect("bit-exact session");
     let replayed = bit_exact.run_forward().expect("bit-exact forward");
     assert_eq!(replayed, run.outcomes);
     bit_exact.differential_check().expect("differential");
@@ -154,22 +184,12 @@ fn step_backward_lands_on_earlier_snapshot() {
     .expect("record");
     let expected = run.log.header().clone();
     let (heap, max) = fresh_heap();
-    let mut session = ReplaySession::bit_exact(
-        run.log,
-        &expected,
-        run.snapshots,
-        program(),
-        1,
-        heap,
-        max,
-    )
-    .expect("session");
+    let mut session =
+        ReplaySession::bit_exact(run.log, &expected, run.snapshots, program(), 1, heap, max)
+            .expect("session");
     session.run_forward().expect("forward");
     assert_eq!(
-        session
-            .machine()
-            .read_heap_slot(SLOT)
-            .expect("stored word"),
+        session.machine().read_heap_slot(SLOT).expect("stored word"),
         0xABCD
     );
     let point = session.step_backward(3).expect("backward");
@@ -216,8 +236,7 @@ fn log_negatives_bad_magic_and_corrupt_block() {
     let mut bad_magic = bytes.clone();
     bad_magic[0] ^= 0xFF;
     assert_eq!(
-        vortex_chronon::ReplayLog::from_bytes(&bad_magic)
-            .expect_err("magic"),
+        vortex_chronon::ReplayLog::from_bytes(&bad_magic).expect_err("magic"),
         LogError::BadMagic
     );
     let end = bytes.len();
@@ -314,7 +333,13 @@ fn unseen_nondeterminism_stops_replay() {
     let log = recorder.into_log();
     let mut divergent = program();
     divergent.truncate(3);
-    divergent.push((Step::DrawRng { resource: 4, stream: 5 }, pos(3)));
+    divergent.push((
+        Step::DrawRng {
+            resource: 4,
+            stream: 5,
+        },
+        pos(3),
+    ));
     let (heap, max) = fresh_heap();
     let mut session = ReplaySession::bit_exact(
         log,
@@ -336,8 +361,20 @@ fn unseen_nondeterminism_stops_replay() {
     recorder.record_sync_edge(1, pos(1), 9, 2);
     let log = recorder.into_log();
     let grant_program = vec![
-        (Step::SyncGrant { lock: 9, granted_to: 2 }, pos(0)),
-        (Step::SyncGrant { lock: 9, granted_to: 3 }, pos(1)),
+        (
+            Step::SyncGrant {
+                lock: 9,
+                granted_to: 2,
+            },
+            pos(0),
+        ),
+        (
+            Step::SyncGrant {
+                lock: 9,
+                granted_to: 3,
+            },
+            pos(1),
+        ),
     ];
     let (heap, max) = fresh_heap();
     let mut session = ReplaySession::bit_exact(

@@ -7,7 +7,7 @@ Do not edit manually.
 
 # negative_static_validation_aborts (PHOENIX-a18)
 
-Registered per the Rosetta Protocol (CEP&CC 68.2). Source: `crates/vortex-phoenix/tests/phoenix.rs`.
+Registered per the Rosetta Protocol (CEP&CC 68.2). Source: `crates/vortex-phoenix/tests/phoenix_negative.rs`.
 
 ## Tier 1: Beginner
 

@@ -518,7 +518,9 @@ fn rederive_bounds(entry: &LedgerEntry, conj: &[(Fact, Strength)]) -> Result<(),
             } if !*ffi_pinned => len = Some(*length),
             Fact::LengthGuarded { len0, .. } => len = Some(*len0),
             Fact::DominatingBounds { covered_hi, .. } => len = Some(*covered_hi + 1),
-            _ => {}
+            _ => {
+                // Other fact kinds contribute no length bound.
+            }
         }
     }
     let len = len.ok_or("no must length fact in the conjunction")?;
@@ -594,6 +596,7 @@ fn rederive_type(entry: &LedgerEntry, conj: &[(Fact, Strength)]) -> Result<(), R
 // CEP:ASSUMES None.
 // CEP:COST O(|conjunction|).
 // CEP:EVIDENCE cargo test -p vortex-aegis
+// CEP:ID: AEGIS-a30
 fn rederive_capability(
     entry: &LedgerEntry,
     conj: &[(Fact, Strength)],
@@ -614,7 +617,9 @@ fn rederive_capability(
                 ..
             } => grant = Some((*permissions, *extent_lo, *extent_hi)),
             Fact::CapAdmission { permissions, .. } => admission = Some(*permissions),
-            _ => {}
+            _ => {
+                // Other fact kinds are not capability facts.
+            }
         }
     }
     if !no_att {
@@ -754,6 +759,7 @@ mod tests {
     // CEP:ASSUMES None.
     // CEP:COST O(1).
     // CEP:EVIDENCE cargo test -p vortex-aegis
+    // CEP:ID: AEGIS-a31
     #[test]
     fn ledger_text_and_scope() {
         use crate::facts::FactScope;

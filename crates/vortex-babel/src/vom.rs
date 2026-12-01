@@ -22,8 +22,8 @@
 use crate::error::{VomError, VomResult, KIND_BAD_REFERENCE, KIND_FROZEN_WRITE, KIND_OUT_OF_MEMORY};
 use crate::exposure::ExposureTable;
 use crate::identity::IdentityTable;
-use crate::lens_js::{InlineCache, JsKey, Shape, ShapeId};
-use crate::lens_python::PyKey;
+use crate::keystore::PropertyTable;
+use crate::lens_js::{InlineCache, Shape};
 use crate::monitor::{acquire_exclusive, acquire_shared, release_monitor, FatMonitor};
 use crate::roots::{FinalizerRegistry, ForeignRootTable, WeakEntry};
 use crate::strings::{STR_FLAG_ASCII, STR_FLAG_LONE_SURROGATES, STR_FLAG_UTF16_REPRESENTABLE};
@@ -39,7 +39,7 @@ pub type VomValue = Value;
 
 /// Languages sharing the heap. `Vom` is the core-language tag for
 /// Babel-owned outcomes that belong to no guest language.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum LangId {
     /// The Rust lens.
     Rust,
@@ -95,91 +95,6 @@ pub struct TypeDescriptor {
 
 /// Interned descriptor id; stored in the existing klass word.
 pub type DescriptorId = u32;
-
-/// Per-object dynamic state, keyed by identity token (design 6.3).
-#[derive(Debug, Clone, Default)]
-pub struct ObjState {
-    /// Python attribute store (arbitrary-object keys).
-    pub py_attrs: Vec<(PyKey, VomValue)>,
-    /// JS property store (string/symbol keys).
-    pub js_props: Vec<(JsKey, VomValue)>,
-    /// Descriptor version counter for dict/list iteration protection.
-    pub version: u64,
-    /// Current JS shape id.
-    pub js_shape: ShapeId,
-    /// Modeled results of the Python `__getattr__` user-code fallback,
-    /// keyed like `py_attrs` (design 6.4 Python fallback column).
-    pub getattr_fallbacks: Vec<(PyKey, VomValue)>,
-}
-
-/// Per-object state table keyed by identity token.
-#[derive(Debug, Default)]
-pub struct PropertyTable {
-    entries: HashMap<u64, ObjState>,
-}
-
-impl PropertyTable {
-    /// Returns or creates the state entry for a token.
-    // CEP:WHAT Gets or creates the side-table entry for an identity token.
-    // CEP:WHY Property maps are allocated on demand (design 6.10).
-    // CEP:STATUS complete
-    // CEP:FAILURE Cannot fail.
-    // CEP:ASSUMES None.
-    // CEP:COST O(1) average.
-    // CEP:EVIDENCE cargo test -p vortex-babel
-    pub(crate) fn entry_mut(&mut self, token: u64) -> &mut ObjState {
-        self.entries.entry(token).or_default()
-    }
-
-    /// The state entry for a token, if any.
-    // CEP:WHAT Reads a side-table entry without creating one.
-    // CEP:WHY Readers must not force allocation of empty state.
-    // CEP:STATUS complete
-    // CEP:FAILURE Cannot fail.
-    // CEP:ASSUMES None.
-    // CEP:COST O(1) average.
-    // CEP:EVIDENCE cargo test -p vortex-babel
-    pub(crate) fn entry(&self, token: u64) -> Option<&ObjState> {
-        self.entries.get(&token)
-    }
-
-    /// All tokens with live state entries, in ascending order (the
-    /// deterministic walk order for the collection reconciliation).
-    // CEP:WHAT Enumerates the tokens with state entries.
-    // CEP:WHY The reconciliation walks property-map entries as root
-    //        contributions; sorted order keeps collections deterministic.
-    // CEP:STATUS complete
-    // CEP:FAILURE Cannot fail.
-    // CEP:ASSUMES None.
-    // CEP:COST O(|entries|).
-    // CEP:EVIDENCE cargo test -p vortex-babel
-    pub(crate) fn tokens(&self) -> Vec<u64> {
-        let mut t: Vec<u64> = self.entries.keys().copied().collect();
-        t.sort_unstable();
-        t
-    }
-
-    /// Prunes entries whose object did not survive a collection.
-    // CEP:WHAT Removes state entries of dead objects.
-    // CEP:WHY The property map is a GC-maintained structure; dead entries
-    //        are pruned with the token table after each collection.
-    // CEP:STATUS complete
-    // CEP:FAILURE Cannot fail.
-    // CEP:ASSUMES survivors holds every live offset.
-    // CEP:COST O(|entries|).
-    // CEP:EVIDENCE cargo test -p vortex-babel
-    pub(crate) fn prune(&mut self, survivors: &HashMap<u64, u64>, lookup: &dyn Fn(u64) -> Option<u64>) {
-        let dead: Vec<u64> = self
-            .entries
-            .keys()
-            .copied()
-            .filter(|t| lookup(*t).is_none_or(|off| !survivors.contains_key(&off)))
-            .collect();
-        for t in dead {
-            self.entries.remove(&t);
-        }
-    }
-}
 
 /// Runtime configuration for the Babel Heap model.
 #[derive(Debug, Clone, Copy)]
@@ -386,7 +301,7 @@ impl Vom {
             .borrow()
             .klass_word(off as usize)
             .map_err(|_| VomError::core(KIND_BAD_REFERENCE))?;
-        let mut descs = self.descriptors.borrow_mut();
+        let descs = self.descriptors.borrow_mut();
         let idx = klass as usize;
         if idx >= descs.len() {
             return Err(VomError::core(KIND_BAD_REFERENCE));
@@ -491,9 +406,11 @@ impl Vom {
         }
         let words = bytes.len().div_ceil(8);
         let mut slots = Vec::with_capacity(1 + words);
-        slots.push(Value::from_i64(((bytes.len() as i64) & 0xFFFF_FFFF)
-            | (((flags as i64) & 0xFFFF_FFFF) << 32))
-        .ok_or_else(|| VomError::core(KIND_OUT_OF_MEMORY))?);
+        // The meta word is transported as raw bits (no NV-1 prefix), so
+        // string_bytes recovers length and flags from the payload alone.
+        slots.push(Value::transport_f64_bits(
+            ((bytes.len() as u64) & 0xFFFF_FFFF) | (((flags as u64) & 0xFFFF_FFFF) << 32),
+        ));
         for w in 0..words {
             let mut word = 0u64;
             for b in 0..8 {
@@ -740,7 +657,7 @@ impl Vom {
             .borrow()
             .klass_word(off as usize)
             .map_err(|_| VomError::core(KIND_BAD_REFERENCE))?;
-        let mut descs = self.descriptors.borrow_mut();
+        let descs = self.descriptors.borrow_mut();
         let idx = klass as usize;
         if idx >= descs.len() {
             return Err(VomError::core(KIND_BAD_REFERENCE));

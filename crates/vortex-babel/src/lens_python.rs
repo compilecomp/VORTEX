@@ -26,7 +26,7 @@
 
 use crate::error::{
     VomError, VomResult, KIND_BAD_REFERENCE, KIND_FROZEN_WRITE, KIND_ITERATION_CHANGED,
-    KIND_KEY_MISSING, KIND_OUT_OF_MEMORY,
+    KIND_KEY_MISSING,
 };
 use crate::vom::{LangId, ObjKind, Vom, VomRef, VomValue, LANG_FLAG_HAS_GETATTR};
 use vortex_nv1::Value;

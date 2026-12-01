@@ -127,21 +127,30 @@ impl InputVersions {
         if self.alias_epoch.is_some_and(|e| e != inputs.alias_epoch) {
             return true;
         }
-        if self.profile_version.is_some_and(|e| e != inputs.profile_version) {
+        if self
+            .profile_version
+            .is_some_and(|e| e != inputs.profile_version)
+        {
             return true;
         }
         if self.tmd_features.is_some_and(|e| e != inputs.tmd_features) {
             return true;
         }
-        if self.type_state_epoch.is_some_and(|e| e != inputs.type_state_epoch) {
+        if self
+            .type_state_epoch
+            .is_some_and(|e| e != inputs.type_state_epoch)
+        {
             return true;
         }
-        if self.loop_table_epoch.is_some_and(|e| e != inputs.loop_table_epoch) {
+        if self
+            .loop_table_epoch
+            .is_some_and(|e| e != inputs.loop_table_epoch)
+        {
             return true;
         }
         self.loop_epochs
             .iter()
-            .any(|(lid, e)| inputs.loop_epochs.get(lid).map_or(true, |cur| cur != e))
+            .any(|(lid, e)| inputs.loop_epochs.get(lid) != Some(e))
     }
 }
 
@@ -446,9 +455,9 @@ impl QueryRegistry {
     #[must_use]
     pub fn audit_totality(&self, pipeline: &[&'static str]) -> RegistryAudit {
         for pass in pipeline {
-            match self.passes.get(pass) {
-                Some(kinds) if !kinds.is_empty() => {}
-                _ => return RegistryAudit::ForcedRed { pass },
+            let total = self.passes.get(pass).is_some_and(|kinds| !kinds.is_empty());
+            if !total {
+                return RegistryAudit::ForcedRed { pass };
             }
         }
         RegistryAudit::Total
@@ -493,7 +502,12 @@ impl DepGraph {
     // CEP:COST O(1).
     // CEP:EVIDENCE cargo test -p vortex-dice
     // CEP:ID: DICE-a22
-    pub fn register_query(&mut self, function: FunctionId, kind: QueryKind, eval: EvalFn) -> QueryId {
+    pub fn register_query(
+        &mut self,
+        function: FunctionId,
+        kind: QueryKind,
+        eval: EvalFn,
+    ) -> QueryId {
         let id = QueryId(self.queries.len() as u64);
         self.queries.push(StoredQuery {
             id,
@@ -699,6 +713,7 @@ impl DepGraph {
     // CEP:COST O(red queries x their cost + |queries| + |edges|).
     // CEP:EVIDENCE cargo test -p vortex-dice
     // CEP:ID: DICE-a24
+    #[allow(clippy::too_many_arguments)]
     pub fn reopt(
         &mut self,
         delta: &NodeDelta,

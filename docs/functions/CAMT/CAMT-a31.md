@@ -7,7 +7,7 @@ Do not edit manually.
 
 # neg_unproven_widening_refused (CAMT-a31)
 
-Registered per the Rosetta Protocol (CEP&CC 68.2). Source: `crates/vortex-camt/tests/camt.rs`.
+Registered per the Rosetta Protocol (CEP&CC 68.2). Source: `crates/vortex-camt/tests/camt_negatives.rs`.
 
 ## Tier 1: Beginner
 

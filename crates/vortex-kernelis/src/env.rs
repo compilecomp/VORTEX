@@ -487,17 +487,14 @@ impl Env {
     // CEP:ID: KERNELIS-a16
     pub fn code_retire(&mut self, handle: u32) -> Result<(), Failure> {
         self.gate()?;
-        match self.handles.lookup(handle) {
-            // Only code payloads retire; every other payload refuses below.
-            Some(HandlePayload::Code(_)) => {}
-            _ => {
-                return Err(failure(
-                    Status::ErrEnv,
-                    0,
-                    handle as u64,
-                    "unknown code handle",
-                ));
-            }
+        // Only code payloads retire; every other payload refuses below.
+        if !matches!(self.handles.lookup(handle), Some(HandlePayload::Code(_))) {
+            return Err(failure(
+                Status::ErrEnv,
+                0,
+                handle as u64,
+                "unknown code handle",
+            ));
         }
         self.handles.retire(handle);
         let entry_idx = self.codes.iter().position(|c| c.handle == handle);

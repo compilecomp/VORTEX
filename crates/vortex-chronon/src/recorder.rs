@@ -140,8 +140,12 @@ impl Recorder {
             return false;
         }
         let seq = self.next_seq(thread);
-        self.log
-            .append_event(&Event { thread, seq, pos, kind });
+        self.log.append_event(&Event {
+            thread,
+            seq,
+            pos,
+            kind,
+        });
         true
     }
 

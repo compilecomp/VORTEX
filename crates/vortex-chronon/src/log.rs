@@ -29,9 +29,10 @@ pub const LOG_MAGIC: u32 = 0x31485243;
 
 /// How much of the log a replay may consume (design 6.2 failure behavior,
 /// invariant 5).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Replayability {
     /// Every sealed block passes its checksum and no failure was marked.
+    #[default]
     Replayable,
     /// Recording failed in Semantic mode: the prefix up to the last sealed
     /// block stays replayable and the tail is marked truncated.
@@ -42,19 +43,6 @@ pub enum Replayability {
     /// Recording failed in Bit-Exact mode: the log is marked non-replayable
     /// loudly; replay must refuse it.
     NonReplayable,
-}
-
-impl Default for Replayability {
-    // CEP:WHAT Defaults the marker to replayable.
-    // CEP:WHY A fresh log without failures is replayable.
-    // CEP:STATUS complete
-    // CEP:FAILURE Cannot fail.
-    // CEP:ASSUMES None.
-    // CEP:COST O(1).
-    // CEP:EVIDENCE cargo test -p vortex-chronon
-    fn default() -> Replayability {
-        Replayability::Replayable
-    }
 }
 
 /// World mode pinned in the header (design 6.4): replay refuses mismatched
@@ -519,17 +507,23 @@ impl ReplayLog {
     // CEP:EVIDENCE cargo test -p vortex-chronon
     // CEP:ID: CHRONON-a05
     pub fn finish(&mut self, failed: Option<crate::recorder::FailureKind>) {
+        // Only blocks sealed before the marking form the valid prefix;
+        // blocks sealed at this boundary belong to the truncated tail.
+        let sealed_before = self.blocks.len();
         let threads: Vec<u32> = self.open.keys().copied().collect();
         for t in threads {
             self.seal_block(t);
         }
+        // The first marking wins: an already marked log keeps its
+        // marker, and a finish without a failure never clears one.
+        if !matches!(self.replayability, Replayability::Replayable) {
+            return;
+        }
         self.replayability = match failed {
             None => Replayability::Replayable,
-            Some(crate::recorder::FailureKind::Semantic) => {
-                Replayability::Truncated {
-                    valid_blocks: self.blocks.len(),
-                }
-            }
+            Some(crate::recorder::FailureKind::Semantic) => Replayability::Truncated {
+                valid_blocks: sealed_before,
+            },
             Some(crate::recorder::FailureKind::BitExact) => Replayability::NonReplayable,
         };
     }
@@ -682,11 +676,14 @@ impl ReplayLog {
         Ok(log)
     }
 
-    /// Decodes every sealed block back into events, chaining each thread's
-    /// sequence deltas across its blocks in append order.
-    // CEP:WHAT Decodes all sealed blocks into ordered events.
+    /// Decodes the valid sealed prefix and then the open staging into
+    /// events, chaining each thread's sequence deltas in append order,
+    /// so diagnostics observe events that have not reached a block
+    /// boundary yet.
+    // CEP:WHAT Decodes sealed blocks and the open staging into events.
     // CEP:WHY The replay engine and the differential harness consume the
-    //        recorded streams as events, not raw bytes.
+    //        recorded streams as events, not raw bytes; the recorder
+    //        diagnostics additionally read the live staging.
     // CEP:STATUS complete
     // CEP:FAILURE Propagates LogError for checksum and payload failures.
     // CEP:ASSUMES Blocks of one thread appear in append order.
@@ -700,16 +697,10 @@ impl ReplayLog {
             if index >= self.valid_prefix_len() {
                 break;
             }
-            let mut prev = last_seq.get(&block.thread).copied().unwrap_or(0);
-            let mut pos = 0usize;
-            while pos < block.bytes.len() {
-                let (event, used) =
-                    decode_event(&block.bytes, pos, prev, block.thread)?;
-                out.push(event);
-                prev = out.last().expect("just pushed").seq;
-                pos = used;
-            }
-            last_seq.insert(block.thread, prev);
+            decode_stream(&block.bytes, block.thread, &mut last_seq, &mut out)?;
+        }
+        for (thread, bytes) in &self.open {
+            decode_stream(bytes, *thread, &mut last_seq, &mut out)?;
         }
         Ok(out)
     }
@@ -742,10 +733,7 @@ impl<'a> Cursor<'a> {
         let mut result = 0u64;
         let mut shift = 0u32;
         loop {
-            let b = *self
-                .bytes
-                .get(self.pos)
-                .ok_or(LogError::UnexpectedEnd)?;
+            let b = *self.bytes.get(self.pos).ok_or(LogError::UnexpectedEnd)?;
             self.pos += 1;
             result |= u64::from(b & 0x7F) << shift;
             if b & 0x80 == 0 {
@@ -779,6 +767,26 @@ fn push_varint(out: &mut Vec<u8>, mut value: u64) {
         }
         out.push(byte | 0x80);
     }
+}
+
+/// Decodes one thread's encoded stream into `out`, chaining the
+/// per-thread sequence deltas from `last_seq`.
+fn decode_stream(
+    bytes: &[u8],
+    thread: u32,
+    last_seq: &mut BTreeMap<u32, u64>,
+    out: &mut Vec<Event>,
+) -> Result<(), LogError> {
+    let mut prev = last_seq.get(&thread).copied().unwrap_or(0);
+    let mut pos = 0usize;
+    while pos < bytes.len() {
+        let (event, used) = decode_event(bytes, pos, prev, thread)?;
+        out.push(event);
+        prev = out.last().expect("just pushed").seq;
+        pos = used;
+    }
+    last_seq.insert(thread, prev);
+    Ok(())
 }
 
 #[cfg(test)]
@@ -843,8 +851,11 @@ mod tests {
         log.seal_block(1);
         log.finish(None);
         let mut bytes = log.to_bytes();
-        let last = bytes.len() - 1;
-        bytes[last] ^= 0xFF;
+        // The container ends with three trailer bytes (edge count, point
+        // count, replayability tag), so the last payload byte sits four
+        // bytes from the end.
+        let last_payload = bytes.len() - 4;
+        bytes[last_payload] ^= 0xFF;
         match ReplayLog::from_bytes(&bytes) {
             Err(LogError::CorruptBlock { index, .. }) => assert_eq!(index, 0),
             other => panic!("expected corrupt block, got {other:?}"),

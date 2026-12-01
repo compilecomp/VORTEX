@@ -573,5 +573,1075 @@
     "domain": "MEM",
     "function": "profile_tables",
     "path": "crates/vortex-runtime/tests/runtime.rs"
+  },
+  "AEGIS-a01": {
+    "domain": "AEGIS",
+    "function": "build_check_node",
+    "path": "crates/vortex-aegis/src/checks.rs"
+  },
+  "AEGIS-a02": {
+    "domain": "AEGIS",
+    "function": "candidates",
+    "path": "crates/vortex-aegis/src/checks.rs"
+  },
+  "AEGIS-a03": {
+    "domain": "AEGIS",
+    "function": "facts_for",
+    "path": "crates/vortex-aegis/src/facts.rs"
+  },
+  "AEGIS-a04": {
+    "domain": "AEGIS",
+    "function": "scope_current",
+    "path": "crates/vortex-aegis/src/facts.rs"
+  },
+  "AEGIS-a05": {
+    "domain": "AEGIS",
+    "function": "no_attenuation_violation",
+    "path": "crates/vortex-aegis/src/lease.rs"
+  },
+  "AEGIS-a06": {
+    "domain": "AEGIS",
+    "function": "revoke",
+    "path": "crates/vortex-aegis/src/lease.rs"
+  },
+  "AEGIS-a07": {
+    "domain": "AEGIS",
+    "function": "solve",
+    "path": "crates/vortex-aegis/src/solve.rs"
+  },
+  "AEGIS-a08": {
+    "domain": "AEGIS",
+    "function": "solve_bounds",
+    "path": "crates/vortex-aegis/src/solve.rs"
+  },
+  "AEGIS-a09": {
+    "domain": "AEGIS",
+    "function": "solve_null",
+    "path": "crates/vortex-aegis/src/solve.rs"
+  },
+  "AEGIS-a10": {
+    "domain": "AEGIS",
+    "function": "solve_type",
+    "path": "crates/vortex-aegis/src/solve.rs"
+  },
+  "AEGIS-a11": {
+    "domain": "AEGIS",
+    "function": "solve_capability",
+    "path": "crates/vortex-aegis/src/solve.rs"
+  },
+  "AEGIS-a12": {
+    "domain": "AEGIS",
+    "function": "plan_speculative",
+    "path": "crates/vortex-aegis/src/solve.rs"
+  },
+  "AEGIS-a13": {
+    "domain": "AEGIS",
+    "function": "state_reaches",
+    "path": "crates/vortex-aegis/src/guards.rs"
+  },
+  "AEGIS-a14": {
+    "domain": "AEGIS",
+    "function": "insert_guard",
+    "path": "crates/vortex-aegis/src/guards.rs"
+  },
+  "AEGIS-a15": {
+    "domain": "AEGIS",
+    "function": "fuse_member",
+    "path": "crates/vortex-aegis/src/guards.rs"
+  },
+  "AEGIS-a16": {
+    "domain": "AEGIS",
+    "function": "verify_guard_barriers",
+    "path": "crates/vortex-aegis/src/guards.rs"
+  },
+  "AEGIS-a17": {
+    "domain": "AEGIS",
+    "function": "record_failure",
+    "path": "crates/vortex-aegis/src/guards.rs"
+  },
+  "AEGIS-a18": {
+    "domain": "AEGIS",
+    "function": "record_proven",
+    "path": "crates/vortex-aegis/src/ledger.rs"
+  },
+  "AEGIS-a19": {
+    "domain": "AEGIS",
+    "function": "record_speculative",
+    "path": "crates/vortex-aegis/src/ledger.rs"
+  },
+  "AEGIS-a20": {
+    "domain": "AEGIS",
+    "function": "audit",
+    "path": "crates/vortex-aegis/src/ledger.rs"
+  },
+  "AEGIS-a21": {
+    "domain": "AEGIS",
+    "function": "to_text",
+    "path": "crates/vortex-aegis/src/ledger.rs"
+  },
+  "AEGIS-a22": {
+    "domain": "AEGIS",
+    "function": "run_elimination",
+    "path": "crates/vortex-aegis/src/eliminate.rs"
+  },
+  "AEGIS-a23": {
+    "domain": "AEGIS",
+    "function": "prepare_capability_leases",
+    "path": "crates/vortex-aegis/src/eliminate.rs"
+  },
+  "AEGIS-a27": {
+    "domain": "AEGIS",
+    "function": "fact_references",
+    "path": "crates/vortex-aegis/src/facts.rs"
+  },
+  "CAMT-a01": {
+    "domain": "CAMT",
+    "function": "gather_cost_cycles",
+    "path": "crates/vortex-camt/src/hierarchy.rs"
+  },
+  "CAMT-a02": {
+    "domain": "CAMT",
+    "function": "iteration_headroom_bytes",
+    "path": "crates/vortex-camt/src/hierarchy.rs"
+  },
+  "CAMT-a03": {
+    "domain": "CAMT",
+    "function": "variant_for_reuse_distance",
+    "path": "crates/vortex-camt/src/hierarchy.rs"
+  },
+  "CAMT-a04": {
+    "domain": "CAMT",
+    "function": "wide_load_cost_cycles",
+    "path": "crates/vortex-camt/src/hierarchy.rs"
+  },
+  "CAMT-a05": {
+    "domain": "CAMT",
+    "function": "extract_shape",
+    "path": "crates/vortex-camt/src/shape.rs"
+  },
+  "CAMT-a06": {
+    "domain": "CAMT",
+    "function": "widening_legality",
+    "path": "crates/vortex-camt/src/gsc.rs"
+  },
+  "CAMT-a07": {
+    "domain": "CAMT",
+    "function": "scatter_ordering_legality",
+    "path": "crates/vortex-camt/src/gsc.rs"
+  },
+  "CAMT-a08": {
+    "domain": "CAMT",
+    "function": "coalesce",
+    "path": "crates/vortex-camt/src/gsc.rs"
+  },
+  "CAMT-a09": {
+    "domain": "CAMT",
+    "function": "coalesce_affine",
+    "path": "crates/vortex-camt/src/gsc.rs"
+  },
+  "CAMT-a10": {
+    "domain": "CAMT",
+    "function": "coalesce_indexed",
+    "path": "crates/vortex-camt/src/gsc.rs"
+  },
+  "CAMT-a11": {
+    "domain": "CAMT",
+    "function": "stride_is_stable",
+    "path": "crates/vortex-camt/src/spp.rs"
+  },
+  "CAMT-a12": {
+    "domain": "CAMT",
+    "function": "prefetch_distance",
+    "path": "crates/vortex-camt/src/spp.rs"
+  },
+  "CAMT-a13": {
+    "domain": "CAMT",
+    "function": "distance_plan",
+    "path": "crates/vortex-camt/src/spp.rs"
+  },
+  "CAMT-a14": {
+    "domain": "CAMT",
+    "function": "plan_prefetches",
+    "path": "crates/vortex-camt/src/spp.rs"
+  },
+  "CAMT-a15": {
+    "domain": "CAMT",
+    "function": "requalification_step",
+    "path": "crates/vortex-camt/src/spp.rs"
+  },
+  "CAMT-a16": {
+    "domain": "CAMT",
+    "function": "layout_pinned",
+    "path": "crates/vortex-camt/src/dslo.rs"
+  },
+  "CAMT-a17": {
+    "domain": "CAMT",
+    "function": "affinity_weights",
+    "path": "crates/vortex-camt/src/dslo.rs"
+  },
+  "CAMT-a18": {
+    "domain": "CAMT",
+    "function": "pack_lines",
+    "path": "crates/vortex-camt/src/dslo.rs"
+  },
+  "CAMT-a19": {
+    "domain": "CAMT",
+    "function": "split_hot_cold",
+    "path": "crates/vortex-camt/src/dslo.rs"
+  },
+  "CAMT-a20": {
+    "domain": "CAMT",
+    "function": "false_sharing_plan",
+    "path": "crates/vortex-camt/src/dslo.rs"
+  },
+  "CAMT-a21": {
+    "domain": "CAMT",
+    "function": "soa_plan",
+    "path": "crates/vortex-camt/src/dslo.rs"
+  },
+  "CAMT-a22": {
+    "domain": "CAMT",
+    "function": "apply_layout_transformation",
+    "path": "crates/vortex-camt/src/dslo.rs"
+  },
+  "CAMT-a23": {
+    "domain": "CAMT",
+    "function": "run_camt",
+    "path": "crates/vortex-camt/src/lib.rs"
+  },
+  "CAMT-a24": {
+    "domain": "CAMT",
+    "function": "inv1_bounds_proof_discipline",
+    "path": "crates/vortex-camt/tests/camt.rs"
+  },
+  "CAMT-a25": {
+    "domain": "CAMT",
+    "function": "inv2_masked_lane_discipline",
+    "path": "crates/vortex-camt/tests/camt.rs"
+  },
+  "CAMT-a26": {
+    "domain": "CAMT",
+    "function": "inv3_alias_safety_of_reordering",
+    "path": "crates/vortex-camt/tests/camt.rs"
+  },
+  "CAMT-a27": {
+    "domain": "CAMT",
+    "function": "inv4_prefetch_purity_and_conditions",
+    "path": "crates/vortex-camt/tests/camt.rs"
+  },
+  "CAMT-a28": {
+    "domain": "CAMT",
+    "function": "inv5_pinning_totality",
+    "path": "crates/vortex-camt/tests/camt.rs"
+  },
+  "CAMT-a29": {
+    "domain": "CAMT",
+    "function": "inv6_version_coherence",
+    "path": "crates/vortex-camt/tests/camt.rs"
+  },
+  "CAMT-a30": {
+    "domain": "CAMT",
+    "function": "inv7_budget_compliance",
+    "path": "crates/vortex-camt/tests/camt.rs"
+  },
+  "CAMT-a31": {
+    "domain": "CAMT",
+    "function": "neg_unproven_widening_refused",
+    "path": "crates/vortex-camt/tests/camt.rs"
+  },
+  "CAMT-a32": {
+    "domain": "CAMT",
+    "function": "neg_interior_mask_without_fault_suppress_refused",
+    "path": "crates/vortex-camt/tests/camt.rs"
+  },
+  "CAMT-a33": {
+    "domain": "CAMT",
+    "function": "neg_reference_elements_refused",
+    "path": "crates/vortex-camt/tests/camt.rs"
+  },
+  "CAMT-a34": {
+    "domain": "CAMT",
+    "function": "neg_pinned_memory_refused",
+    "path": "crates/vortex-camt/tests/camt.rs"
+  },
+  "CAMT-a35": {
+    "domain": "CAMT",
+    "function": "neg_unsafe_reorder_refused",
+    "path": "crates/vortex-camt/tests/camt.rs"
+  },
+  "CAMT-a36": {
+    "domain": "CAMT",
+    "function": "neg_budget_overrun_disables",
+    "path": "crates/vortex-camt/tests/camt.rs"
+  },
+  "CAMT-a37": {
+    "domain": "CAMT",
+    "function": "neg_pinned_layout_never_transformed",
+    "path": "crates/vortex-camt/tests/camt.rs"
+  },
+  "CAMT-a38": {
+    "domain": "CAMT",
+    "function": "run_camt_pipeline_aggregates",
+    "path": "crates/vortex-camt/tests/camt.rs"
+  },
+  "CAMT-a39": {
+    "domain": "CAMT",
+    "function": "dslo_transformations_static_contract",
+    "path": "crates/vortex-camt/tests/camt.rs"
+  },
+  "DUALIS-a01": {
+    "domain": "DUALIS",
+    "function": "treatment",
+    "path": "crates/vortex-dualis/src/ledger.rs"
+  },
+  "DUALIS-a02": {
+    "domain": "DUALIS",
+    "function": "sealable_in_closed_world",
+    "path": "crates/vortex-dualis/src/ledger.rs"
+  },
+  "DUALIS-a03": {
+    "domain": "DUALIS",
+    "function": "is_world_sealed",
+    "path": "crates/vortex-dualis/src/ledger.rs"
+  },
+  "DUALIS-a04": {
+    "domain": "DUALIS",
+    "function": "add",
+    "path": "crates/vortex-dualis/src/ledger.rs"
+  },
+  "DUALIS-a05": {
+    "domain": "DUALIS",
+    "function": "seal",
+    "path": "crates/vortex-dualis/src/ledger.rs"
+  },
+  "DUALIS-a06": {
+    "domain": "DUALIS",
+    "function": "on_event",
+    "path": "crates/vortex-dualis/src/ledger.rs"
+  },
+  "DUALIS-a07": {
+    "domain": "DUALIS",
+    "function": "bump",
+    "path": "crates/vortex-dualis/src/ledger.rs"
+  },
+  "DUALIS-a08": {
+    "domain": "DUALIS",
+    "function": "encode",
+    "path": "crates/vortex-dualis/src/image.rs"
+  },
+  "DUALIS-a09": {
+    "domain": "DUALIS",
+    "function": "decode",
+    "path": "crates/vortex-dualis/src/image.rs"
+  },
+  "DUALIS-a10": {
+    "domain": "DUALIS",
+    "function": "apply_relocations",
+    "path": "crates/vortex-dualis/src/image.rs"
+  },
+  "DUALIS-a11": {
+    "domain": "DUALIS",
+    "function": "boot",
+    "path": "crates/vortex-dualis/src/image.rs"
+  },
+  "DUALIS-a12": {
+    "domain": "DUALIS",
+    "function": "on_dynamic_event",
+    "path": "crates/vortex-dualis/src/image.rs"
+  },
+  "DUALIS-a13": {
+    "domain": "DUALIS",
+    "function": "plan_dispatch_sites",
+    "path": "crates/vortex-dualis/src/dispatch.rs"
+  },
+  "DUALIS-a14": {
+    "domain": "DUALIS",
+    "function": "retarget",
+    "path": "crates/vortex-dualis/src/dispatch.rs"
+  },
+  "DUALIS-a15": {
+    "domain": "DUALIS",
+    "function": "dispatch_call",
+    "path": "crates/vortex-dualis/src/dispatch.rs"
+  },
+  "DUALIS-a16": {
+    "domain": "DUALIS",
+    "function": "install_image_function",
+    "path": "crates/vortex-dualis/src/ta.rs"
+  },
+  "DUALIS-a17": {
+    "domain": "DUALIS",
+    "function": "note_execution",
+    "path": "crates/vortex-dualis/src/ta.rs"
+  },
+  "DUALIS-a18": {
+    "domain": "DUALIS",
+    "function": "on_guard_failure",
+    "path": "crates/vortex-dualis/src/ta.rs"
+  },
+  "DUALIS-a19": {
+    "domain": "DUALIS",
+    "function": "effective_profile_weight_pm",
+    "path": "crates/vortex-dualis/src/ta.rs"
+  },
+  "DUALIS-a20": {
+    "domain": "DUALIS",
+    "function": "emit_osr_stubs",
+    "path": "crates/vortex-dualis/src/ta.rs"
+  },
+  "DUALIS-a21": {
+    "domain": "DUALIS",
+    "function": "migrate_on_osr",
+    "path": "crates/vortex-dualis/src/ta.rs"
+  },
+  "DUALIS-a22": {
+    "domain": "DUALIS",
+    "function": "inv2_violations_fail_dispatch",
+    "path": "crates/vortex-dualis/tests/dualis.rs"
+  },
+  "DUALIS-a23": {
+    "domain": "DUALIS",
+    "function": "inv4_stripped_jit_fallback_totality",
+    "path": "crates/vortex-dualis/tests/dualis.rs"
+  },
+  "DUALIS-a24": {
+    "domain": "DUALIS",
+    "function": "inv6_open_world_requalification_transparency",
+    "path": "crates/vortex-dualis/tests/dualis.rs"
+  },
+  "DUALIS-a25": {
+    "domain": "DUALIS",
+    "function": "inv6_image_round_trip",
+    "path": "crates/vortex-dualis/tests/dualis.rs"
+  },
+  "DUALIS-a26": {
+    "domain": "DUALIS",
+    "function": "ta_stepwise_promotion_ladder",
+    "path": "crates/vortex-dualis/tests/dualis.rs"
+  },
+  "DUALIS-a27": {
+    "domain": "DUALIS",
+    "function": "inv2_inv3_site_plan_shape",
+    "path": "crates/vortex-dualis/tests/dualis.rs"
+  },
+  "DUALIS-a28": {
+    "domain": "DUALIS",
+    "function": "inv2_ledger_event_invalidates_ranges",
+    "path": "crates/vortex-dualis/tests/dualis.rs"
+  },
+  "IR-z06": {
+    "domain": "IR",
+    "function": "serialize_proof_refs",
+    "path": "crates/vortex-ir/src/deopt.rs"
+  },
+  "IR-z07": {
+    "domain": "IR",
+    "function": "assign",
+    "path": "crates/vortex-ir/src/alias.rs"
+  },
+  "IR-z08": {
+    "domain": "IR",
+    "function": "may_alias",
+    "path": "crates/vortex-ir/src/alias.rs"
+  },
+  "IR-z09": {
+    "domain": "IR",
+    "function": "incremental_eligible",
+    "path": "crates/vortex-ir/src/request.rs"
+  },
+  "IR-z10": {
+    "domain": "IR",
+    "function": "for_redefinition",
+    "path": "crates/vortex-ir/src/request.rs"
+  },
+  "IR-z11": {
+    "domain": "IR",
+    "function": "out_of_range_footprint_rejects",
+    "path": "crates/vortex-ir/src/alias.rs"
+  },
+  "IR-z12": {
+    "domain": "IR",
+    "function": "held_monitors_track_barrier_truth",
+    "path": "crates/vortex-ir/src/deopt.rs"
+  },
+  "IR-z13": {
+    "domain": "IR",
+    "function": "proof_refs_serialize_deterministically",
+    "path": "crates/vortex-ir/src/deopt.rs"
+  },
+  "KERNELIS-a01": {
+    "domain": "KERNELIS",
+    "function": "map_trap",
+    "path": "crates/vortex-kernelis/src/status.rs"
+  },
+  "KERNELIS-a02": {
+    "domain": "KERNELIS",
+    "function": "validate",
+    "path": "crates/vortex-kernelis/src/config.rs"
+  },
+  "KERNELIS-a03": {
+    "domain": "KERNELIS",
+    "function": "required_mask",
+    "path": "crates/vortex-kernelis/src/caps.rs"
+  },
+  "KERNELIS-a04": {
+    "domain": "KERNELIS",
+    "function": "check_grants",
+    "path": "crates/vortex-kernelis/src/caps.rs"
+  },
+  "KERNELIS-a05": {
+    "domain": "KERNELIS",
+    "function": "scan_unit",
+    "path": "crates/vortex-kernelis/src/allocfx.rs"
+  },
+  "KERNELIS-a06": {
+    "domain": "KERNELIS",
+    "function": "check_heapless",
+    "path": "crates/vortex-kernelis/src/allocfx.rs"
+  },
+  "KERNELIS-a07": {
+    "domain": "KERNELIS",
+    "function": "checkpoint",
+    "path": "crates/vortex-kernelis/src/budget.rs"
+  },
+  "KERNELIS-a08": {
+    "domain": "KERNELIS",
+    "function": "session_check",
+    "path": "crates/vortex-kernelis/src/budget.rs"
+  },
+  "KERNELIS-a09": {
+    "domain": "KERNELIS",
+    "function": "alloc",
+    "path": "crates/vortex-kernelis/src/env.rs"
+  },
+  "KERNELIS-a10": {
+    "domain": "KERNELIS",
+    "function": "retire",
+    "path": "crates/vortex-kernelis/src/env.rs"
+  },
+  "KERNELIS-a11": {
+    "domain": "KERNELIS",
+    "function": "draw",
+    "path": "crates/vortex-kernelis/src/env.rs"
+  },
+  "KERNELIS-a12": {
+    "domain": "KERNELIS",
+    "function": "new",
+    "path": "crates/vortex-kernelis/src/env.rs"
+  },
+  "KERNELIS-a13": {
+    "domain": "KERNELIS",
+    "function": "gate",
+    "path": "crates/vortex-kernelis/src/env.rs"
+  },
+  "KERNELIS-a14": {
+    "domain": "KERNELIS",
+    "function": "enter_execute",
+    "path": "crates/vortex-kernelis/src/env.rs"
+  },
+  "KERNELIS-a15": {
+    "domain": "KERNELIS",
+    "function": "exit_execute",
+    "path": "crates/vortex-kernelis/src/env.rs"
+  },
+  "KERNELIS-a16": {
+    "domain": "KERNELIS",
+    "function": "code_retire",
+    "path": "crates/vortex-kernelis/src/env.rs"
+  },
+  "KERNELIS-a17": {
+    "domain": "KERNELIS",
+    "function": "collect_grace",
+    "path": "crates/vortex-kernelis/src/env.rs"
+  },
+  "KERNELIS-a18": {
+    "domain": "KERNELIS",
+    "function": "check_lease",
+    "path": "crates/vortex-kernelis/src/env.rs"
+  },
+  "KERNELIS-a19": {
+    "domain": "KERNELIS",
+    "function": "pin_value",
+    "path": "crates/vortex-kernelis/src/env.rs"
+  },
+  "KERNELIS-a20": {
+    "domain": "KERNELIS",
+    "function": "destroy",
+    "path": "crates/vortex-kernelis/src/env.rs"
+  },
+  "KERNELIS-a21": {
+    "domain": "KERNELIS",
+    "function": "env_create_with_clock",
+    "path": "crates/vortex-kernelis/src/exec.rs"
+  },
+  "KERNELIS-a22": {
+    "domain": "KERNELIS",
+    "function": "vortex_compile",
+    "path": "crates/vortex-kernelis/src/exec.rs"
+  },
+  "KERNELIS-a23": {
+    "domain": "KERNELIS",
+    "function": "compile_session",
+    "path": "crates/vortex-kernelis/src/exec.rs"
+  },
+  "KERNELIS-a24": {
+    "domain": "KERNELIS",
+    "function": "vortex_execute",
+    "path": "crates/vortex-kernelis/src/exec.rs"
+  },
+  "KERNELIS-a25": {
+    "domain": "KERNELIS",
+    "function": "guest_exception",
+    "path": "crates/vortex-kernelis/src/exec.rs"
+  },
+  "KERNELIS-a26": {
+    "domain": "KERNELIS",
+    "function": "execute_backend",
+    "path": "crates/vortex-kernelis/src/exec.rs"
+  },
+  "KERNELIS-a27": {
+    "domain": "KERNELIS",
+    "function": "vortex_value_kind",
+    "path": "crates/vortex-kernelis/src/exec.rs"
+  },
+  "KERNELIS-a28": {
+    "domain": "KERNELIS",
+    "function": "vortex_value_get_i64",
+    "path": "crates/vortex-kernelis/src/exec.rs"
+  },
+  "KERNELIS-a29": {
+    "domain": "KERNELIS",
+    "function": "advancing_clock",
+    "path": "crates/vortex-kernelis/tests/kernelis.rs"
+  },
+  "KERNELIS-a30": {
+    "domain": "KERNELIS",
+    "function": "unit_add",
+    "path": "crates/vortex-kernelis/tests/kernelis.rs"
+  },
+  "KERNELIS-a31": {
+    "domain": "KERNELIS",
+    "function": "unit_div_zero",
+    "path": "crates/vortex-kernelis/tests/kernelis.rs"
+  },
+  "KERNELIS-a32": {
+    "domain": "KERNELIS",
+    "function": "unit_alloc",
+    "path": "crates/vortex-kernelis/tests/kernelis.rs"
+  },
+  "KERNELIS-a33": {
+    "domain": "KERNELIS",
+    "function": "config_negatives_rejected",
+    "path": "crates/vortex-kernelis/tests/kernelis.rs"
+  },
+  "KERNELIS-a34": {
+    "domain": "KERNELIS",
+    "function": "inv1_containment_guest_trap_and_env_survives",
+    "path": "crates/vortex-kernelis/tests/kernelis.rs"
+  },
+  "KERNELIS-a35": {
+    "domain": "KERNELIS",
+    "function": "inv2_budget_exhaustion_quarantine_and_opt_in",
+    "path": "crates/vortex-kernelis/tests/kernelis.rs"
+  },
+  "KERNELIS-a36": {
+    "domain": "KERNELIS",
+    "function": "inv3_two_environments_isolated",
+    "path": "crates/vortex-kernelis/tests/kernelis.rs"
+  },
+  "KERNELIS-a37": {
+    "domain": "KERNELIS",
+    "function": "inv4_heapless_strict_reject_and_runtime_deny",
+    "path": "crates/vortex-kernelis/tests/kernelis.rs"
+  },
+  "KERNELIS-a38": {
+    "domain": "KERNELIS",
+    "function": "inv4_arena_exhaustion_watermark_and_reset",
+    "path": "crates/vortex-kernelis/tests/kernelis.rs"
+  },
+  "KERNELIS-a39": {
+    "domain": "KERNELIS",
+    "function": "inv4_leases_die_at_next_execute_and_pins_survive",
+    "path": "crates/vortex-kernelis/tests/kernelis.rs"
+  },
+  "KERNELIS-a40": {
+    "domain": "KERNELIS",
+    "function": "inv6_cancel_observed_at_checkpoints",
+    "path": "crates/vortex-kernelis/tests/kernelis.rs"
+  },
+  "KERNELIS-a41": {
+    "domain": "KERNELIS",
+    "function": "inv7_retire_grace_protocol_and_dead_handles",
+    "path": "crates/vortex-kernelis/tests/kernelis.rs"
+  },
+  "KERNELIS-a42": {
+    "domain": "KERNELIS",
+    "function": "managed_oom_maps_to_err_oom",
+    "path": "crates/vortex-kernelis/tests/kernelis.rs"
+  },
+  "KERNELIS-a43": {
+    "domain": "KERNELIS",
+    "function": "nested_execute_state_machine_and_destroy_guard",
+    "path": "crates/vortex-kernelis/tests/kernelis.rs"
+  },
+  "KERNELIS-a44": {
+    "domain": "KERNELIS",
+    "function": "capability_violation_missing_grants_and_extension_gate",
+    "path": "crates/vortex-kernelis/tests/kernelis.rs"
+  },
+  "KERNELIS-a45": {
+    "domain": "KERNELIS",
+    "function": "exception_pool_exhaustion_converts_to_alloc_denied",
+    "path": "crates/vortex-kernelis/tests/kernelis.rs"
+  },
+  "KERNELIS-a46": {
+    "domain": "KERNELIS",
+    "function": "value_accessors_report_kinds_and_i64",
+    "path": "crates/vortex-kernelis/tests/kernelis.rs"
+  },
+  "KERNELIS-a47": {
+    "domain": "KERNELIS",
+    "function": "unknown_code_handle_and_tier_defaults",
+    "path": "crates/vortex-kernelis/tests/kernelis.rs"
+  },
+  "KERNELIS-a48": {
+    "domain": "KERNELIS",
+    "function": "deadline_checkpoints_flip_on_fake_clock",
+    "path": "crates/vortex-kernelis/src/budget.rs"
+  },
+  "KERNELIS-a49": {
+    "domain": "KERNELIS",
+    "function": "status_codes_are_abi_stable",
+    "path": "crates/vortex-kernelis/src/status.rs"
+  },
+  "JIT-z11": {
+    "domain": "JIT",
+    "function": "prefetch_budget_bytes_per_cycle",
+    "path": "crates/vortex-opt/src/tmd.rs"
+  },
+  "JIT-z12": {
+    "domain": "JIT",
+    "function": "access_cost",
+    "path": "crates/vortex-opt/src/tmd.rs"
+  },
+  "JIT-z13": {
+    "domain": "JIT",
+    "function": "build_dependencies_with_guards",
+    "path": "crates/vortex-opt/src/sched.rs"
+  },
+  "JIT-z14": {
+    "domain": "JIT",
+    "function": "validate_with_guards",
+    "path": "crates/vortex-opt/src/sched.rs"
+  },
+  "JIT-z15": {
+    "domain": "JIT",
+    "function": "tables_are_concrete_and_coverage_matches_classes",
+    "path": "crates/vortex-opt/src/tmd.rs"
+  },
+  "JIT-z16": {
+    "domain": "JIT",
+    "function": "cost_model_and_bandwidth_budget",
+    "path": "crates/vortex-opt/src/tmd.rs"
+  },
+  "JIT-z17": {
+    "domain": "JIT",
+    "function": "guard_barrier_never_reorders",
+    "path": "crates/vortex-opt/tests/guard_reorder.rs"
+  },
+  "PHOENIX-a01": {
+    "domain": "PHOENIX",
+    "function": "plan_transfers",
+    "path": "crates/vortex-phoenix/src/stub.rs"
+  },
+  "PHOENIX-a02": {
+    "domain": "PHOENIX",
+    "function": "emit_stub",
+    "path": "crates/vortex-phoenix/src/stub.rs"
+  },
+  "PHOENIX-a03": {
+    "domain": "PHOENIX",
+    "function": "build_migration_map",
+    "path": "crates/vortex-phoenix/src/anchor.rs"
+  },
+  "PHOENIX-a04": {
+    "domain": "PHOENIX",
+    "function": "decide",
+    "path": "crates/vortex-phoenix/src/anchor.rs"
+  },
+  "PHOENIX-a05": {
+    "domain": "PHOENIX",
+    "function": "migrate_frames",
+    "path": "crates/vortex-phoenix/src/migrate.rs"
+  },
+  "PHOENIX-a06": {
+    "domain": "PHOENIX",
+    "function": "recount",
+    "path": "crates/vortex-phoenix/src/residency.rs"
+  },
+  "PHOENIX-a07": {
+    "domain": "PHOENIX",
+    "function": "compose_decision",
+    "path": "crates/vortex-phoenix/src/anchor.rs"
+  },
+  "PHOENIX-a08": {
+    "domain": "PHOENIX",
+    "function": "request_swap",
+    "path": "crates/vortex-phoenix/src/pipeline.rs"
+  },
+  "PHOENIX-a09": {
+    "domain": "PHOENIX",
+    "function": "publish",
+    "path": "crates/vortex-phoenix/src/pipeline.rs"
+  },
+  "PHOENIX-a10": {
+    "domain": "PHOENIX",
+    "function": "at_safepoint",
+    "path": "crates/vortex-phoenix/src/pipeline.rs"
+  },
+  "PHOENIX-a11": {
+    "domain": "PHOENIX",
+    "function": "invariant1_totality_and_coverage_gaps",
+    "path": "crates/vortex-phoenix/tests/phoenix.rs"
+  },
+  "PHOENIX-a12": {
+    "domain": "PHOENIX",
+    "function": "invariant2_state_equivalence_certificates",
+    "path": "crates/vortex-phoenix/tests/phoenix.rs"
+  },
+  "PHOENIX-a13": {
+    "domain": "PHOENIX",
+    "function": "invariant3_barrier_deferral_recorded",
+    "path": "crates/vortex-phoenix/tests/phoenix.rs"
+  },
+  "PHOENIX-a14": {
+    "domain": "PHOENIX",
+    "function": "invariant4_publication_atomicity_interleaved",
+    "path": "crates/vortex-phoenix/tests/phoenix.rs"
+  },
+  "PHOENIX-a15": {
+    "domain": "PHOENIX",
+    "function": "invariant5_no_monitor_migration",
+    "path": "crates/vortex-phoenix/tests/phoenix.rs"
+  },
+  "PHOENIX-a16": {
+    "domain": "PHOENIX",
+    "function": "invariant6_region_locality",
+    "path": "crates/vortex-phoenix/tests/phoenix.rs"
+  },
+  "PHOENIX-a17": {
+    "domain": "PHOENIX",
+    "function": "negative_drain_refusal_and_serialization",
+    "path": "crates/vortex-phoenix/tests/phoenix.rs"
+  },
+  "PHOENIX-a18": {
+    "domain": "PHOENIX",
+    "function": "negative_static_validation_aborts",
+    "path": "crates/vortex-phoenix/tests/phoenix.rs"
+  },
+  "PHOENIX-a19": {
+    "domain": "PHOENIX",
+    "function": "negative_stub_emission_refusals",
+    "path": "crates/vortex-phoenix/tests/phoenix.rs"
+  },
+  "PHOENIX-a20": {
+    "domain": "PHOENIX",
+    "function": "negative_certificate_mismatch_refuses_reentry",
+    "path": "crates/vortex-phoenix/tests/phoenix.rs"
+  },
+  "PHOENIX-a21": {
+    "domain": "PHOENIX",
+    "function": "scenario_natural_exit_preserves_results",
+    "path": "crates/vortex-phoenix/tests/phoenix.rs"
+  },
+  "PHOENIX-a22": {
+    "domain": "PHOENIX",
+    "function": "scenario_cert_mismatch_routes_t0",
+    "path": "crates/vortex-phoenix/tests/phoenix.rs"
+  },
+  "PHOENIX-a23": {
+    "domain": "PHOENIX",
+    "function": "scenario_atomic_publication",
+    "path": "crates/vortex-phoenix/tests/phoenix.rs"
+  },
+  "PHOENIX-a24": {
+    "domain": "PHOENIX",
+    "function": "residency_triple_gates_reclaim",
+    "path": "crates/vortex-phoenix/tests/phoenix.rs"
+  },
+  "PHOENIX-a25": {
+    "domain": "PHOENIX",
+    "function": "chaining_composes_decisions",
+    "path": "crates/vortex-phoenix/tests/phoenix.rs"
+  },
+  "MEM-z01": {
+    "domain": "MEM",
+    "function": "append",
+    "path": "crates/vortex-runtime/src/replay_gc.rs"
+  },
+  "MEM-z02": {
+    "domain": "MEM",
+    "function": "rewind_to",
+    "path": "crates/vortex-runtime/src/replay_gc.rs"
+  },
+  "MEM-z03": {
+    "domain": "MEM",
+    "function": "due",
+    "path": "crates/vortex-runtime/src/replay_gc.rs"
+  },
+  "MEM-z04": {
+    "domain": "MEM",
+    "function": "guard_budget",
+    "path": "crates/vortex-runtime/src/replay_gc.rs"
+  },
+  "MEM-z05": {
+    "domain": "MEM",
+    "function": "identity_token",
+    "path": "crates/vortex-runtime/src/side_tables.rs"
+  },
+  "MEM-z06": {
+    "domain": "MEM",
+    "function": "release_freed",
+    "path": "crates/vortex-runtime/src/side_tables.rs"
+  },
+  "MEM-z07": {
+    "domain": "MEM",
+    "function": "acquire_exclusive",
+    "path": "crates/vortex-runtime/src/monitor.rs"
+  },
+  "MEM-z08": {
+    "domain": "MEM",
+    "function": "make_root32",
+    "path": "crates/vortex-runtime/src/caps_ext.rs"
+  },
+  "MEM-z09": {
+    "domain": "MEM",
+    "function": "check32",
+    "path": "crates/vortex-runtime/src/caps_ext.rs"
+  },
+  "MEM-z10": {
+    "domain": "MEM",
+    "function": "attenuate32",
+    "path": "crates/vortex-runtime/src/caps_ext.rs"
+  },
+  "MEM-z11": {
+    "domain": "MEM",
+    "function": "draw",
+    "path": "crates/vortex-runtime/src/eh.rs"
+  },
+  "MEM-z12": {
+    "domain": "MEM",
+    "function": "unwind_to_root",
+    "path": "crates/vortex-runtime/src/eh.rs"
+  },
+  "MEM-z13": {
+    "domain": "MEM",
+    "function": "rewind_applies_inverse_in_reverse_order",
+    "path": "crates/vortex-runtime/src/replay_gc.rs"
+  },
+  "JIT-z07": {
+    "domain": "JIT",
+    "function": "record_field_coaccess",
+    "path": "crates/vortex-t0/src/frames.rs"
+  },
+  "JIT-z08": {
+    "domain": "JIT",
+    "function": "capture_writer",
+    "path": "crates/vortex-t0/src/frames.rs"
+  },
+  "JIT-z09": {
+    "domain": "JIT",
+    "function": "record_coaccess",
+    "path": "crates/vortex-t1/src/profile_ext.rs"
+  },
+  "JIT-z10": {
+    "domain": "JIT",
+    "function": "capture_writer",
+    "path": "crates/vortex-t1/src/profile_ext.rs"
+  },
+  "JIT-z01": {
+    "domain": "JIT",
+    "function": "force_promote",
+    "path": "crates/vortex-tier/src/forcing.rs"
+  },
+  "JIT-z02": {
+    "domain": "JIT",
+    "function": "force_demote",
+    "path": "crates/vortex-tier/src/forcing.rs"
+  },
+  "JIT-z03": {
+    "domain": "JIT",
+    "function": "new",
+    "path": "crates/vortex-tier/src/budget.rs"
+  },
+  "JIT-z04": {
+    "domain": "JIT",
+    "function": "checkpoint",
+    "path": "crates/vortex-tier/src/budget.rs"
+  },
+  "JIT-z05": {
+    "domain": "JIT",
+    "function": "set_deadline_policy",
+    "path": "crates/vortex-tier/src/controller.rs"
+  },
+  "JIT-z06": {
+    "domain": "JIT",
+    "function": "compile_with_checkpoints",
+    "path": "crates/vortex-tier/src/controller.rs"
+  },
+  "IR-z01": {
+    "domain": "IR",
+    "function": "initial",
+    "path": "crates/vortex-ugb/src/redefine.rs"
+  },
+  "IR-z02": {
+    "domain": "IR",
+    "function": "redefine_unit",
+    "path": "crates/vortex-ugb/src/redefine.rs"
+  },
+  "IR-z03": {
+    "domain": "IR",
+    "function": "unit_delta",
+    "path": "crates/vortex-ugb/src/redefine.rs"
+  },
+  "IR-z04": {
+    "domain": "IR",
+    "function": "check_alloc_effect",
+    "path": "crates/vortex-ugb/src/effects.rs"
+  },
+  "IR-z05": {
+    "domain": "IR",
+    "function": "verify_heapless",
+    "path": "crates/vortex-ugb/src/effects.rs"
+  },
+  "IR-z14": {
+    "domain": "IR",
+    "function": "check_one_instr",
+    "path": "crates/vortex-ugb/src/effects.rs"
+  },
+  "IR-z15": {
+    "domain": "IR",
+    "function": "dynamic_opcodes_and_indirect_calls_reject",
+    "path": "crates/vortex-ugb/src/effects.rs"
+  },
+  "IR-z16": {
+    "domain": "IR",
+    "function": "call_targets_must_declare_no_alloc",
+    "path": "crates/vortex-ugb/src/effects.rs"
+  },
+  "IR-z17": {
+    "domain": "IR",
+    "function": "ffi_calls_need_effect_summary",
+    "path": "crates/vortex-ugb/src/effects.rs"
+  },
+  "IR-z18": {
+    "domain": "IR",
+    "function": "preserved_keep_ids_and_inserts_mint_fresh",
+    "path": "crates/vortex-ugb/src/redefine.rs"
+  },
+  "IR-z19": {
+    "domain": "IR",
+    "function": "violations_reject",
+    "path": "crates/vortex-ugb/src/redefine.rs"
   }
 }

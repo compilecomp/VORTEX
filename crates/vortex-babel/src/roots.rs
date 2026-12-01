@@ -327,8 +327,9 @@ enum RootSlot {
     SmallInt(usize),
     /// An exposure cell (cells are roots, design 6.10).
     ExposureCell(u64),
-    /// A foreign-root trace slot (updated via retrace, not directly).
-    Foreign(usize),
+    /// A foreign-root trace contribution (updated via retrace, not
+    /// directly; the index within the trace batch is not needed).
+    Foreign,
     /// A shape's prototype link.
     ShapeProto(usize),
     /// A Python attribute key held by reference.
@@ -476,7 +477,7 @@ impl Vom {
     ) -> VomResult<CollectionReceipt> {
         let mut slots: Vec<RootSlot> = Vec::new();
         let mut raws: Vec<u64> = Vec::new();
-        let mut push_root = |slots: &mut Vec<RootSlot>,
+        let push_root = |slots: &mut Vec<RootSlot>,
                              raws: &mut Vec<u64>,
                              slot: RootSlot,
                              r: VomRef|
@@ -522,8 +523,8 @@ impl Vom {
             raws.push(off);
         }
         let foreign_offsets = self.foreign.borrow_mut().collect_offsets();
-        for (i, off) in foreign_offsets.into_iter().enumerate() {
-            slots.push(RootSlot::Foreign(i));
+        for off in foreign_offsets {
+            slots.push(RootSlot::Foreign);
             raws.push(off);
         }
         let protos: Vec<(usize, VomRef)> = self
@@ -654,7 +655,7 @@ impl Vom {
                 }
                 // Foreign slots update through the trace callback's retrace
                 // pass below; the reconciliation hands it the move map.
-                RootSlot::Foreign(_) => {}
+                RootSlot::Foreign => {}
             }
         }
         self.foreign.borrow_mut().retrace_all(&moved_map);

@@ -88,6 +88,7 @@ pub struct RecordingRun {
 // CEP:COST O(|program|) steps plus O(resident words) per snapshot.
 // CEP:EVIDENCE cargo test -p vortex-chronon
 // CEP:ID: CHRONON-a18
+#[allow(clippy::too_many_arguments)]
 pub fn record_run(
     program: &[(Step, SourcePos)],
     host: HostValues,

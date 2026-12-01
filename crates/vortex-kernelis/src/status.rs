@@ -352,6 +352,7 @@ mod tests {
     // CEP:ASSUMES None.
     // CEP:COST O(codes).
     // CEP:EVIDENCE cargo test -p vortex-kernelis
+    // CEP:ID: KERNELIS-a49
     #[test]
     fn status_codes_are_abi_stable() {
         assert_eq!(Status::Ok.code(), STATUS_OK);

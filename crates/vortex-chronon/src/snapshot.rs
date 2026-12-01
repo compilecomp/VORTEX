@@ -23,9 +23,9 @@
 // CEP:EVIDENCE cargo test -p vortex-chronon
 //! Quiescence snapshot state (design 6.5).
 
+use vortex_nv1::Value;
 use vortex_runtime::heap::Heap;
 use vortex_runtime::trap::RtResult;
-use vortex_nv1::Value;
 
 /// The complete restorable state at a stop-the-world quiescence point
 /// (design 6.5 enumeration).
@@ -38,7 +38,7 @@ pub struct QuiescenceSnapshot {
     /// Heap image: (slot offset, word) pairs over the used span of every
     /// committed region, captured through read_slot.
     pub heap_image: Vec<(usize, u64)>,
-    /// Region allocation cursors (TLAB-carved region state at capture).
+    /// Region allocation cursors of the non-empty regions at capture.
     pub region_tops: Vec<(usize, usize)>,
     /// Per-thread register files (thread id to register words).
     pub registers: std::collections::BTreeMap<u32, Vec<Value>>,
@@ -64,7 +64,8 @@ impl QuiescenceSnapshot {
     /// span and the region allocation cursors, through the runtime heap
     /// read path (design 6.5: COW-mapped regions are the production
     /// mechanism; the model reads slots directly).
-    // CEP:WHAT Walks all regions and captures used-span words and tops.
+    // CEP:WHAT Walks all regions and captures used-span words and
+    //        non-empty region tops.
     // CEP:WHY Design 6.5: the heap image is one half of the enumerated
     //        restorable state; the caller adds the thread and table state
     //        while the world is stopped.
@@ -88,7 +89,9 @@ impl QuiescenceSnapshot {
                 slot += 8;
             }
             if let Some(top) = heap.region_used(index) {
-                snapshot.region_tops.push((index, top));
+                if top > 0 {
+                    snapshot.region_tops.push((index, top));
+                }
             }
             index += 1;
         }
@@ -169,7 +172,9 @@ mod tests {
     #[test]
     fn enumerated_state_is_carried() {
         let mut snapshot = QuiescenceSnapshot::capture(&small_heap());
-        snapshot.registers.insert(1, vec![Value::from_i64(7).expect("int")]);
+        snapshot
+            .registers
+            .insert(1, vec![Value::from_i64(7).expect("int")]);
         snapshot.stacks.insert(1, vec![1, 2, 3]);
         snapshot.tier_states.insert(9, 3);
         snapshot.ic_tables.insert(9, vec![5, 6]);

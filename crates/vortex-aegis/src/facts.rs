@@ -282,7 +282,9 @@ impl FactTable {
             Fact::IvRange { lo, hi, .. } | Fact::ValueRange { lo, hi, .. } if lo > hi => {
                 panic!("aegis invariant: range fact has lo {lo} > hi {hi}");
             }
-            _ => {}
+            _ => {
+                // Only range facts carry an append-time invariant.
+            }
         }
         self.entries.push(FactEntry {
             fact,

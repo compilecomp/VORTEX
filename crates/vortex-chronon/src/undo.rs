@@ -147,7 +147,7 @@ impl UndoLog {
     // CEP:COST O(1) amortized append plus O(1) slot write.
     // CEP:EVIDENCE cargo test -p vortex-chronon
     pub fn record_write(&mut self, heap: &mut Heap, slot: usize, word: u64) -> RtResult<()> {
-        if slot % 8 != 0 {
+        if !slot.is_multiple_of(8) {
             return Err(Trap::BadReference {
                 offset: slot as u64,
             });
@@ -228,10 +228,7 @@ mod tests {
                 },
             ]
         );
-        assert_eq!(
-            undo.barrier_events()[0],
-            BarrierEvent::PreWrite { slot }
-        );
+        assert_eq!(undo.barrier_events()[0], BarrierEvent::PreWrite { slot });
     }
 
     /// rewind_to restores pre-write words in reverse order and truncates
@@ -251,10 +248,7 @@ mod tests {
         assert_eq!(undo.len(), 1);
         assert_eq!(
             undo.barrier_events()[undo.barrier_events().len() - 1],
-            BarrierEvent::Rewind {
-                slot,
-                restored: 2
-            }
+            BarrierEvent::Rewind { slot, restored: 2 }
         );
     }
 

@@ -298,6 +298,9 @@ impl PhoenixRuntime {
     /// at preparation; the version-table flip is one atomic word, and
     /// the map becomes active with the flip (invariant 4).
     // CEP:WHAT Commits a prepared swap.
+    // CEP:WHY Publication is the T1 install-atomicity pattern: the flip
+    //        is one atomic word and the map activates with it.
+    // CEP:STATUS complete
     // CEP:FAILURE UnknownFunction when the table entry vanished.
     // CEP:ASSUMES The plan came from request_swap on this runtime.
     // CEP:COST O(1) flip plus O(|frames|) recount.

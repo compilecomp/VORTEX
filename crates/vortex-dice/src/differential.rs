@@ -21,10 +21,10 @@
 
 use std::collections::{BTreeSet, HashMap};
 
-use vortex_ir::{Effect, EffectSet, FpSet, Graph, Node, NodeId, Op, Type, gvn};
+use vortex_ir::{gvn, Effect, EffectSet, FpSet, Graph, Node, NodeId, Op, Type};
 
+use crate::delta::{compute_node_delta, UnitDiff};
 use crate::depgraph::{DepGraph, Instrumentation, QueryEval, QueryKind};
-use crate::delta::{UnitDiff, compute_node_delta};
 use crate::model::{
     AnchorKey, AnchorMap, ContentKey, FunctionId, InstrId, Role, TrapMap, TrapQual,
 };
@@ -101,21 +101,27 @@ fn mix_header(h: u64, node: &crate::model::DiceNode) -> u64 {
         out = fnv_mix(out, b);
     }
     out = fnv_u64(out, u64::from(crate::model::fp_key(&node.fp)));
-    out = fnv_u64(out, match node.trap {
-        TrapQual::None => 0,
-        TrapQual::MayTrap => 1,
-        TrapQual::NeverTrap => 2,
-    });
+    out = fnv_u64(
+        out,
+        match node.trap {
+            TrapQual::None => 0,
+            TrapQual::MayTrap => 1,
+            TrapQual::NeverTrap => 2,
+        },
+    );
     if let Some(anchor) = node.anchor {
         out = fnv_u64(out, u64::from(anchor.instr.0));
-        out = fnv_u64(out, match anchor.role {
-            Role::Def => 0,
-            Role::Branch => 1,
-            Role::CallSite => 2,
-            Role::AllocSite => 3,
-            Role::StatePhi => 4,
-            Role::Guard => 5,
-        });
+        out = fnv_u64(
+            out,
+            match anchor.role {
+                Role::Def => 0,
+                Role::Branch => 1,
+                Role::CallSite => 2,
+                Role::AllocSite => 3,
+                Role::StatePhi => 4,
+                Role::Guard => 5,
+            },
+        );
     }
     out
 }
@@ -298,9 +304,9 @@ fn build_scenario_graph(n: usize, first_const: u64, tail_const: Option<u64>) -> 
     let mut last_pure = NodeId(1);
     for i in 1..=n {
         let (op, data): (Op, Vec<NodeId>) = if i == 1 {
-            (Op::ConstInt(first_const), Vec::new())
+            (Op::ConstInt(first_const as i64), Vec::new())
         } else if i % 2 == 0 {
-            (Op::ConstInt(i as u64), Vec::new())
+            (Op::ConstInt(i as i64), Vec::new())
         } else {
             (Op::IAdd, vec![NodeId(i - 1), NodeId(i - 2)])
         };
@@ -362,7 +368,7 @@ fn build_scenario_graph(n: usize, first_const: u64, tail_const: Option<u64>) -> 
     );
     if let Some(v) = tail_const {
         let tail = graph.insert(Node {
-            op: Op::ConstInt(v),
+            op: Op::ConstInt(v as i64),
             ty: Type::Int64,
             data: Vec::new(),
             ctrl: Vec::new(),
@@ -394,14 +400,18 @@ fn build_scenario_graph(n: usize, first_const: u64, tail_const: Option<u64>) -> 
 // CEP:EVIDENCE cargo test -p vortex-dice
 // CEP:ID: DICE-a39
 fn run_scenario(scenario: usize, seed: u64) -> Result<(), String> {
-    let retype = scenario % 2 == 0;
+    let retype = scenario.is_multiple_of(2);
     let n = if retype {
         11 + (scenario / 2) % 6 * 4
     } else {
         13 + (scenario / 2) % 5 * 4
     };
     let (base_graph, base_anchors) = build_scenario_graph(n, 1, None);
-    let (after_graph, after_anchors) = build_scenario_graph(n, if retype { 100 } else { 1 }, if retype { None } else { Some(999) });
+    let (after_graph, after_anchors) = build_scenario_graph(
+        n,
+        if retype { 100 } else { 1 },
+        if retype { None } else { Some(999) },
+    );
 
     let mut ctx_a = crate::model::SessionContext::new(seed + scenario as u64);
     let mut store_a = FunctionStore::new(FunctionId(1));
@@ -549,6 +559,7 @@ fn run_scenario(scenario: usize, seed: u64) -> Result<(), String> {
 // CEP:ASSUMES The evaluator runs against the store's current state.
 // CEP:COST O(|visible|^2).
 // CEP:EVIDENCE cargo test -p vortex-dice
+// CEP:ID: DICE-a53
 fn query_digests(store: &FunctionStore, visible: &BTreeSet<NodeId>) -> BTreeSet<u64> {
     let mut graph = DepGraph::default();
     for id in visible {
@@ -630,7 +641,9 @@ pub fn run_differential(scenarios: usize, seed: u64) -> DifferentialReport {
     for scenario in 0..scenarios {
         match run_scenario(scenario, seed) {
             Ok(()) => report.matched += 1,
-            Err(detail) => report.mismatches.push(format!("scenario {scenario}: {detail}")),
+            Err(detail) => report
+                .mismatches
+                .push(format!("scenario {scenario}: {detail}")),
         }
     }
     report
