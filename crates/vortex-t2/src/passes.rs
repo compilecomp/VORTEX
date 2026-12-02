@@ -321,7 +321,6 @@ pub fn dead_code(graph: &mut vortex_ir::Graph) -> usize {
     killed
 }
 
-
 /// The value kind of a folded FP node.
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum FpValue {
@@ -353,10 +352,7 @@ pub fn fold_fp_constants(graph: &mut vortex_ir::Graph) -> usize {
         };
         let pair: Option<(f64, f64)> = match (&node.op, node.data.as_slice()) {
             (Op::FAdd | Op::FSub | Op::FMul | Op::FDiv | Op::FCmp(_), [a, b]) => {
-                match (
-                    graph.node(*a).map(|n| &n.op),
-                    graph.node(*b).map(|n| &n.op),
-                ) {
+                match (graph.node(*a).map(|n| &n.op), graph.node(*b).map(|n| &n.op)) {
                     (Some(Op::ConstFloat(x)), Some(Op::ConstFloat(y))) => Some((*x, *y)),
                     _ => None,
                 }
@@ -368,12 +364,9 @@ pub fn fold_fp_constants(graph: &mut vortex_ir::Graph) -> usize {
         };
         let decision = match node.op {
             Op::FAdd | Op::FSub | Op::FMul | Op::FDiv => {
-                vortex_ir::fold_fp::fold_f64_binop(node.op, node.fp, x, y)
-                    .map(FpValue::Float)
+                vortex_ir::fold_fp::fold_f64_binop(node.op, node.fp, x, y).map(FpValue::Float)
             }
-            Op::FCmp(order) => {
-                vortex_ir::fold_fp::fold_fcmp(order, x, y).map(FpValue::Int)
-            }
+            Op::FCmp(order) => vortex_ir::fold_fp::fold_fcmp(order, x, y).map(FpValue::Int),
             _ => None,
         };
         let Some(value) = decision else {

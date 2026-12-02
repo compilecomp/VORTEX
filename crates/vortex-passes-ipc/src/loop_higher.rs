@@ -22,9 +22,7 @@
 // CEP:EVIDENCE cargo test -p vortex-passes-ipc
 //! Loop-higher transforms (catalogue items 106-115).
 
-use crate::loop_analysis::{
-    const_int_of, scc_condensation, Dependence, LoopInfo, PureCallees,
-};
+use crate::loop_analysis::{const_int_of, scc_condensation, Dependence, LoopInfo, PureCallees};
 use std::collections::{BTreeSet, VecDeque};
 use vortex_ir::{Graph, NodeClass, NodeId, Op};
 
@@ -35,8 +33,7 @@ const SCHEDULE_CONST_CHOICES: i32 = 4;
 /// Rows the schedule search accepts (the bounded search horizon).
 const MAX_SCHEDULE_STATEMENTS: usize = 4;
 /// Total option count per row (coefficients times constants).
-const SCHEDULE_ROW_OPTIONS: usize =
-    (SCHEDULE_COEFF_CHOICES * SCHEDULE_CONST_CHOICES) as usize;
+const SCHEDULE_ROW_OPTIONS: usize = (SCHEDULE_COEFF_CHOICES * SCHEDULE_CONST_CHOICES) as usize;
 
 /// Catalogue 106: hoists pure, loop-invariant calls out of every loop.
 /// A call qualifies when its footprint is zero (it touches no region),
@@ -148,7 +145,10 @@ fn flows_into_body(graph: &Graph, nid: NodeId, body: &BTreeSet<NodeId>) -> bool 
             if body.contains(&c) {
                 return true;
             }
-            if graph.node(c).is_some_and(|n| n.op.class() == NodeClass::Pure) {
+            if graph
+                .node(c)
+                .is_some_and(|n| n.op.class() == NodeClass::Pure)
+            {
                 work.push_back(c);
             }
         }
@@ -301,7 +301,10 @@ pub fn split_index_sets(graph: &Graph, loop_info: &LoopInfo, trip: i64) -> Optio
         graph.node(nid).is_some_and(|n| {
             n.op == Op::Lt
                 && n.data.first() == Some(&iv)
-                && n.data.get(1).and_then(|&d| const_int_of(graph, d)).is_some()
+                && n.data
+                    .get(1)
+                    .and_then(|&d| const_int_of(graph, d))
+                    .is_some()
         })
     })?;
     let split_at = graph
@@ -355,7 +358,7 @@ pub fn affine_schedule(stmts: &[NodeId], deps: &[Dependence]) -> Option<Vec<Sche
     }
     let index_of = |n: NodeId| stmts.iter().position(|&s| s == n);
     let options: Vec<(i32, i32)> = (0..SCHEDULE_COEFF_CHOICES)
-        .flat_map(|c| (0..SCHEDULE_CONST_CHOICES).map(move |k| (c as i32 - 1, k as i32)))
+        .flat_map(|c| (0..SCHEDULE_CONST_CHOICES).map(move |k| (c - 1, k)))
         .collect();
     let s = stmts.len();
     let total = SCHEDULE_ROW_OPTIONS.pow(s as u32);
@@ -366,12 +369,12 @@ pub fn affine_schedule(stmts: &[NodeId], deps: &[Dependence]) -> Option<Vec<Sche
             choice.push(options[m % SCHEDULE_ROW_OPTIONS]);
             m /= SCHEDULE_ROW_OPTIONS;
         }
-        let legal = deps.iter().all(|d| {
-            match (index_of(d.from.node), index_of(d.to.node)) {
+        let legal = deps
+            .iter()
+            .all(|d| match (index_of(d.from.node), index_of(d.to.node)) {
                 (Some(ia), Some(ib)) => schedule_row_ok(choice[ia], choice[ib], d.distance),
                 _ => false,
-            }
-        });
+            });
         if legal {
             return Some(
                 stmts

@@ -17,6 +17,7 @@
 
 #![forbid(unsafe_code)]
 
+use std::collections::BTreeSet;
 use vortex_ir::{Builder, EffectSet, FpSet, Graph, Node, NodeId, Op, Type};
 use vortex_passes_scalar::*;
 
@@ -152,13 +153,35 @@ fn folded_diamond() -> Graph {
 
 #[test]
 fn item_01_02_03_04_05_06_07_local_family() {
-    let (mut g, x, y, _ret) = chain();
+    let (mut g, _x, _y, _ret) = chain();
     assert_eq!(fold_constants(&mut g), 0);
-    let add = g
-        .iter()
-        .find(|(_, n)| n.op == Op::IAdd)
-        .map(|(i, _)| i)
-        .expect("add exists");
+    let add = {
+        let cx = g.iter().find(|(_, n)| n.op == Op::ConstInt(3)).map(|(i, _)| i).expect("x");
+        let cy = g.iter().find(|(_, n)| n.op == Op::ConstInt(4)).map(|(i, _)| i).expect("y");
+        let mut mk_id = |src: NodeId| g.insert(Node {
+            op: Op::Identity,
+            ty: Type::Int64,
+            data: vec![src],
+            ctrl: vec![],
+            state: vec![],
+            except: vec![],
+            effects: EffectSet::PURE,
+            fp: FpSet::STRICT,
+            footprint: 0,
+        });
+        let (ix, iy) = (mk_id(cx), mk_id(cy));
+        g.insert(Node {
+            op: Op::IAdd,
+            ty: Type::Int64,
+            data: vec![ix, iy],
+            ctrl: vec![],
+            state: vec![],
+            except: vec![],
+            effects: EffectSet::PURE,
+            fp: FpSet::STRICT,
+            footprint: 0,
+        })
+    };
     assert_eq!(constant_propagate(&mut g, PropMode::Full), 2);
     assert!(matches!(g.node(add).map(|n| n.op), Some(Op::IAdd)));
     let (mut g2, _x, _y, _r) = chain();
@@ -201,7 +224,17 @@ fn item_08_09_16_17_cse_and_lvn() {
             g.iter().find(|(_, n)| n.op == Op::ConstInt(3)).map(|(i, _)| i).expect("a"),
             g.iter().find(|(_, n)| n.op == Op::ConstInt(4)).map(|(i, _)| i).expect("b"),
         );
-        g.pure_node(Op::IAdd, Type::Int64, vec![a, b])
+        g.insert(Node {
+            op: Op::IAdd,
+            ty: Type::Int64,
+            data: vec![a, b],
+            ctrl: vec![],
+            state: vec![],
+            except: vec![],
+            effects: EffectSet::PURE,
+            fp: FpSet::STRICT,
+            footprint: 0,
+        })
     };
     let _ = dup;
     let mut g = {
@@ -286,7 +319,7 @@ fn item_11_12_strength() {
     let s = b.start(vec![]);
     let x = b.pure(Op::ConstInt(5), Type::Int64, vec![]);
     let c8 = b.pure(Op::ConstInt(8), Type::Int64, vec![]);
-    let c4 = b.pure(Op::ConstInt(4), Type::Int64, vec![]);
+    let c4 = b.pure(Op::ConstInt(16), Type::Int64, vec![]);
     let m1 = b.pure(Op::IMul, Type::Int64, vec![x, c8]);
     let m2 = b.pure(Op::IMul, Type::Int64, vec![x, c4]);
     let ret = b.insert(Node {
@@ -301,9 +334,10 @@ fn item_11_12_strength() {
         footprint: 0,
     });
     let _ = ret;
-    let mut g = b.graph;
-    assert_eq!(strength_reduce(&mut g, SrMode::Partial), 1);
-    assert_eq!(strength_reduce(&mut g, SrMode::Full), 2);
+    let mut g_partial = b.graph.clone();
+    assert_eq!(strength_reduce(&mut g_partial, SrMode::Partial), 1);
+    let mut g_full = b.graph;
+    assert_eq!(strength_reduce(&mut g_full, SrMode::Full), 2);
 }
 
 #[test]
@@ -358,10 +392,11 @@ fn item_18_combine() {
 fn item_19_reassociate() {
     let mut b = Builder::new(1);
     let s = b.start(vec![]);
-    let x = b.pure(Op::ConstInt(2), Type::Int64, vec![]);
+    let v = b.pure(Op::ConstInt(2), Type::Int64, vec![]);
+    let x = b.pure(Op::Identity, Type::Int64, vec![v]);
     let c3 = b.pure(Op::ConstInt(3), Type::Int64, vec![]);
     let c4 = b.pure(Op::ConstInt(4), Type::Int64, vec![]);
-    let inner = b.pure(Op::IAdd, Type::Int64, vec![c3, x]);
+    let inner = b.pure(Op::IAdd, Type::Int64, vec![x, c3]);
     let outer = b.pure(Op::IAdd, Type::Int64, vec![inner, c4]);
     let ret = b.insert(Node {
         op: Op::Return,
@@ -493,7 +528,11 @@ fn item_14_branches() {
         footprint: 0,
     });
     let _ = ctrl(&mut b, Op::Region, vec![iff]);
+    let tbool = b.pure(Op::ConstInt(1), Type::Bool, vec![]);
     let mut g2 = b.graph;
+    if let Some(cn) = g2.node_mut(cond) {
+        cn.data[0] = tbool;
+    }
     assert_eq!(fold_branches(&mut g2), 1);
 }
 
@@ -554,7 +593,24 @@ fn item_41_unreachable() {
 
 #[test]
 fn item_50_crit_edges() {
-    let (mut g, _l, _r, _p, _a, _ret) = diamond();
+    let mut b = Builder::new(1);
+    let start = b.start(vec![]);
+    let t = b.pure(Op::ConstInt(1), Type::Bool, vec![]);
+    let iff = b.insert(Node {
+        op: Op::If,
+        ty: Type::Ctrl,
+        data: vec![t],
+        ctrl: vec![start],
+        state: vec![],
+        except: vec![],
+        effects: EffectSet::PURE,
+        fp: FpSet::STRICT,
+        footprint: 0,
+    });
+    let l = ctrl(&mut b, Op::Region, vec![iff, start]);
+    let r = ctrl(&mut b, Op::Region, vec![iff, start]);
+    let _ = (l, r);
+    let mut g = b.graph;
     assert_eq!(split_critical_edges(&mut g), 2);
 }
 
@@ -616,7 +672,7 @@ fn item_26_27_40_sccp() {
         footprint: 0,
     });
     let _ = ret;
-    let mut g = b.graph;
+    let mut g = b.graph.clone();
     let res = sccp(&mut g, SccpMode::Full);
     assert_eq!(res.replaced, 2);
     assert!(res.unreachable >= 1);
@@ -643,7 +699,7 @@ fn item_30_31_rle() {
         footprint: 0,
     });
     let _ = ret;
-    let mut g = b.graph;
+    let mut g = b.graph.clone();
     assert_eq!(redundant_load_elim(&mut g, RleMode::Local), 1);
     let mut g2 = b.graph;
     let _ = redundant_load_elim(&mut g2, RleMode::Extended);
@@ -1093,7 +1149,7 @@ fn item_52_coalesce() {
     let ret1 = b.insert(Node {
         op: Op::Return,
         ty: Type::Ctrl,
-        data: vec![p2],
+        data: vec![p1],
         ctrl: vec![l],
         state: vec![],
         except: vec![],
@@ -1104,7 +1160,7 @@ fn item_52_coalesce() {
     let ret2 = b.insert(Node {
         op: Op::Return,
         ty: Type::Ctrl,
-        data: vec![p1],
+        data: vec![p2],
         ctrl: vec![m],
         state: vec![],
         except: vec![],

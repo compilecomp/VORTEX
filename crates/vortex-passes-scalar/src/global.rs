@@ -191,10 +191,9 @@ fn reach_set(graph: &Graph, val: &BTreeMap<NodeId, SccpValue>) -> BTreeSet<NodeI
 // CEP:ID: JIT-a105
 pub fn sccp(graph: &mut Graph, mode: SccpMode) -> SccpResult {
     let mut val: BTreeMap<NodeId, SccpValue> = BTreeMap::new();
-    let mut reach: BTreeSet<NodeId> = BTreeSet::new();
+    let mut reach = reach_set(graph, &val);
     let rounds = if mode == SccpMode::Partial { 3 } else { 8 };
     for _ in 0..rounds {
-        reach = reach_set(graph, &val);
         let mut changed = false;
         let ids: Vec<NodeId> = graph.iter().map(|(id, _)| id).collect();
         for id in ids {
@@ -207,17 +206,22 @@ pub fn sccp(graph: &mut Graph, mode: SccpMode) -> SccpResult {
         if !changed {
             break;
         }
+        reach = reach_set(graph, &val);
     }
     reach = reach_set(graph, &val);
     let mut replaced = 0usize;
     let ids: Vec<NodeId> = graph.iter().map(|(id, _)| id).collect();
-    for id in ids {
+    for &id in ids.iter() {
         let Some(SccpValue::Const(c)) = val.get(&id).copied() else { continue };
         let (op, cls) = match graph.node(id) {
             Some(n) => (n.op, n.op.class()),
             None => continue,
         };
-        if op == Op::ConstInt || cls != NodeClass::Pure || op == Op::Phi || op == Op::Identity {
+        if matches!(op, Op::ConstInt(_))
+            || cls != NodeClass::Pure
+            || op == Op::Phi
+            || op == Op::Identity
+        {
             continue;
         }
         if mode == SccpMode::Partial
@@ -301,7 +305,7 @@ pub fn redundant_load_elim(graph: &mut Graph, mode: RleMode) -> usize {
                 let addr = graph.node(cur).and_then(|n| n.data.first().copied());
                 if let Some(addr) = addr {
                     if let Some(prev) = map.get(&addr).copied() {
-                        eliminated += crate::util::rewrite_inputs(graph, cur, prev);
+                        eliminated += crate::surgery::rewrite_inputs(graph, cur, prev);
                         let pred = state_pred(graph, cur, r);
                         if let Some(pred) = pred {
                             bypass_state(graph, cur, r, pred);

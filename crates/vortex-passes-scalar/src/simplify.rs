@@ -200,16 +200,23 @@ fn sweep(graph: &mut Graph, rule: impl Fn(&Graph, NodeId) -> Option<Plan>) -> us
 // CEP:EVIDENCE cargo test -p vortex-passes-scalar
 pub fn peephole(graph: &mut Graph) -> usize {
     sweep(graph, |g, id| {
+        let n = g.node(id)?;
+        if n.op.class() != NodeClass::Pure || is_husk(g, id) {
+            return None;
+        }
+        if n.op == Op::Not {
+            let a = *n.data.first()?;
+            return match g.node(a).map(|inner| (inner.op, inner.data.first().copied())) {
+                Some((Op::Not, Some(x))) => Some(Plan::Id(x)),
+                _ => None,
+            };
+        }
         let (op, a, b) = bin(g, id)?;
         match op {
             Op::Eq if a == b => Some(Plan::Const(1)),
             Op::Lt if a == b => Some(Plan::Const(0)),
             Op::ISub | Op::IXor if a == b => Some(Plan::Const(0)),
             Op::IAnd | Op::IOr if a == b => Some(Plan::Id(a)),
-            Op::Not => match g.node(a).map(|n| (n.op, n.data.first().copied())) {
-                Some((Op::Not, Some(x))) => Some(Plan::Id(x)),
-                _ => None,
-            },
             Op::IXor => {
                 let inner = g.node(a).filter(|n| n.op == Op::IXor && n.data.len() == 2);
                 match inner.map(|n| (n.data[0], n.data[1])) {

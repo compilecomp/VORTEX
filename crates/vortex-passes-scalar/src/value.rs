@@ -77,7 +77,7 @@ fn merge_ops(graph: &mut Graph, node_gate: impl Fn(&Graph, NodeId) -> bool, op_g
     }
     let mut merged = 0;
     for (dup, leader) in dups {
-        merged += rewrite_inputs(graph, dup, leader);
+        rewrite_inputs(graph, dup, leader);
         blank(graph, dup);
         merged += 1;
     }
@@ -139,7 +139,7 @@ pub fn reassociate(graph: &mut Graph) -> usize {
             if ca.is_some() && cb.is_none() {
                 Some((vec![b, a], None))
             } else if let (Some(inner_op), Some(c1), Some(c2)) =
-                (graph.node(a).map(|x| x.op), const_of(graph, a), cb)
+                (graph.node(a).map(|x| x.op), inner_const_of(graph, a), cb)
             {
                 if inner_op == n.op {
                     let combined = if n.op == Op::IAdd {
@@ -169,6 +169,22 @@ pub fn reassociate(graph: &mut Graph) -> usize {
         }
     }
     applied
+}
+
+/// The constant operand value of an inner binary node, if either side is constant.
+// CEP:WHAT Reads the constant side of a nested operand node.
+// CEP:WHY Reassociation matches (x op c1) op c2 through this reader.
+// CEP:STATUS complete
+// CEP:FAILURE None when neither side is constant or the node is not binary.
+// CEP:ASSUMES None.
+// CEP:COST O(1).
+// CEP:EVIDENCE cargo test -p vortex-passes-scalar
+fn inner_const_of(graph: &Graph, id: NodeId) -> Option<i64> {
+    let n = graph.node(id)?;
+    if n.data.len() != 2 {
+        return None;
+    }
+    const_of(graph, n.data[0]).or_else(|| const_of(graph, n.data[1]))
 }
 
 /// The non-constant operand of an inner constant-pair node.

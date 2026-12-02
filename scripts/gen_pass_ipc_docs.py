@@ -113,11 +113,14 @@ def function_name(lines, idx):
 def collect():
     rows = {}
     d = os.path.join(CRATE, "src")
-    for name in sorted(os.listdir(d)):
-        if not name.endswith(".rs"):
-            continue
-        path = os.path.join(d, name)
-        rel = "crates/vortex-passes-ipc/src/%s" % name
+    files = []
+    for dirpath, _dirs, names in os.walk(d):
+        for name in names:
+            if name.endswith(".rs"):
+                files.append(os.path.join(dirpath, name))
+    for path in sorted(files):
+        rel = "crates/vortex-passes-ipc/src/%s" % (
+            os.path.relpath(path, d).replace(os.sep, "/"),)
         with open(path, encoding="utf-8") as f:
             lines = f.read().splitlines()
         for i, line in enumerate(lines):

@@ -20,12 +20,12 @@
 // CEP:EVIDENCE cargo test -p vortex-passes-ipc
 //! Whole-program transforms (catalogue items 139-150).
 
-use std::collections::{BTreeMap, BTreeSet};
-use crate::interprocedural::{
-    devirtualize, interprocedural_dce, ipcp, specialize_function, vti_types,
-    ClassHierarchy, IpcpResult, Module, SpecializationSpec,
-};
 use crate::interprocedural::memory::escape_analysis;
+use crate::interprocedural::{
+    devirtualize, interprocedural_dce, ipcp, specialize_function, vti_types, ClassHierarchy,
+    IpcpResult, Module, SpecializationSpec,
+};
+use std::collections::{BTreeMap, BTreeSet};
 use vortex_ir::{EffectSet, FpSet, Graph, Node, NodeClass, NodeId, Op, Type};
 
 /// Catalogue 139: partial evaluation. Specializes the given call sites
@@ -97,15 +97,18 @@ fn const_int_payload(n: &Node) -> Option<i64> {
 // CEP:EVIDENCE cargo test -p vortex-passes-ipc
 fn fold_const_pairs(graph: &mut Graph) -> usize {
     let ids: Vec<NodeId> = graph.iter().map(|(id, _)| id).collect();
-    let plan: Vec<(NodeId, i64)> = ids.into_iter().filter_map(|id| {
-        let n = graph.node(id)?;
-        if n.op.class() != NodeClass::Pure || n.data.len() != 2 {
-            return None;
-        }
-        let a = graph.node(n.data[0]).and_then(const_int_payload)?;
-        let b = graph.node(n.data[1]).and_then(const_int_payload)?;
-        fold_one(n.op, a, b).map(|v| (id, v))
-    }).collect();
+    let plan: Vec<(NodeId, i64)> = ids
+        .into_iter()
+        .filter_map(|id| {
+            let n = graph.node(id)?;
+            if n.op.class() != NodeClass::Pure || n.data.len() != 2 {
+                return None;
+            }
+            let a = graph.node(n.data[0]).and_then(const_int_payload)?;
+            let b = graph.node(n.data[1]).and_then(const_int_payload)?;
+            fold_one(n.op, a, b).map(|v| (id, v))
+        })
+        .collect();
     let mut folded = 0usize;
     for (id, v) in plan {
         if let Some(n) = graph.node_mut(id) {
@@ -148,19 +151,26 @@ fn fold_one(op: Op, a: i64, b: i64) -> Option<i64> {
 // CEP:FAILURE No matching operand shape leaves the node untouched.
 // CEP:ASSUMES None.
 // CEP:COST O(|N|).
+// CEP:ID: CS-a30
 // CEP:EVIDENCE cargo test -p vortex-passes-ipc
 fn algebraic_identities(graph: &mut Graph) -> usize {
     let ids: Vec<NodeId> = graph.iter().map(|(id, _)| id).collect();
-    let plan: Vec<(NodeId, Option<NodeId>)> = ids.into_iter().filter_map(|id| {
-        let n = graph.node(id)?;
-        if n.op.class() != NodeClass::Pure || n.data.len() != 2 {
-            return None;
-        }
-        let is_const = |i: usize, v: i64| {
-            graph.node(n.data[i]).and_then(const_int_payload).is_some_and(|c| c == v)
-        };
-        simplify_one(n.op, &n.data, &is_const).map(|src| (id, src))
-    }).collect();
+    let plan: Vec<(NodeId, Option<NodeId>)> = ids
+        .into_iter()
+        .filter_map(|id| {
+            let n = graph.node(id)?;
+            if n.op.class() != NodeClass::Pure || n.data.len() != 2 {
+                return None;
+            }
+            let is_const = |i: usize, v: i64| {
+                graph
+                    .node(n.data[i])
+                    .and_then(const_int_payload)
+                    .is_some_and(|c| c == v)
+            };
+            simplify_one(n.op, &n.data, &is_const).map(|src| (id, src))
+        })
+        .collect();
     let mut applied = 0usize;
     for (id, src) in plan {
         if let Some(n) = graph.node_mut(id) {
@@ -236,9 +246,7 @@ pub fn argument_specialization(
 ) -> Vec<(usize, usize)> {
     requests
         .iter()
-        .filter_map(|&(f, ref spec)| {
-            specialize_function(module, f, spec).ok().map(|c| (f, c))
-        })
+        .filter_map(|&(f, ref spec)| specialize_function(module, f, spec).ok().map(|c| (f, c)))
         .collect()
 }
 
@@ -306,7 +314,10 @@ pub fn rvo_plan(module: &Module) -> Vec<RvoPlan> {
 pub fn cross_module_inline(
     module: &mut Module,
     size_threshold: usize,
-) -> (crate::interprocedural::InlineReport, Vec<crate::interprocedural::PartialInlinePlan>) {
+) -> (
+    crate::interprocedural::InlineReport,
+    Vec<crate::interprocedural::PartialInlinePlan>,
+) {
     crate::interprocedural::inline_sites(module, size_threshold)
 }
 
@@ -347,7 +358,9 @@ pub fn whole_program_devirt(
         };
         let mut targets: BTreeSet<usize> = BTreeSet::new();
         for &c in types {
-            targets.extend(crate::interprocedural::rta_targets(hier, c, method, allocated));
+            targets.extend(crate::interprocedural::rta_targets(
+                hier, c, method, allocated,
+            ));
         }
         candidates.insert(site.node, targets);
     }
@@ -400,13 +413,11 @@ pub fn sccp_interprocedural(
         let arity = fh
             .graph
             .iter()
-            .filter(|(_, n)| {
-                n.op == Op::TupleExtract && n.data.first() == Some(&start)
-            })
+            .filter(|(_, n)| n.op == Op::TupleExtract && n.data.first() == Some(&start))
             .count();
         let mut args: Vec<Option<i64>> = vec![None; arity];
-        for i in 0..arity {
-            args[i] = match lattice.lattice.get(&(f, i)) {
+        for (i, slot) in args.iter_mut().enumerate() {
+            *slot = match lattice.lattice.get(&(f, i)) {
                 Some(crate::interprocedural::LatticeCell::Const(v)) => Some(*v),
                 _ => None,
             };
@@ -463,9 +474,7 @@ pub fn sccp_interprocedural(
                 .graph
                 .consumers(site_node)
                 .into_iter()
-                .filter(|(_, slot)| {
-                    matches!(slot, vortex_ir::EdgeSlot::Data)
-                })
+                .filter(|(_, slot)| matches!(slot, vortex_ir::EdgeSlot::Data))
                 .map(|(cid, _)| cid)
                 .collect();
             for cid in consumers {
@@ -507,14 +516,12 @@ fn eval_const(
         return Some(v);
     }
     if n.op == Op::TupleExtract && n.data.first() == Some(&start) && n.data.len() == 2 {
-        let i = usize::try_from(match graph.node(n.data[1]) {
-            Some(sn) => match sn.op {
-                Op::ConstInt(v) => v,
-                _ => return None,
-            },
-            None => return None,
-        })
-        .ok()?;
+        let sn = graph.node(n.data[1])?;
+        let v = match sn.op {
+            Op::ConstInt(v) => v,
+            _ => return None,
+        };
+        let i = usize::try_from(v).ok()?;
         return args.get(i).copied().flatten();
     }
     let a = eval_const(graph, start, *n.data.first()?, args)?;
@@ -691,9 +698,7 @@ pub struct SpecDevirtPlan {
 // CEP:COST O(sites).
 // CEP:ID: JIT-a192
 // CEP:EVIDENCE cargo test -p vortex-passes-ipc
-pub fn speculative_devirt_plan(
-    bias: &BTreeMap<NodeId, (f64, usize, u32)>,
-) -> Vec<SpecDevirtPlan> {
+pub fn speculative_devirt_plan(bias: &BTreeMap<NodeId, (f64, usize, u32)>) -> Vec<SpecDevirtPlan> {
     bias.iter()
         .filter(|(_, (b, _, _))| *b >= 0.9)
         .map(|(&site, (_, target, guard))| SpecDevirtPlan {

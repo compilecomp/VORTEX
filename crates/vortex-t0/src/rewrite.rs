@@ -295,6 +295,7 @@ impl Rewriter {
             }
             pos += size;
         }
+        let patched = main_patches.len() + super_patches.len();
         if !main_patches.is_empty() {
             if let Some(m) = interp.program.methods.get_mut(method as usize) {
                 for (at, bytes) in main_patches {
@@ -311,7 +312,7 @@ impl Rewriter {
                 }
             }
         }
-        main_patches.len() + super_patches.len()
+        patched
     }
 
     /// Rule 4: the second of two identical MULs becomes MOV plus padding.

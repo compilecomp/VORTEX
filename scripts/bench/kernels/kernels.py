@@ -7,6 +7,7 @@
 # CEP:ASSUMES CPython 3.12; IEEE-754 binary64 floats; int is arbitrary precision.
 # CEP:COST O(kernel work).
 # CEP:EVIDENCE docs/audit/benchmark_raw.json
+import math
 import sys
 
 PARSE_MASK = (1 << 43) - 1
@@ -49,8 +50,12 @@ def kmandel():
     s = 0.0
     for py in range(600):
         for px in range(800):
-            cx = (px - 400) / 200.0 - 0.5
-            cy = (py - 300) / 200.0
+            # window fully inside the main cardioid (x/1200 - 0.15,
+            # y/1200): max |zr|+|zi| stays <= 0.52 even at 10000
+            # iterations, so the fixed 100-iteration orbit provably
+            # never overflows and the checksum is finite.
+            cx = (px - 400) / 1200.0 - 0.15
+            cy = (py - 300) / 1200.0
             zr = zi = 0.0
             for _ in range(100):
                 t = zr * zr - zi * zi + cx
@@ -83,7 +88,10 @@ def knbody():
                     continue
                 dx = x[j] - x[i]; dy = y[j] - y[i]; dz = z[j] - z[i]
                 d2 = dx * dx + dy * dy + dz * dz + 1e-9
-                inv = 1.0 / d2 ** 0.5
+                # math.sqrt (correctly rounded) not ** 0.5 (pow, 1-ulp
+                # drift): the C/Ruby/Rust baselines all use libm sqrt and
+                # the checksums must match bit for bit.
+                inv = 1.0 / math.sqrt(d2)
                 mag = m[j] * inv * inv * inv
                 bix += dx * mag; biy += dy * mag; biz += dz * mag
             vx[i] += 0.01 * bix; vy[i] += 0.01 * biy; vz[i] += 0.01 * biz
@@ -94,7 +102,7 @@ def knbody():
         e += 0.5 * m[i] * (vx[i] * vx[i] + vy[i] * vy[i] + vz[i] * vz[i])
         for j in range(i + 1, 5):
             dx = x[j] - x[i]; dy = y[j] - y[i]; dz = z[j] - z[i]
-            e -= (m[i] * m[j]) / (dx * dx + dy * dy + dz * dz) ** 0.5
+            e -= (m[i] * m[j]) / math.sqrt(dx * dx + dy * dy + dz * dz)
     return e
 
 def kmatmul():

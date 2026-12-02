@@ -36,6 +36,43 @@ pub mod ssa;
 pub mod surgery;
 pub mod value;
 
+// Stable crate surface: every catalogue pass and its strategy/result
+// types are re-exported at the crate root, mirroring the sibling pass
+// crates, so consumers glob-import one family.
+pub use aggressive_dce::{AdceResult, aggressive_dce};
+pub use analyses::{
+    available_expressions, control_dependence, live_variables, phi_placement, post_dominators,
+};
+pub use eval::{cast_const, const_f64, const_of, eval_binary, eval_unary};
+pub use flow::{
+    dead_store_elim, eliminate_unreachable, fold_branches, split_critical_edges, DseMode,
+    tail_call_sites,
+};
+pub use global::{
+    global_value_number, redundant_load_elim, sccp, RleMode, SccpMode, SccpResult, SccpValue,
+};
+pub use hoisting::{hoist_candidates, HoistCandidate};
+pub use local::{
+    compact, constant_propagate, copy_propagate, dead_code_elim, fold_constants, kept_ids,
+    CopyMode, DceMode, PropMode,
+};
+pub use motion::{partial_code_motion, MotionOutcome};
+pub use redundancy::{lazy_motion_plan, pre_eliminate, LcmPlacement};
+pub use simplify::{
+    algebraic_simplify, bitwise_identity, combine_pairs, eliminate_ext_casts, lower_mul_const,
+    peephole, strength_reduce, SrMode,
+};
+pub use sinking::{sink_candidates, SinkCandidate};
+pub use ssa::{
+    coalesce_phi_webs, forward_copies, optimize_phis, out_of_ssa, split_live_ranges, ssi_rename,
+    CoalesceOutcome, OutOfSsaOutcome,
+};
+pub use surgery::{
+    blank, bypass_state, ensure_const_int, insert_identity, insert_leaf, is_husk, resolve_copy,
+    rewrite_inputs, rewrite_inputs_except, state_pred, state_succs,
+};
+pub use value::{common_subexpr_elim, flag_eliminate, reassociate, CseMode};
+
 /// Typed failure values of the scalar catalogue pass family (Law 6).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PassError {

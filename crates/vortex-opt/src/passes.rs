@@ -14,7 +14,7 @@
 // CEP:EVIDENCE cargo test -p vortex-opt
 //! ET-SoN passes (optimization catalog items 1, 6, 10, 11, 22).
 
-use vortex_ir::{fold_fp, FpSet, Graph, Node, NodeId, Op};
+use vortex_ir::{fold_fp, Graph, Node, NodeId, Op};
 
 /// Counters from one pipeline run.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -277,7 +277,6 @@ pub fn dead_code_elim(graph: &mut Graph) -> usize {
     }
     removed
 }
-
 
 /// The folded value kind of an FP constant fold.
 #[derive(Debug, Clone, Copy, PartialEq)]

@@ -306,7 +306,11 @@ pub fn perform_inline(module: &mut Module, site: &CallSite) -> Result<InlineStat
     if caller.graph.region_classes + callee_graph.region_classes > MAX_REGION_CLASSES {
         return Err(InlineError::RegionCapExhausted);
     }
-    if caller.graph.node(site.node).is_none_or(|n| n.footprint != 0) {
+    if caller
+        .graph
+        .node(site.node)
+        .is_none_or(|n| n.footprint != 0)
+    {
         return Err(InlineError::ImpureSite);
     }
     let off = caller.graph.region_classes;

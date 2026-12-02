@@ -16,10 +16,10 @@
 // CEP:EVIDENCE cargo test -p vortex-passes-ipc
 //! Interprocedural constant propagation (catalogue items 123-124).
 
+use crate::interprocedural::callgraph::Module;
 use crate::loop_analysis::const_int_of;
 use std::collections::{BTreeMap, BTreeSet};
 use vortex_ir::Op;
-use crate::interprocedural::callgraph::Module;
 
 /// Extra fixpoint sweeps beyond one pass over the functions.
 const IPCP_ROUND_SLACK: usize = 2;
@@ -104,7 +104,12 @@ pub fn ipcp(module: &Module, inline_size: usize) -> IpcpResult {
     let specialization_enabling: BTreeSet<(usize, usize)> = const_formals
         .iter()
         .copied()
-        .filter(|&(f, _)| module.funcs.get(f).is_some_and(|fh| fh.graph.len() <= inline_size))
+        .filter(|&(f, _)| {
+            module
+                .funcs
+                .get(f)
+                .is_some_and(|fh| fh.graph.len() <= inline_size)
+        })
         .collect();
     IpcpResult {
         lattice,

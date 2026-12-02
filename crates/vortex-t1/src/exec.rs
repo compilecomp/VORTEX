@@ -455,18 +455,36 @@ fn arith(op: UOp, a: Value, b: Value) -> RtResult<Value> {
 
 /// Comparison under the selector kinds.
 // CEP:WHAT Compares two values.
-// CEP:WHY CMP stencils share one semantic.
+// CEP:WHY CMP stencils share one semantic; integer operands compare
+//        exactly as immediates, float-category operands compare in
+//        binary64 with IEEE-754 semantics so T1 executes FP loop
+//        conditions identically to the fixed T0 compare.
 // CEP:STATUS complete
-// CEP:FAILURE Trap::TypeMismatch for incomparable categories.
-// CEP:ASSUMES None.
+// CEP:FAILURE Trap::TypeMismatch when operands are neither both
+//            immediate integers nor both float-category words.
+// CEP:ASSUMES NaN is unordered: every ordered predicate is false and
+//            Ne is true for NaN, per IEEE-754.
 // CEP:COST O(1).
+// CEP:ID: JIT-a370
 // CEP:EVIDENCE cargo test -p vortex-t1
 fn compare(a: Value, b: Value, kind: CmpKind) -> RtResult<bool> {
-    let (x, y) = match (a.as_i64(), b.as_i64()) {
-        (Some(x), Some(y)) => (x, y),
+    // Integer path first: immediates compare exactly.
+    if let (Some(x), Some(y)) = (a.as_i64(), b.as_i64()) {
+        return Ok(match kind {
+            CmpKind::Eq => x == y,
+            CmpKind::Ne => x != y,
+            CmpKind::Lt => x < y,
+            CmpKind::Le => x <= y,
+            CmpKind::Gt => x > y,
+            CmpKind::Ge => x >= y,
+        });
+    }
+    // Float path: the NV-1 float category compares in binary64.
+    let (x, y) = match (a.as_f64_bits(), b.as_f64_bits()) {
+        (Some(x), Some(y)) => (f64::from_bits(x), f64::from_bits(y)),
         _ => {
             return Err(Trap::TypeMismatch {
-                expected: "int",
+                expected: "number",
                 word: b.bits(),
             })
         }

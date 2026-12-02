@@ -70,9 +70,7 @@ impl Module {
     // CEP:COST O(1).
     // CEP:EVIDENCE cargo test -p vortex-passes-ipc
     pub fn new() -> Module {
-        Module {
-            funcs: Vec::new(),
-        }
+        Module { funcs: Vec::new() }
     }
 
     /// Appends a function and returns its index.
@@ -245,8 +243,8 @@ pub fn modref_summaries(module: &Module, cg: &CallGraph) -> SummaryMap {
     let n = module.funcs.len();
     let mut acc: Vec<FuncSummary> = vec![FuncSummary::default(); n];
     let mut members: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
-    for f in 0..n {
-        members.entry(cg.scc_id[f]).or_default().push(f);
+    for (f, scc) in cg.scc_id.iter().take(n).enumerate() {
+        members.entry(*scc).or_default().push(f);
     }
     let mut pure_set = BTreeSet::new();
     for &f in &cg.bottom_up {
@@ -342,13 +340,11 @@ fn join_callees(
     s: &mut FuncSummary,
 ) {
     for site in module.call_sites(f) {
-        let cs = site
-            .callee
-            .and_then(|c| {
-                local
-                    .and_then(|l| l.get(&c).copied())
-                    .or_else(|| acc.get(c).copied())
-            });
+        let cs = site.callee.and_then(|c| {
+            local
+                .and_then(|l| l.get(&c).copied())
+                .or_else(|| acc.get(c).copied())
+        });
         match cs {
             Some(c) => {
                 s.mod_bits |= c.mod_bits;

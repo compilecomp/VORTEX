@@ -19,9 +19,9 @@
 // CEP:EVIDENCE cargo test -p vortex-passes-ipc
 //! Summary-exchange and profile-consumption models (134-138).
 
-use std::collections::{BTreeMap, BTreeSet};
 use crate::interprocedural::callgraph::{call_graph, modref_summaries};
 use crate::interprocedural::{FuncSummary, Module};
+use std::collections::{BTreeMap, BTreeSet};
 use vortex_ir::Op;
 
 /// The exported summary of one unit's function.
@@ -169,12 +169,7 @@ pub fn thinlto_plan(module: &Module, size_threshold: usize) -> ThinLtoPlan {
             }
         }
     }
-    plan.exports = plan
-        .imports
-        .values()
-        .flatten()
-        .cloned()
-        .collect();
+    plan.exports = plan.imports.values().flatten().cloned().collect();
     plan
 }
 

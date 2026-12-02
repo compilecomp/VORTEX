@@ -242,14 +242,15 @@ pub fn constant_propagate(graph: &mut Graph, mode: PropMode) -> usize {
                 }
             }
             if hit {
-                if let Some(n) = graph.node_mut(id) {
-                    n.data = new_inputs;
-                }
-                rewritten += inputs
+                let changed = inputs
                     .iter()
                     .zip(new_inputs.iter())
                     .filter(|(a, b)| a != b)
                     .count();
+                if let Some(n) = graph.node_mut(id) {
+                    n.data = new_inputs;
+                }
+                rewritten += changed;
             }
         }
         total += rewritten;

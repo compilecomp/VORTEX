@@ -61,7 +61,7 @@ fn bool_const(graph: &Graph, id: NodeId, depth: usize) -> Option<bool> {
 fn ctrl_succs(graph: &Graph, u: NodeId) -> Vec<NodeId> {
     let mut out: Vec<NodeId> = graph
         .iter()
-        .filter(|(id, n)| {
+        .filter(|(_id, n)| {
             matches!(
                 n.op,
                 Op::Start | Op::Region | Op::If | Op::Return | Op::Stop
@@ -151,12 +151,20 @@ pub fn tail_call_sites(graph: &mut Graph) -> usize {
         };
         let Some(invoke) = hit else { continue };
         let mut changed = false;
+        let rewrites: Vec<usize> = match graph.node(id) {
+            Some(n) => n
+                .data
+                .iter()
+                .enumerate()
+                .filter(|&(_, d)| *d != invoke && tail_invoke(graph, *d, 4) == Some(invoke))
+                .map(|(i, _)| i)
+                .collect(),
+            None => Vec::new(),
+        };
         if let Some(n) = graph.node_mut(id) {
-            for d in n.data.iter_mut() {
-                if *d != invoke && tail_invoke(graph, *d, 4) == Some(invoke) {
-                    *d = invoke;
-                    changed = true;
-                }
+            for i in rewrites {
+                n.data[i] = invoke;
+                changed = true;
             }
         }
         if changed {

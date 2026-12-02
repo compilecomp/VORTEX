@@ -258,8 +258,20 @@ pub fn ssi_rename(graph: &mut Graph) -> Result<usize, PassError> {
         .collect();
     let mut inserted = 0usize;
     for b in branches {
-        let Some(bn) = graph.node(b) else { continue };
-        let arms: Vec<NodeId> = bn.ctrl.clone();
+        if graph.node(b).is_none() {
+            continue;
+        }
+        let mut arms: Vec<NodeId> = graph
+            .iter()
+            .filter(|(id, n)| {
+                matches!(n.op, Op::Region | Op::If | Op::Return | Op::Stop)
+                    && n.ctrl.contains(&b)
+                    && *id != b
+            })
+            .map(|(id, _)| id)
+            .collect();
+        arms.sort();
+        arms.dedup();
         if arms.len() < 2 {
             continue;
         }

@@ -787,4 +787,30 @@ impl Heap {
         r.top += take;
         Ok(tlab)
     }
+
+    /// Returns an untouched TLAB carve to its region (allocation rewind).
+    // CEP:WHAT Rewinds an unused TLAB carve into its region's bump top.
+    // CEP:WHY A refill that is abandoned before its first allocation would
+    //        strand its bytes behind the region cursor; rewinding keeps
+    //        region occupancy proportional to live data (GC design 6.4).
+    // CEP:STATUS complete
+    // CEP:FAILURE Trap::BadReference when the region is out of range or
+    //            the carve is not the region's live tail.
+    // CEP:ASSUMES The model heap is single-threaded; cards stay young, so
+    //            no recoloring is needed.
+    // CEP:COST O(1).
+    // CEP:ID: MEM-a26
+    // CEP:EVIDENCE cargo test -p vortex-runtime
+    pub fn rewind_tlab(&mut self, t: &Tlab) -> RtResult<()> {
+        let r = self.regions.get(t.region).ok_or(Trap::BadReference {
+            offset: t.top as u64,
+        })?;
+        // Only the carve handed out most recently can be rewound: its end
+        // must still be the region's allocation cursor.
+        if r.start + r.top != t.end {
+            return Err(Trap::BadReference { offset: t.top as u64 });
+        }
+        self.regions[t.region].top = t.top - r.start;
+        Ok(())
+    }
 }

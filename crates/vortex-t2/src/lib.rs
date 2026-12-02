@@ -135,3 +135,5 @@ pub fn compile_t2(graph: &mut Graph, config: T2Config) -> T2Stats {
     stats.budget_exhausted = exhausted;
     stats
 }
+
+pub use passes::fold_fp_constants;

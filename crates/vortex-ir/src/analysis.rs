@@ -31,7 +31,12 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 pub fn control_nodes(graph: &Graph) -> BTreeSet<NodeId> {
     graph
         .iter()
-        .filter(|(_, n)| matches!(n.op, Op::Start | Op::Region | Op::If | Op::Return | Op::Stop))
+        .filter(|(_, n)| {
+            matches!(
+                n.op,
+                Op::Start | Op::Region | Op::If | Op::Return | Op::Stop
+            )
+        })
         .map(|(id, _)| id)
         .collect()
 }
@@ -46,10 +51,7 @@ pub fn control_nodes(graph: &Graph) -> BTreeSet<NodeId> {
 // CEP:EVIDENCE cargo test -p vortex-ir
 pub fn control_adjacency(
     graph: &Graph,
-) -> (
-    BTreeMap<NodeId, Vec<NodeId>>,
-    BTreeMap<NodeId, Vec<NodeId>>,
-) {
+) -> (BTreeMap<NodeId, Vec<NodeId>>, BTreeMap<NodeId, Vec<NodeId>>) {
     let ctrl = control_nodes(graph);
     let mut succ: BTreeMap<NodeId, Vec<NodeId>> = BTreeMap::new();
     let mut pred: BTreeMap<NodeId, Vec<NodeId>> = BTreeMap::new();
@@ -104,7 +106,10 @@ pub fn reverse_postorder(succ: &BTreeMap<NodeId, Vec<NodeId>>, entry: NodeId) ->
 // CEP:COST O(|N|).
 // CEP:EVIDENCE cargo test -p vortex-ir
 pub fn start_of(graph: &Graph) -> Option<NodeId> {
-    graph.iter().find(|(_, n)| n.op == Op::Start).map(|(id, _)| id)
+    graph
+        .iter()
+        .find(|(_, n)| n.op == Op::Start)
+        .map(|(id, _)| id)
 }
 
 /// Dominator tree and dominance frontiers over the CFG.
@@ -135,7 +140,9 @@ impl Dominators {
     // CEP:ID: JIT-a80
     pub fn compute(graph: &Graph) -> Dominators {
         let mut out = Dominators::default();
-        let Some(entry) = start_of(graph) else { return out };
+        let Some(entry) = start_of(graph) else {
+            return out;
+        };
         let (succ, pred) = control_adjacency(graph);
         let order = reverse_postorder(&succ, entry);
         let reachable: BTreeSet<NodeId> = order.iter().copied().collect();
@@ -177,10 +184,11 @@ impl Dominators {
             if *n == entry {
                 continue;
             }
-            let strict: BTreeSet<NodeId> =
-                dom[n].iter().copied().filter(|d| *d != *n).collect();
+            let strict: BTreeSet<NodeId> = dom[n].iter().copied().filter(|d| *d != *n).collect();
             let pick = strict.iter().copied().find(|d| {
-                strict.iter().all(|o| o == d || dom.get(d).is_some_and(|s| s.contains(o)))
+                strict
+                    .iter()
+                    .all(|o| o == d || dom.get(d).is_some_and(|s| s.contains(o)))
             });
             if let Some(d) = pick {
                 out.idom.insert(*n, d);
@@ -276,7 +284,9 @@ impl PostDominators {
         let exits: Vec<NodeId> = control_nodes(graph)
             .into_iter()
             .filter(|id| {
-                graph.node(*id).is_some_and(|n| matches!(n.op, Op::Return | Op::Stop))
+                graph
+                    .node(*id)
+                    .is_some_and(|n| matches!(n.op, Op::Return | Op::Stop))
             })
             .collect();
         let mut out = PostDominators::default();
@@ -354,7 +364,9 @@ impl PostDominators {
                 .filter(|d| *d != *n && *d != virtual_exit)
                 .collect();
             let pick = strict.iter().copied().find(|d| {
-                strict.iter().all(|o| o == d || pdom.get(d).is_some_and(|s| s.contains(o)))
+                strict
+                    .iter()
+                    .all(|o| o == d || pdom.get(d).is_some_and(|s| s.contains(o)))
             });
             if let Some(d) = pick {
                 out.pidom.insert(*n, d);
@@ -581,7 +593,11 @@ impl Liveness {
             }
             live_out.insert(id, out);
         }
-        Liveness { need, live_in, live_out }
+        Liveness {
+            need,
+            live_in,
+            live_out,
+        }
     }
 
     /// Whether two values interfere (needed together at some region).
@@ -614,7 +630,10 @@ pub fn expr_key(graph: &Graph, id: NodeId) -> Option<String> {
         return None;
     }
     let mut ops: Vec<usize> = n.data.iter().map(|d| d.0).collect();
-    if matches!(n.op, Op::IAdd | Op::IMul | Op::IAnd | Op::IOr | Op::IXor | Op::Eq) {
+    if matches!(
+        n.op,
+        Op::IAdd | Op::IMul | Op::IAnd | Op::IOr | Op::IXor | Op::Eq
+    ) {
         ops.sort();
     }
     Some(format!("{:?}:{:?}", n.op, ops))
@@ -686,7 +705,9 @@ impl AvailableExpressions {
             if !phi_free(graph, id, &mut seen) {
                 continue;
             }
-            let Some(key) = expr_key(graph, id) else { continue };
+            let Some(key) = expr_key(graph, id) else {
+                continue;
+            };
             out.canonical.entry(key).or_insert(id);
         }
         let mut eval_at: BTreeMap<NodeId, BTreeSet<String>> = BTreeMap::new();
@@ -701,7 +722,9 @@ impl AvailableExpressions {
         let regions: Vec<NodeId> = match start_of(graph) {
             Some(s) => reverse_postorder(&succ, s)
                 .into_iter()
-                .filter(|r| eval_at.contains_key(r) || graph.node(*r).is_some_and(|n| n.op == Op::Start))
+                .filter(|r| {
+                    eval_at.contains_key(r) || graph.node(*r).is_some_and(|n| n.op == Op::Start)
+                })
                 .collect(),
             None => eval_at.keys().copied().collect(),
         };
@@ -715,7 +738,10 @@ impl AvailableExpressions {
                     .cloned()
                     .unwrap_or_default()
                     .into_iter()
-                    .filter(|p| avail_out.contains_key(p) || graph.node(*p).is_some_and(|n| n.op == Op::Start))
+                    .filter(|p| {
+                        avail_out.contains_key(p)
+                            || graph.node(*p).is_some_and(|n| n.op == Op::Start)
+                    })
                     .collect();
                 preds.sort();
                 preds.dedup();
@@ -743,7 +769,9 @@ impl AvailableExpressions {
                 .cloned()
                 .unwrap_or_default()
                 .into_iter()
-                .filter(|p| avail_out.contains_key(p) || graph.node(*p).is_some_and(|n| n.op == Op::Start))
+                .filter(|p| {
+                    avail_out.contains_key(p) || graph.node(*p).is_some_and(|n| n.op == Op::Start)
+                })
                 .collect();
             preds.sort();
             preds.dedup();
@@ -757,10 +785,10 @@ impl AvailableExpressions {
             }
             let ins = in_set.unwrap_or_default();
             let needed = eval_at.get(r).cloned().unwrap_or_default();
-            let partial: BTreeSet<String> =
-                needed.difference(&ins).cloned().collect();
+            let partial: BTreeSet<String> = needed.difference(&ins).cloned().collect();
             out.avail_in.insert(*r, ins);
-            out.avail_out.insert(*r, avail_out.get(r).cloned().unwrap_or_default());
+            out.avail_out
+                .insert(*r, avail_out.get(r).cloned().unwrap_or_default());
             out.partial.insert(*r, partial);
         }
         out
@@ -868,7 +896,11 @@ mod tests {
         assert!(!d.dominates(left, merge), "arms do not dominate the join");
         assert!(!d.dominates(left, entry));
         assert!(d.frontier.get(&left).is_some_and(|s| s.contains(&merge)));
-        let iff = g.iter().find(|(_, n)| n.op == Op::If).map(|(i, _)| i).expect("if");
+        let iff = g
+            .iter()
+            .find(|(_, n)| n.op == Op::If)
+            .map(|(i, _)| i)
+            .expect("if");
         assert_eq!(d.idom.get(&merge), Some(&iff));
         assert_eq!(d.idom.get(&left), Some(&iff));
     }
@@ -903,7 +935,11 @@ mod tests {
     fn control_dependence_diamond() {
         let (g, merge, _phi, _add, _ret) = diamond();
         let cd = ControlDependence::compute(&g);
-        let iff = g.iter().find(|(_, n)| n.op == Op::If).map(|(i, _)| i).expect("if");
+        let iff = g
+            .iter()
+            .find(|(_, n)| n.op == Op::If)
+            .map(|(i, _)| i)
+            .expect("if");
         let left = g.node(merge).map(|n| n.ctrl[0]).expect("left");
         let right = g.node(merge).map(|n| n.ctrl[1]).expect("right");
         assert!(cd.deps.get(&left).is_some_and(|s| s.contains(&iff)));
@@ -949,4 +985,3 @@ mod tests {
         assert!(phi_free(&g, add, &mut seen));
     }
 }
-

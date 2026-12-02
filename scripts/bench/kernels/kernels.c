@@ -62,9 +62,12 @@ static long long ksumvar(void){long long s=0;for(long long i=0;i<100000000LL;i++
 static unsigned long long kparse(void){unsigned long long s=0;for(int pass=0;pass<400;pass++){for(int k=0;k<512;k++){unsigned long long w=parse_word(k);for(int j=0;j<4;j++){unsigned long long dig=((w>>56)&255ULL)-48ULL;s=(s*10ULL+dig)&PARSE_MASK;w<<=8;}}}return s;}
 
 /* fixed-iteration Mandelbrot 800x600, exactly 100 iterations per pixel,
-   no escape compare; checksum is an fp accumulation so the result depends
-   on every multiplication. Same op order in every language. */
-static double kmandel(void){double s=0;for(int py=0;py<600;py++){for(int px=0;px<800;px++){double cx=(px-400)/200.0-0.5,cy=(py-300)/200.0;double zr=0,zi=0;for(int it=0;it<100;it++){double t=zr*zr-zi*zi+cx;zi=2.0*zr*zi+cy;zr=t;}s+=zr*1000.0+zi;}}return s;}
+   no escape compare; window (x/1200 - 0.15, y/1200) lies fully inside
+   the main cardioid, so the fixed orbit never overflows (max |zr|+|zi|
+   <= 0.52 even at 10000 iterations) and the checksum is finite.
+   Checksum is an fp accumulation so the result depends on every
+   multiplication. Same op order in every language. */
+static double kmandel(void){double s=0;for(int py=0;py<600;py++){for(int px=0;px<800;px++){double cx=(px-400)/1200.0-0.15,cy=(py-300)/1200.0;double zr=0,zi=0;for(int it=0;it<100;it++){double t=zr*zr-zi*zi+cx;zi=2.0*zr*zi+cy;zr=t;}s+=zr*1000.0+zi;}}return s;}
 
 static double energy(double*x,double*y,double*z,double*vx,double*vy,double*vz,double*m){double e=0;for(int i=0;i<5;i++){e+=0.5*m[i]*(vx[i]*vx[i]+vy[i]*vy[i]+vz[i]*vz[i]);for(int j=i+1;j<5;j++){double dx=x[j]-x[i],dy=y[j]-y[i],dz=z[j]-z[i];e-=(m[i]*m[j])/sqrt(dx*dx+dy*dy+dz*dz);}}return e;}
 

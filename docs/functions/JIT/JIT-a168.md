@@ -1,0 +1,33 @@
+<!-- GENERATED FILE
+Generator: scripts/gen_pass_ipc_docs.py
+Generator CEP:STATUS: complete
+Generator CEP:EVIDENCE: cep_lint CEP-LINT-DOC-FILE registry check
+Do not edit manually.
+-->
+
+# alignment_plan (JIT-a168)
+
+Registered per the Rosetta Protocol (CEP&CC 68.2). Source: `crates/vortex-passes-ipc/src/loop_higher.rs`.
+
+## Tier 1: Beginner
+
+Implements `alignment_plan`.
+
+Why it exists: Cache-line aligned loop entries fetch fewer lines (catalogue 115).
+
+If it fails: None when the alignment is zero or not a power of two.
+
+## Tier 2: Silicon Reality
+
+Cost: O(1).
+
+Assumptions: Offsets are in bytes.
+
+Evidence: cargo test -p vortex-passes-ipc
+
+## Silent Failure Checklist
+
+- Fallbacks: none beyond the routes documented in the CEP:FAILURE field.
+- Truncation: none documented; integer narrowing is governed by the CEP:ASSUMES field.
+- Wrapping: arithmetic uses saturating or checked operations per the CEP:FAILURE field.
+- Error codes: None when the alignment is zero or not a power of two.

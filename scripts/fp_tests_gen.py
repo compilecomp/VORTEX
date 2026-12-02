@@ -207,8 +207,10 @@ fn encoder_bytes() {
     e.cvttsd2si(Gpr::Rax, Xmm::X0);
     assert_eq!(e.len(), 4 + 4 + 4 + 5);
     let (bytes, _) = e.into_parts();
-    assert_eq!(&bytes[0..4], &[0xF2, 0x0F, 0x10, 0xD1]);
-    assert_eq!(&bytes[4..8], &[0xF2, 0x0F, 0x58, 0xC8]);
+    // SDM: SSE two-operand write forms carry the destination in the reg
+    // field; UCOMISD is flag-only, encoded (reg=src, rm=dst) by convention.
+    assert_eq!(&bytes[0..4], &[0xF2, 0x0F, 0x10, 0xD2]);
+    assert_eq!(&bytes[4..8], &[0xF2, 0x0F, 0x58, 0xC1]);
     assert_eq!(&bytes[8..12], &[0x66, 0x0F, 0x2E, 0xC8]);
     assert_eq!(&bytes[12..17], &[0xF2, 0x48, 0x0F, 0x2C, 0xC0]);
 }
@@ -229,7 +231,7 @@ fn rex_and_single_forms() {
     e.cvttsd2si(Gpr::R8, Xmm::X9);
     let (bytes, _) = e.into_parts();
     assert_eq!(&bytes[0..5], &[0x66, 0x45, 0x0F, 0x2E, 0xC8]);
-    assert_eq!(&bytes[5..9], &[0xF3, 0x0F, 0x59, 0xC8]);
+    assert_eq!(&bytes[5..9], &[0xF3, 0x0F, 0x59, 0xC1]);
     assert_eq!(&bytes[9..14], &[0xF2, 0x4D, 0x0F, 0x2C, 0xC1]);
 }
 
@@ -253,8 +255,8 @@ fn memory_and_mask_forms() {
     assert_eq!(&bytes[0..8], &[0xF2, 0x0F, 0x10, 0x85, 0xF8, 0xFF, 0xFF, 0xFF]);
     assert_eq!(&bytes[8..16], &[0xF2, 0x0F, 0x11, 0x85, 0xF8, 0xFF, 0xFF, 0xFF]);
     assert_eq!(&bytes[16..20], &[0xF2, 0x0F, 0x10, 0x05]);
-    assert_eq!(&bytes[24..28], &[0x66, 0x0F, 0x57, 0xC8]);
-    assert_eq!(&bytes[28..32], &[0x66, 0x0F, 0x54, 0xC8]);
+    assert_eq!(&bytes[24..28], &[0x66, 0x0F, 0x57, 0xC1]);
+    assert_eq!(&bytes[28..32], &[0x66, 0x0F, 0x54, 0xC1]);
     assert_eq!(&bytes[20..24], 0u32.to_le_bytes());
     assert_eq!(relocs.len(), 1);
     assert_eq!((relocs[0].kind, relocs[0].sym, relocs[0].at),
@@ -276,9 +278,17 @@ fn set_bool_composition() {
     e.set_bool_fp(FpOrdering::Gt, Gpr::Rax);
     e.set_bool_fp(FpOrdering::Ord, Gpr::Rax);
     let (bytes, _) = e.into_parts();
-    assert_eq!(&bytes[0..10], &[0x0F, 0x94, 0xC0, 0x0F, 0x9B, 0xC1, 0x22, 0xC1, 0x48, 0x0F]);
-    assert_eq!(&bytes[10..14], &[0xB6, 0xC0, 0x0F, 0x97]);
-    assert_eq!(&bytes[18..24], &[0x48, 0x0F, 0xB6, 0xC0, 0x0F, 0x9B]);
+    assert_eq!(bytes.len(), 26);
+    // Eq: sete al; setnp cl; and al, cl; movzx rax, al (12 bytes). Both
+    // SETcc bytes must differ: a second SETcc into AL clobbers the bit.
+    assert_eq!(
+        &bytes[0..12],
+        &[0x0F, 0x94, 0xC0, 0x0F, 0x9B, 0xC1, 0x22, 0xC1, 0x48, 0x0F, 0xB6, 0xC0]
+    );
+    // Gt: seta al; movzx rax, al (7 bytes).
+    assert_eq!(&bytes[12..19], &[0x0F, 0x97, 0xC0, 0x48, 0x0F, 0xB6, 0xC0]);
+    // Ord: setnp al; movzx rax, al (7 bytes).
+    assert_eq!(&bytes[19..26], &[0x0F, 0x9B, 0xC0, 0x48, 0x0F, 0xB6, 0xC0]);
 }
 
 /// Pins the fused compare-branch forms and the const pool dedup.
@@ -299,7 +309,7 @@ fn jcc_forms_and_const_pool() {
     let (bytes, _) = e.into_parts();
     assert_eq!(&bytes[0..2], &[0x0F, 0x8A]);
     assert_eq!(&bytes[6..8], &[0x0F, 0x82]);
-    assert_eq!(&bytes[12..14], &[0x0F, 0x8B]);
+    assert_eq!(&bytes[12..14], &[0x0F, 0x8A]);
     let mut pool = FpConstPool::default();
     let a = pool.intern_f64(1.5);
     let b = pool.intern_f64(1.5);
@@ -335,7 +345,8 @@ fn fp_loop_kernel_end_to_end() {
     assert_eq!(missing, None);
     let (bytes, relocs) = e.into_parts();
     assert_eq!(bytes[0], 0x55);
-    assert_eq!(&bytes[loop_at + 22..loop_at + 26], &[0x66, 0x0F, 0x2E, 0xC8]);
+    assert_eq!(&bytes[loop_at + 16..loop_at + 20], &[0xF2, 0x0F, 0x59, 0xC1]);
+    assert_eq!(&bytes[loop_at + 28..loop_at + 32], &[0x66, 0x0F, 0x2E, 0xC8]);
     assert_eq!(relocs.len(), 1);
 }
 """)
@@ -362,7 +373,7 @@ fn fp_graph(op: Op, fp: FpSet, a: f64, b: f64) -> Builder {
     let start = b.start(vec![]);
     let x = b.pure(Op::ConstFloat(a), Type::Float64, vec![]);
     let y = b.pure(Op::ConstFloat(b), Type::Float64, vec![]);
-    let s = b.pure(op, Type::Float64, vec![x, y]);
+    let s = b.fp_node(op, Type::Float64, vec![x, y], fp);
     let _ = b.insert(vortex_ir::Node {
         op: Op::Return,
         ty: Type::Ctrl,
@@ -387,8 +398,8 @@ fn fp_graph(op: Op, fp: FpSet, a: f64, b: f64) -> Builder {
 // CEP:EVIDENCE cargo test -p vortex-t2 --test fp
 #[test]
 fn exact_fadd_folds_and_verifies() {
-    let mut g = fp_graph(Op::FAdd, FpSet::STRICT, 2.0, 3.0).build();
-    let n = fold_fp_constants(&mut g);
+    let mut g = fp_graph(Op::FAdd, FpSet::STRICT, 2.0, 3.0).graph();
+    let n = fold_fp_constants(&mut g.graph);
     assert_eq!(n, 1);
     let folded = g.iter().find(|(_, nd)| nd.op == Op::ConstFloat(5.0));
     assert!(folded.is_some());
@@ -405,15 +416,15 @@ fn exact_fadd_folds_and_verifies() {
 // CEP:EVIDENCE cargo test -p vortex-t2 --test fp
 #[test]
 fn inexact_and_relaxed_rejected() {
-    let mut g = fp_graph(Op::FAdd, FpSet::STRICT, 0.1, 0.2).build();
-    assert_eq!(fold_fp_constants(&mut g), 0);
+    let mut g = fp_graph(Op::FAdd, FpSet::STRICT, 0.1, 0.2).graph();
+    assert_eq!(fold_fp_constants(&mut g.graph), 0);
     let mut r = fp_graph(
         Op::FAdd,
         FpSet::STRICT.with(FpFlag::Nsz),
         2.0,
         3.0,
-    ).build();
-    assert_eq!(fold_fp_constants(&mut r), 0);
+    ).graph();
+    assert_eq!(fold_fp_constants(&mut r.graph), 0);
 }
 
 /// FCmp folds to a 0/1 integer constant, including NaN inputs.
@@ -431,16 +442,16 @@ fn fcmp_folds() {
         FpSet::STRICT,
         3.0,
         4.0,
-    ).build();
-    assert_eq!(fold_fp_constants(&mut lt), 1);
+    ).graph();
+    assert_eq!(fold_fp_constants(&mut lt.graph), 1);
     assert!(lt.iter().any(|(_, nd)| nd.op == Op::ConstInt(1)));
     let mut ord = fp_graph(
         Op::FCmp(FpOrdering::Ord),
         FpSet::STRICT,
         f64::NAN,
         1.0,
-    ).build();
-    assert_eq!(fold_fp_constants(&mut ord), 1);
+    ).graph();
+    assert_eq!(fold_fp_constants(&mut ord.graph), 1);
     assert!(ord.iter().any(|(_, nd)| nd.op == Op::ConstInt(0)));
 }
 """)
@@ -467,12 +478,15 @@ use vortex_ugb::CmpKind;
 fn fp_arith_and_div_bytes() {
     let mut e = Encoder::new();
     emit_fp_arith(&mut e, vortex_opt::x64_fp::FpBin::Add, 2, 0, 1);
-    let (bytes, _) = e.clone().into_parts();
-    assert_eq!(&bytes[8..12], &[0xF2, 0x0F, 0x58, 0xC8]);
-    assert_eq!(&bytes[16..24], &[0xF2, 0x0F, 0x11, 0x85, 0xE8, 0xFF, 0xFF, 0xFF]);
-    emit_fp_arith(&mut e, vortex_opt::x64_fp::FpBin::Div, 2, 0, 1);
-    let (b2, _) = e.into_parts();
-    assert_eq!(&b2[32..36], &[0xF2, 0x0F, 0x5E, 0xC8]);
+    let (bytes, _) = e.into_parts();
+    // Loads are 8 bytes each (F2 0F 10 85 + disp32): slots 0/1 at -8/-16.
+    assert_eq!(&bytes[16..20], &[0xF2, 0x0F, 0x58, 0xC1]);
+    assert_eq!(&bytes[20..28], &[0xF2, 0x0F, 0x11, 0x85, 0xE8, 0xFF, 0xFF, 0xFF]);
+    let mut d = Encoder::new();
+    emit_fp_arith(&mut d, vortex_opt::x64_fp::FpBin::Div, 2, 0, 1);
+    let (b2, _) = d.into_parts();
+    // The second stencil starts at 28; its div binop lands at 44.
+    assert_eq!(&b2[44..48], &[0xF2, 0x0F, 0x5E, 0xC1]);
 }
 
 /// Pins the ordered compare stencil and the Lt operand swap.

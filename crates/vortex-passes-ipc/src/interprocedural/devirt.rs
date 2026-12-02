@@ -54,7 +54,10 @@ pub fn devirtualize(
     let mut per_func: BTreeMap<usize, Vec<(NodeId, BTreeSet<usize>)>> = BTreeMap::new();
     for site in module.all_call_sites() {
         if let Some(set) = candidates.get(&site.node) {
-            per_func.entry(site.func).or_default().push((site.node, set.clone()));
+            per_func
+                .entry(site.func)
+                .or_default()
+                .push((site.node, set.clone()));
         }
     }
     for (f, entries) in per_func {

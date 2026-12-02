@@ -15,9 +15,7 @@
 
 use crate::plan::CodeObject;
 use vortex_ir::FpOrdering;
-use vortex_opt::x64::{
-    Alu, Cond, Encoder, Gpr, Reloc, RelocKind, SAFEPOINT_SLOW_SYM,
-};
+use vortex_opt::x64::{Alu, Cond, Encoder, Gpr, Reloc, RelocKind, SAFEPOINT_SLOW_SYM};
 use vortex_opt::x64_fp::{FpBin, Xmm};
 use vortex_ugb::{CmpKind, Op, Operand};
 

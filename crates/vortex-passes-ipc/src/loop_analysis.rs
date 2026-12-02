@@ -126,7 +126,11 @@ pub fn find_loops(graph: &Graph) -> Vec<LoopInfo> {
                 continue;
             }
             body.reverse();
-            let entering = if body.contains(&entry) { None } else { Some(entry) };
+            let entering = if body.contains(&entry) {
+                None
+            } else {
+                Some(entry)
+            };
             out.push(LoopInfo {
                 phi: pid,
                 region: r,
@@ -197,10 +201,7 @@ fn program_order(accesses: &[AffineAccess], a: &AffineAccess, b: &AffineAccess) 
 // CEP:COST O(p^2) pairs with O(1) arithmetic per pair.
 // CEP:ID: JIT-a161
 // CEP:EVIDENCE cargo test -p vortex-passes-ipc
-pub fn dependence_distances(
-    accesses: &[AffineAccess],
-    bound: Option<i64>,
-) -> Vec<Dependence> {
+pub fn dependence_distances(accesses: &[AffineAccess], bound: Option<i64>) -> Vec<Dependence> {
     let mut deps = Vec::new();
     for (ai, a) in accesses.iter().enumerate() {
         for b in accesses.iter().skip(ai) {
@@ -213,8 +214,7 @@ pub fn dependence_distances(
             }
             let order = program_order(accesses, a, b);
             let (src, dst) = if order { (*a, *b) } else { (*b, *a) };
-            if let Some(d) = solve_distance(src.stride, src.offset, dst.stride, dst.offset, bound)
-            {
+            if let Some(d) = solve_distance(src.stride, src.offset, dst.stride, dst.offset, bound) {
                 deps.push(Dependence {
                     from: src,
                     to: dst,
@@ -239,13 +239,7 @@ pub fn dependence_distances(
 //        as no-solution.
 // CEP:COST O(1).
 // CEP:EVIDENCE cargo test -p vortex-passes-ipc
-fn solve_distance(
-    s1: i64,
-    o1: i64,
-    s2: i64,
-    o2: i64,
-    bound: Option<i64>,
-) -> Option<Option<i64>> {
+fn solve_distance(s1: i64, o1: i64, s2: i64, o2: i64, bound: Option<i64>) -> Option<Option<i64>> {
     if s1 == s2 {
         return same_stride_distance(s1, o1, o2, bound);
     }
@@ -262,12 +256,7 @@ fn solve_distance(
 // CEP:ASSUMES Checked subtraction; bound filters i and j.
 // CEP:COST O(1).
 // CEP:EVIDENCE cargo test -p vortex-passes-ipc
-fn same_stride_distance(
-    s1: i64,
-    o1: i64,
-    o2: i64,
-    bound: Option<i64>,
-) -> Option<Option<i64>> {
+fn same_stride_distance(s1: i64, o1: i64, o2: i64, bound: Option<i64>) -> Option<Option<i64>> {
     let in_range = |i: i64, j: i64| i >= 0 && j >= 0 && bound.is_none_or(|b| i < b && j < b);
     let delta = o1.checked_sub(o2)?;
     if delta == 0 {
@@ -332,12 +321,7 @@ fn cross_stride_distance(
 // CEP:ASSUMES Checked subtraction rejects overflow as no-solution.
 // CEP:COST O(1).
 // CEP:EVIDENCE cargo test -p vortex-passes-ipc
-fn opposite_stride_distance(
-    s1: i64,
-    o1: i64,
-    o2: i64,
-    bound: Option<i64>,
-) -> Option<Option<i64>> {
+fn opposite_stride_distance(s1: i64, o1: i64, o2: i64, bound: Option<i64>) -> Option<Option<i64>> {
     let sum = o2.checked_sub(o1)?;
     if sum % s1 != 0 {
         return None;
@@ -360,6 +344,7 @@ fn opposite_stride_distance(
 // CEP:FAILURE Cannot fail.
 // CEP:ASSUMES The graph is small (statement lists and call graphs).
 // CEP:COST O(V + E).
+// CEP:ID: CS-a31
 // CEP:EVIDENCE cargo test -p vortex-passes-ipc
 fn scc_finish_order(succ: &[Vec<usize>]) -> Vec<usize> {
     let n = succ.len();
@@ -397,6 +382,7 @@ fn scc_finish_order(succ: &[Vec<usize>]) -> Vec<usize> {
 // CEP:FAILURE Cannot fail.
 // CEP:ASSUMES `order` comes from scc_finish_order over the same graph.
 // CEP:COST O(V + E).
+// CEP:ID: CS-a32
 // CEP:EVIDENCE cargo test -p vortex-passes-ipc
 fn scc_components(succ: &[Vec<usize>], order: &[usize]) -> (Vec<usize>, usize) {
     let n = succ.len();

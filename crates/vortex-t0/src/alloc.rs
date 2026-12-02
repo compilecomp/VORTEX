@@ -18,16 +18,10 @@
 
 use crate::interp::Interp;
 use vortex_nv1::Value;
-use vortex_runtime::{HeapConfig, RtResult, Trap, HEADER_SIZE};
+use vortex_runtime::{RtResult, Trap, HEADER_SIZE};
 
 /// Refill size of one TLAB carve (GC design 6.4 model size).
 const TLAB_REFILL_BYTES: usize = 1024;
-
-/// Growth-policy cap of the T0 allocation path: at most
-/// `HeapConfig::default().max_regions` (256) model regions of 64 KiB,
-/// i.e. a 16 MiB model-heap ceiling; exhaustion beyond the cap returns
-/// Trap::OutOfMemory (Law 6: bounded failure, no unbounded growth).
-const HEAP_MAX_REGIONS: usize = HeapConfig::default().max_regions;
 
 impl Interp {
     /// Allocates zeroed bytes from the TLAB, carving a new buffer when it
@@ -45,7 +39,7 @@ impl Interp {
     // CEP:COST O(1) fast path; O(region cards) on a region handout.
     // CEP:ID: JIT-a369
     // CEP:EVIDENCE cargo test -p vortex-t0
-    fn alloc_bytes(&mut self, total: usize) -> RtResult<usize> {
+    pub(crate) fn alloc_bytes(&mut self, total: usize) -> RtResult<usize> {
         if let Some(t) = self.tlab.as_mut() {
             if let Some(off) = t.try_allocate(total) {
                 self.heap.set_object_size(off, total as u32)?;
@@ -57,7 +51,7 @@ impl Interp {
         // carves advance the region top, so the region is fully used
         // before any fresh region is consumed.
         if let Some(region) = self.tlab.as_ref().map(|t| t.region) {
-            if let Ok(t) = self.heap.take_tlab(region, want) {
+            if let Ok(mut t) = self.heap.take_tlab(region, want) {
                 if let Some(off) = t.try_allocate(total) {
                     self.heap.set_object_size(off, total as u32)?;
                     self.tlab = Some(t);
@@ -68,7 +62,13 @@ impl Interp {
                 let _ = self.heap.rewind_tlab(&t);
             }
         }
-        let region = self.heap.take_young_region(HEAP_MAX_REGIONS)?;
+        // Growth-policy cap: at most HeapConfig::default().max_regions
+        // (256) model regions of 64 KiB, i.e. a 16 MiB model-heap
+        // ceiling; exhaustion beyond the cap returns Trap::OutOfMemory
+        // (Law 6: bounded failure, no unbounded growth).
+        let region = self
+            .heap
+            .take_young_region(vortex_runtime::HeapConfig::default().max_regions)?;
         let mut t = self.heap.take_tlab(region, want)?;
         let off = t.try_allocate(total).ok_or(Trap::OutOfMemory)?;
         self.heap.set_object_size(off, total as u32)?;
@@ -85,7 +85,7 @@ impl Interp {
     // CEP:ASSUMES None.
     // CEP:COST O(1).
     // CEP:EVIDENCE cargo test -p vortex-t0
-    fn box_int(&mut self, x: i64) -> RtResult<Value> {
+    pub(crate) fn box_int(&mut self, x: i64) -> RtResult<Value> {
         let off = self.alloc_bytes(HEADER_SIZE + 8)?;
         self.heap.set_mark_word(off, x as u64)?;
         self.heap.set_klass_word(off, 1)?;

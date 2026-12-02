@@ -20,8 +20,8 @@
 // CEP:EVIDENCE cargo test -p vortex-passes-ipc
 //! Escape facts and scalar replacement (catalogue items 128-131).
 
-use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use crate::loop_analysis::const_int_of;
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use vortex_ir::{Graph, NodeClass, NodeId, Op};
 
 /// Escape facts per allocation site: the escaping and non-escaping
@@ -51,7 +51,7 @@ fn escape_seeds(n: &vortex_ir::Node) -> Vec<NodeId> {
         Op::Store | Op::AtomicStore => n.data.last().copied().into_iter().collect(),
         Op::CompareExchange | Op::AtomicRmw => n.data.iter().skip(1).copied().collect(),
         Op::Invoke => n.data.iter().skip(1).copied().collect(),
-        Op::Return | Op::Throw => n.data.iter().copied().collect(),
+        Op::Return | Op::Throw => n.data.to_vec(),
         _ => Vec::new(),
     }
 }
@@ -150,10 +150,7 @@ fn backward_flow(graph: &Graph, start: NodeId, out: &mut BTreeSet<NodeId>) {
 // CEP:COST O(seeds * |N|).
 // CEP:ID: JIT-a180
 // CEP:EVIDENCE cargo test -p vortex-passes-ipc
-pub fn partial_escape_facts(
-    graph: &Graph,
-    facts: &EscapeFacts,
-) -> PartialEscapeFacts {
+pub fn partial_escape_facts(graph: &Graph, facts: &EscapeFacts) -> PartialEscapeFacts {
     let mut per_alloc: BTreeMap<NodeId, BTreeSet<NodeId>> = BTreeMap::new();
     let mut always: BTreeSet<NodeId> = BTreeSet::new();
     for &alloc in &facts.escaping {
@@ -301,10 +298,7 @@ pub struct SraStats {
 // CEP:COST O(state chain * fields) per allocation.
 // CEP:ID: JIT-a181
 // CEP:EVIDENCE cargo test -p vortex-passes-ipc
-pub fn scalar_replacement(
-    graph: &mut Graph,
-    allocs: &BTreeSet<NodeId>,
-) -> SraStats {
+pub fn scalar_replacement(graph: &mut Graph, allocs: &BTreeSet<NodeId>) -> SraStats {
     let mut stats = SraStats::default();
     for &alloc in allocs {
         let Some(n) = graph.node(alloc) else {

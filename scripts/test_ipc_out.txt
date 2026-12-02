@@ -1,0 +1,49 @@
+warning: missing `[lints]` to inherit `[workspace.lints]`
+ --> crates/vortex-passes-loop/Cargo.toml
+  = note: `cargo::missing_lints_inheritance` is set to `warn` by default
+help: to inherit `workspace.lints, add:
+  |
+7 ~ "vortex-ir" = { path = "../vortex-ir" }
+8 + [lints]
+9 + workspace = true
+  |
+help: to clarify your intent to not inherit, add:
+  |
+7 ~ "vortex-ir" = { path = "../vortex-ir" }
+8 + [lints]
+  |
+warning: `vortex-passes-loop` (manifest) generated 1 warning
+   Compiling vortex-passes-ipc v0.1.0 (/home/z/my-project/crates/vortex-passes-ipc)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.16s
+     Running unittests src/lib.rs (target/debug/build/vortex-passes-ipc/cafea621d848226f/out/vortex_passes_ipc-cafea621d848226f)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/ipc.rs (target/debug/build/vortex-passes-ipc/acb1a6236d098871/out/ipc-acb1a6236d098871)
+
+running 14 tests
+test call_graph_and_summaries_end_to_end ... ok
+test devirt_redirect_and_rta_filter ... ok
+test escape_analysis_non_escaping_and_returning ... ok
+test inline_splice_and_partial_plan ... ok
+test ipcp_lattice_and_specialization_enabling ... ok
+test loop_facts_and_dependence_distances ... ok
+test lto_and_thinlto_summary_models ... ok
+test memory_layout_and_plan_helpers ... ok
+test pgo_autofdo_and_context_models ... ok
+test scalar_replacement_covers_field_traffic ... ok
+test schedule_prefetch_and_alignment ... ok
+test specialize_clone_and_partial_evaluate_counters ... ok
+test stack_promotion_sinking_and_barriers ... ok
+test dce_sibling_and_sccp_end_to_end ... ok
+
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests vortex_passes_ipc
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

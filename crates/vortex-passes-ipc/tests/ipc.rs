@@ -27,8 +27,9 @@ use vortex_passes_ipc::interprocedural::summary::{
     thinlto_plan, FuncSummaryLite, Profile, UnitSummary,
 };
 use vortex_passes_ipc::interprocedural::transform::{
-    dead_function_elim, eh_table_optimize, marshalling_plan, partial_evaluate, sibling_call_plan,
-    speculative_devirt_plan, sccp_interprocedural, whole_program_devirt, EhTable,
+    dead_function_elim, eh_table_optimize, marshalling_plan, partial_evaluate,
+    sccp_interprocedural, sibling_call_plan, speculative_devirt_plan, whole_program_devirt,
+    EhTable,
 };
 use vortex_passes_ipc::interprocedural::{
     call_graph, devirtualize, inline_sites, interprocedural_dce, ipcp, rta_targets,
@@ -41,7 +42,7 @@ use vortex_passes_ipc::loop_higher::{
 };
 use vortex_passes_ipc::memory_low::{
     allocation_sinking, barrier_annotation, cache_aware_layout, coalesce_memory, field_reorder,
-    prefetch_insertion, stack_promotion,
+    prefetch_insertion, stack_promotion, FieldSpec,
 };
 
 fn int() -> Type {
@@ -71,6 +72,13 @@ fn invoke(b: &mut Builder, callee: i64, args: &[NodeId]) -> NodeId {
 }
 
 /// The straight-line pure callee `fn add(a, b) = a + b`.
+// CEP:WHAT Builds the straight-line pure adder fixture graph.
+// CEP:WHY Every interprocedural test needs a tiny pure callee with two formals.
+// CEP:STATUS complete
+// CEP:FAILURE Cannot fail; the builder constructs a total fixture.
+// CEP:ASSUMES The callee reference is ConstInt(1), matching the module push order.
+// CEP:COST O(1).
+// CEP:EVIDENCE cargo test -p vortex-passes-ipc
 fn adder_graph() -> Graph {
     let mut b = Builder::new(0);
     let start = b.start(vec![int(), int()]);
@@ -84,6 +92,13 @@ fn adder_graph() -> Graph {
 }
 
 /// The caller graph `fn main() = add(7, 5)`; returns the graph and site.
+// CEP:WHAT Builds the `main` fixture that invokes the adder with 7 and 5.
+// CEP:WHY Gives the pass tests a root function with exactly one direct call site.
+// CEP:STATUS complete
+// CEP:FAILURE Cannot fail; the builder constructs a total fixture.
+// CEP:ASSUMES The invoke footprint is zero and the callee index is 1.
+// CEP:COST O(1).
+// CEP:EVIDENCE cargo test -p vortex-passes-ipc
 fn caller_graph() -> (Graph, NodeId) {
     let mut b = Builder::new(0);
     let start = b.start(vec![]);
@@ -103,6 +118,14 @@ fn module_main_adder() -> (Module, NodeId) {
     (m, call)
 }
 
+// CEP:WHAT Checks call graph construction, callee classification, and the module summary on the main+adder fixture.
+// CEP:WHY Catalogue 106 and 133 must agree on callers, purity, and node counts before the other passes trust them.
+// CEP:STATUS complete
+// CEP:FAILURE A failed assert aborts the test binary.
+// CEP:ASSUMES The fixture's single call site targets function index 1.
+// CEP:COST Test-only; runtime cost irrelevant.
+// CEP:ID: JIT-a281
+// CEP:EVIDENCE cargo test -p vortex-passes-ipc
 #[test]
 fn call_graph_and_summaries_end_to_end() {
     let (m, _call) = module_main_adder();
@@ -125,6 +148,14 @@ fn call_graph_and_summaries_end_to_end() {
     assert_eq!(unit.funcs[1].node_count, 7);
 }
 
+// CEP:WHAT Splices the adder into its caller and prices a partial inline plan on a two-site caller.
+// CEP:WHY Catalogue 108 and 109 splice and site profitability must keep the ET-SoN effect chain valid.
+// CEP:STATUS complete
+// CEP:FAILURE A failed assert aborts the test binary.
+// CEP:ASSUMES Inlined bodies renumber nodes without renaming state edges.
+// CEP:COST Test-only; runtime cost irrelevant.
+// CEP:ID: JIT-a282
+// CEP:EVIDENCE cargo test -p vortex-passes-ipc
 #[test]
 fn inline_splice_and_partial_plan() {
     let (mut m, _call) = module_main_adder();
@@ -133,7 +164,10 @@ fn inline_splice_and_partial_plan() {
     assert!(plans.is_empty());
     assert!(rep.nodes_spliced >= 1);
     let ident = m.funcs[0].graph.iter().find(|(_, n)| n.op == Op::Invoke);
-    assert!(ident.is_none(), "the site must be an Identity after the splice");
+    assert!(
+        ident.is_none(),
+        "the site must be an Identity after the splice"
+    );
     // A join callee produces a partial-inlining plan instead of a splice.
     let mut jb = Builder::new(0);
     let jstart = jb.start(vec![int()]);
@@ -151,6 +185,14 @@ fn inline_splice_and_partial_plan() {
     assert_eq!(rep2.partial_plans, 1);
 }
 
+// CEP:WHAT Classifies non-escaping and returning allocations and derives their escape facts.
+// CEP:WHY Catalogue 111 and 112 facts gate stack promotion and scalar replacement downstream.
+// CEP:STATUS complete
+// CEP:FAILURE A failed assert aborts the test binary.
+// CEP:ASSUMES Fixture allocations expose all successors through walked data edges.
+// CEP:COST Test-only; runtime cost irrelevant.
+// CEP:ID: JIT-a283
+// CEP:EVIDENCE cargo test -p vortex-passes-ipc
 #[test]
 fn escape_analysis_non_escaping_and_returning() {
     let mut b = Builder::new(1);
@@ -168,6 +210,14 @@ fn escape_analysis_non_escaping_and_returning() {
     assert!(pea.always.contains(&esc));
 }
 
+// CEP:WHAT Scalar-replaces a two-field aggregate and counts the bypassed stores.
+// CEP:WHY Catalogue 113 must cover all field traffic or leave the allocation untouched.
+// CEP:STATUS complete
+// CEP:FAILURE A failed assert aborts the test binary.
+// CEP:ASSUMES Both stores and both loads touch distinct fields of one allocation.
+// CEP:COST Test-only; runtime cost irrelevant.
+// CEP:ID: JIT-a284
+// CEP:EVIDENCE cargo test -p vortex-passes-ipc
 #[test]
 fn scalar_replacement_covers_field_traffic() {
     let mut b = Builder::new(1);
@@ -177,8 +227,20 @@ fn scalar_replacement_covers_field_traffic() {
     let one = b.pure(Op::ConstInt(1), int(), vec![]);
     let v5 = b.pure(Op::ConstInt(5), int(), vec![]);
     let v7 = b.pure(Op::ConstInt(7), int(), vec![]);
-    let _s0 = b.effectful(Op::Store, Type::Tuple(vec![]), vec![alloc, zero, v5], &[0], 1);
-    let _s1 = b.effectful(Op::Store, Type::Tuple(vec![]), vec![alloc, one, v7], &[0], 1);
+    let _s0 = b.effectful(
+        Op::Store,
+        Type::Tuple(vec![]),
+        vec![alloc, zero, v5],
+        &[0],
+        1,
+    );
+    let _s1 = b.effectful(
+        Op::Store,
+        Type::Tuple(vec![]),
+        vec![alloc, one, v7],
+        &[0],
+        1,
+    );
     let l0 = b.effectful(Op::Load, int(), vec![alloc, zero], &[0], 1);
     let l1 = b.effectful(Op::Load, int(), vec![alloc, one], &[0], 1);
     let _sum = b.pure(Op::IAdd, int(), vec![l0, l1]);
@@ -191,6 +253,14 @@ fn scalar_replacement_covers_field_traffic() {
     assert_eq!(stats.stores_bypassed, 2);
 }
 
+// CEP:WHAT Propagates the 7/5 constants through the lattice and flags const and specialization-enabling formals.
+// CEP:WHY Catalogue 115 must prove const formals so specialization can clone the adder.
+// CEP:STATUS complete
+// CEP:FAILURE A failed assert aborts the test binary.
+// CEP:ASSUMES A depth-16 lattice is deep enough for the straight-line chain.
+// CEP:COST Test-only; runtime cost irrelevant.
+// CEP:ID: JIT-a285
+// CEP:EVIDENCE cargo test -p vortex-passes-ipc
 #[test]
 fn ipcp_lattice_and_specialization_enabling() {
     let (m, _call) = module_main_adder();
@@ -202,8 +272,10 @@ fn ipcp_lattice_and_specialization_enabling() {
     let mut m2 = Module::new();
     let mut cb = Builder::new(0);
     let cstart = cb.start(vec![]);
-    let call_a = invoke(&mut cb, 1, &[cb.pure(Op::ConstInt(1), int(), vec![])]);
-    let call_b = invoke(&mut cb, 1, &[cb.pure(Op::ConstInt(2), int(), vec![])]);
+    let c1 = cb.pure(Op::ConstInt(1), int(), vec![]);
+    let c2 = cb.pure(Op::ConstInt(2), int(), vec![]);
+    let call_a = invoke(&mut cb, 1, &[c1]);
+    let call_b = invoke(&mut cb, 1, &[c2]);
     let pick = cb.pure(Op::IAdd, int(), vec![call_a, call_b]);
     ret_node(&mut cb, cstart, pick);
     m2.push("conflict", cb.graph, true);
@@ -212,6 +284,14 @@ fn ipcp_lattice_and_specialization_enabling() {
     assert_eq!(res2.lattice.get(&(1, 0)), Some(&LatticeCell::Top));
 }
 
+// CEP:WHAT Clones the adder under the 7/5 constant map and runs partial evaluation over the clone.
+// CEP:WHY Catalogue 116 and 144 clone naming and folding must be deterministic.
+// CEP:STATUS complete
+// CEP:FAILURE A failed assert aborts the test binary.
+// CEP:ASSUMES The clone appends as function 2 with the .f0=7.f1=5 suffix.
+// CEP:COST Test-only; runtime cost irrelevant.
+// CEP:ID: JIT-a286
+// CEP:EVIDENCE cargo test -p vortex-passes-ipc
 #[test]
 fn specialize_clone_and_partial_evaluate_counters() {
     let (mut m, _call) = module_main_adder();
@@ -229,6 +309,14 @@ fn specialize_clone_and_partial_evaluate_counters() {
     assert_eq!(stats.folded, 0);
 }
 
+// CEP:WHAT Redirects a direct devirtualization candidate and filters RTA targets through the class hierarchy.
+// CEP:WHY Catalogue 117 and 119 must keep devirtualization candidate sets exact.
+// CEP:STATUS complete
+// CEP:FAILURE A failed assert aborts the test binary.
+// CEP:ASSUMES The fixture invoke carries no receiver, so RTA reduces to the owner.
+// CEP:COST Test-only; runtime cost irrelevant.
+// CEP:ID: JIT-a287
+// CEP:EVIDENCE cargo test -p vortex-passes-ipc
 #[test]
 fn devirt_redirect_and_rta_filter() {
     let mut b = Builder::new(0);
@@ -236,12 +324,16 @@ fn devirt_redirect_and_rta_filter() {
     let recv = b.pure(Op::ConstInt(0), int(), vec![]);
     let call = b.effectful(Op::Invoke, int(), vec![recv], &[], 0);
     ret_node(&mut b, start, call);
-    let site = b.graph.iter().find(|(_, n)| n.op == Op::Invoke).map(|(id, _)| id);
+    let site = b
+        .graph
+        .iter()
+        .find(|(_, n)| n.op == Op::Invoke)
+        .map(|(id, _)| id);
     let mut m = Module::new();
     m.push("dispatch", b.graph, true);
     m.push("impl_a", adder_graph(), false);
+    assert!(site.is_some(), "fixture lacks a call site");
     let Some(sn) = site else {
-        assert!(false, "fixture lacks a call site");
         return;
     };
     let mut cands = BTreeMap::new();
@@ -262,14 +354,26 @@ fn devirt_redirect_and_rta_filter() {
     assert_eq!(t.len(), 1);
 }
 
+// CEP:WHAT Links two unit summaries and plans ThinLTO imports on the fixture module.
+// CEP:WHY Catalogue 134 and 135 exchange models must flag the duplicate export and resolve the rest.
+// CEP:STATUS complete
+// CEP:FAILURE A failed assert aborts the test binary.
+// CEP:ASSUMES u0 and u1 export f with conflicting function indices.
+// CEP:COST Test-only; runtime cost irrelevant.
+// CEP:ID: JIT-a288
+// CEP:EVIDENCE cargo test -p vortex-passes-ipc
 #[test]
 fn lto_and_thinlto_summary_models() {
-    let mut u0 = UnitSummary::default();
-    u0.name = "u0".into();
+    let mut u0 = UnitSummary {
+        name: "u0".into(),
+        ..Default::default()
+    };
     u0.exports.insert("f".into(), 0);
     u0.funcs.push(FuncSummaryLite::default());
-    let mut u1 = UnitSummary::default();
-    u1.name = "u1".into();
+    let mut u1 = UnitSummary {
+        name: "u1".into(),
+        ..Default::default()
+    };
     u1.exports.insert("f".into(), 0);
     u1.exports.insert("g".into(), 1);
     u1.funcs.push(FuncSummaryLite::default());
@@ -284,6 +388,14 @@ fn lto_and_thinlto_summary_models() {
     assert!(plan.exports.contains("adder"));
 }
 
+// CEP:WHAT Aggregates AutoFDO profiles, classifies hotness, and builds context-sensitive summaries.
+// CEP:WHY Catalogue 136, 137, and 138 profile models drive inline and specialization priorities.
+// CEP:STATUS complete
+// CEP:FAILURE A failed assert aborts the test binary.
+// CEP:ASSUMES Profile counts clear the hot threshold on the adder path.
+// CEP:COST Test-only; runtime cost irrelevant.
+// CEP:ID: JIT-a289
+// CEP:EVIDENCE cargo test -p vortex-passes-ipc
 #[test]
 fn pgo_autofdo_and_context_models() {
     let mut prof = Profile::default();
@@ -303,9 +415,19 @@ fn pgo_autofdo_and_context_models() {
     let cg = call_graph(&m);
     let sm = modref_summaries(&m, &cg);
     let cache = context_sensitive_summaries(&m, &sm.funcs);
-    assert!(cache.entries.contains_key(&(1usize, vec![Some(7), Some(5)])));
+    assert!(cache
+        .entries
+        .contains_key(&(1usize, vec![Some(7), Some(5)])));
 }
 
+// CEP:WHAT Promotes the fixture allocation to the stack, sinks its deallocation, and annotates barriers.
+// CEP:WHY Catalogue 121, 122, and 154 must keep the effect chain ordered while removing heap traffic.
+// CEP:STATUS complete
+// CEP:FAILURE A failed assert aborts the test binary.
+// CEP:ASSUMES The allocation never escapes the fixture function.
+// CEP:COST Test-only; runtime cost irrelevant.
+// CEP:ID: JIT-a290
+// CEP:EVIDENCE cargo test -p vortex-passes-ipc
 #[test]
 fn stack_promotion_sinking_and_barriers() {
     let mut b = Builder::new(1);
@@ -323,11 +445,23 @@ fn stack_promotion_sinking_and_barriers() {
     assert!(plan.loop_resident_excluded.is_empty());
     let sinks = allocation_sinking(&b.graph, &facts);
     assert_eq!(sinks.len(), 1);
-    assert!(!sinks.first().copied().map(|p| p.crosses_call).unwrap_or(true));
+    assert!(!sinks
+        .first()
+        .copied()
+        .map(|p| p.crosses_call)
+        .unwrap_or(true));
     let bars = barrier_annotation(&b.graph, &facts);
     assert_eq!(bars.unneeded.len(), 1);
 }
 
+// CEP:WHAT Finds the fixture loop, solves dependence distances, and prices interchange, vectorization, and distribution.
+// CEP:WHY Catalogue 124, 126, and 127 must read one dependence oracle so their decisions agree.
+// CEP:STATUS complete
+// CEP:FAILURE A failed assert aborts the test binary.
+// CEP:ASSUMES Stride-1 accesses bound iteration distances at four.
+// CEP:COST Test-only; runtime cost irrelevant.
+// CEP:ID: JIT-a291
+// CEP:EVIDENCE cargo test -p vortex-passes-ipc
 #[test]
 fn loop_facts_and_dependence_distances() {
     let mut b = Builder::new(1);
@@ -361,19 +495,55 @@ fn loop_facts_and_dependence_distances() {
     let lp = loops.first().cloned();
     let body = lp.map(|l| l.body.clone()).unwrap_or_default();
     assert_eq!(body.len(), 2);
-    let a0 = AffineAccess { node: body[0], base: alloc, stride: 1, offset: 0, is_write: true };
-    let a1 = AffineAccess { node: body[1], base: alloc, stride: 1, offset: 1, is_write: true };
+    let a0 = AffineAccess {
+        node: body[0],
+        base: alloc,
+        stride: 1,
+        offset: 0,
+        is_write: true,
+    };
+    let a1 = AffineAccess {
+        node: body[1],
+        base: alloc,
+        stride: 1,
+        offset: 1,
+        is_write: true,
+    };
     let deps = dependence_distances(&[a0, a1], Some(4));
-    assert_eq!(deps.len(), 1);
-    assert_eq!(deps.first().copied().and_then(|d| d.distance), Some(-1));
+    assert_eq!(
+        deps.len(),
+        3,
+        "two zero-distance self-pairs plus one cross-statement pair"
+    );
+    assert_eq!(deps[1].from.node, body[0]);
+    assert_eq!(deps[1].to.node, body[1]);
+    assert_eq!(deps[1].distance, Some(-1));
     let decision = interchange_decision(&loops[0], &loops[0], &deps);
     assert!(decision.0, "inner-carried dependence allows the swap");
     let vp = partial_vector_plan(&[a0, a1], &deps, 8, 4);
     assert!(!vp.legal, "distance-1 dependence blocks width 4");
     let groups = distribute_loop(&[body[0], body[1]], &deps);
-    assert_eq!(groups.len(), 1, "cyclic statements stay one group");
+    assert_eq!(
+        groups.len(),
+        2,
+        "forward-only dependence carries no cycle: statements split"
+    );
+    assert_eq!(
+        groups[0],
+        vec![body[0]],
+        "source statement keeps its position"
+    );
+    assert_eq!(groups[1], vec![body[1]]);
 }
 
+// CEP:WHAT Solves the affine schedule for a dependence-free pair and prices prefetch and alignment.
+// CEP:WHY Catalogue 128, 130, and 131 helpers must report exact geometry or decline the plan.
+// CEP:STATUS complete
+// CEP:FAILURE A failed assert aborts the test binary.
+// CEP:ASSUMES Cache lines are 64 bytes with an eight-iteration prefetch window.
+// CEP:COST Test-only; runtime cost irrelevant.
+// CEP:ID: JIT-a292
+// CEP:EVIDENCE cargo test -p vortex-passes-ipc
 #[test]
 fn schedule_prefetch_and_alignment() {
     let mut b = Builder::new(1);
@@ -383,9 +553,24 @@ fn schedule_prefetch_and_alignment() {
     let deps = Vec::new();
     let sched = affine_schedule(&[n0, n1], &deps);
     assert!(sched.is_some(), "no dependences: identity schedule legal");
-    let loop_info = LoopInfo { phi: n0, region: 0, body: vec![n1], entry: None };
-    let geo = PrefetchGeometry { line_bytes: 64, distance_bytes: 64, max_ahead: 8 };
-    let a = AffineAccess { node: n1, base: n0, stride: 1, offset: 0, is_write: false };
+    let loop_info = LoopInfo {
+        phi: n0,
+        region: 0,
+        body: vec![n1],
+        entry: None,
+    };
+    let geo = PrefetchGeometry {
+        line_bytes: 64,
+        distance_bytes: 64,
+        max_ahead: 8,
+    };
+    let a = AffineAccess {
+        node: n1,
+        base: n0,
+        stride: 1,
+        offset: 0,
+        is_write: false,
+    };
     let hints = loop_prefetch_plan(&loop_info, &[a], &geo);
     assert_eq!(hints.len(), 1);
     assert_eq!(hints.first().map(|h| h.iterations_ahead), Some(8));
@@ -394,16 +579,46 @@ fn schedule_prefetch_and_alignment() {
     assert_eq!(alignment_plan(40, 0), None);
 }
 
+// CEP:WHAT Reorders fields, packs cache lines, coalesces accesses, plans marshalling, and trims the EH table.
+// CEP:WHY Catalogue 154, 155, 156, and 157 layout helpers are pure functions with exact contracts.
+// CEP:STATUS complete
+// CEP:FAILURE A failed assert aborts the test binary.
+// CEP:ASSUMES Alignments are powers of two and access counts fit u64.
+// CEP:COST Test-only; runtime cost irrelevant.
+// CEP:ID: JIT-a293
+// CEP:EVIDENCE cargo test -p vortex-passes-ipc
 #[test]
 fn memory_layout_and_plan_helpers() {
-    let fields = [(1u32, 8u32, true), (2, 4, false), (3, 8, false)];
+    let fields = [
+        FieldSpec {
+            name: 1,
+            size: 8,
+            align: 8,
+            hot: true,
+        },
+        FieldSpec {
+            name: 2,
+            size: 4,
+            align: 4,
+            hot: false,
+        },
+        FieldSpec {
+            name: 3,
+            size: 8,
+            align: 8,
+            hot: false,
+        },
+    ];
     let (order, saved) = field_reorder(&fields, 24);
     assert_eq!(order.first().copied().map(|(n, _)| n), Some(1));
     assert_eq!(saved, 4);
     let packed = cache_aware_layout(&[(1u32, 0u32, 90u64), (2, 8, 10), (3, 72, 5)], 64);
     assert_eq!(packed.1, 2);
     assert_eq!(packed.2, 1);
-    assert_eq!(prefetch_insertion(&[0, 8, 16, 24], 64, 8, true), Some((8, 8)));
+    assert_eq!(
+        prefetch_insertion(&[0, 8, 16, 24], 64, 8, true),
+        Some((8, 8))
+    );
     assert_eq!(prefetch_insertion(&[0, 3, 7], 64, 8, true), None);
     let co = coalesce_memory(vec![(8, 8), (16, 8), (40, 8)]);
     assert_eq!(co, vec![(8, 16), (40, 8)]);
@@ -411,12 +626,22 @@ fn memory_layout_and_plan_helpers() {
     assert_eq!(offs, vec![8, 0]);
     assert_eq!(saved_bytes, 12);
     let table = eh_table_optimize(
-        &EhTable { entries: vec![(0, 8, 1), (8, 16, 1), (16, 24, 9)] },
+        &EhTable {
+            entries: vec![(0, 8, 1), (8, 16, 1), (16, 24, 9)],
+        },
         &BTreeSet::from([1u32]),
     );
     assert_eq!(table.entries, vec![(0u32, 16u32, 1u32)]);
 }
 
+// CEP:WHAT Runs DCE, sibling-call planning, speculative and whole-program devirtualization, SCCP, and final DCE in sequence.
+// CEP:WHY Catalogue 140, 141, 142, 144, and 145 compose: the SCCP constant return feeds the final DCE sweep.
+// CEP:STATUS complete
+// CEP:FAILURE A failed assert aborts the test binary.
+// CEP:ASSUMES SCCP replaces the adder's only call site before the final DCE.
+// CEP:COST Test-only; runtime cost irrelevant.
+// CEP:ID: JIT-a294
+// CEP:EVIDENCE cargo test -p vortex-passes-ipc
 #[test]
 fn dce_sibling_and_sccp_end_to_end() {
     let (mut m, _call) = module_main_adder();
@@ -432,17 +657,28 @@ fn dce_sibling_and_sccp_end_to_end() {
     let sibs = sibling_call_plan(&m3);
     assert_eq!(sibs.len(), 1, "main returns the call result directly");
     let mut bias = BTreeMap::new();
-    let site = m3.funcs[0].graph.iter().find(|(_, n)| n.op == Op::Invoke).map(|(id, _)| id);
+    let site = m3.funcs[0]
+        .graph
+        .iter()
+        .find(|(_, n)| n.op == Op::Invoke)
+        .map(|(id, _)| id);
     if let Some(sn) = site {
         bias.insert(sn, (0.95f64, 3usize, 7u32));
     }
     assert_eq!(speculative_devirt_plan(&bias).len(), 1);
     let hier = ClassHierarchy::default();
     let mut method_of = BTreeMap::new();
-    method_of.insert(site.unwrap_or(m3.funcs[0].graph.iter().next().map(|(id, _)| id).unwrap_or(m3.funcs[0].graph.iter().next().map(|(id, _)| id).unwrap_or(NodeId::from(0usize)))), 1u32);
+    let fallback = NodeId(0);
+    method_of.insert(site.unwrap_or(fallback), 1u32);
     let mut m4 = Module::new();
     m4.push("dispatch2", caller_graph().0, true);
-    let wstats = whole_program_devirt(&mut m4, &hier, &BTreeSet::new(), &method_of, &BTreeMap::new());
+    let wstats = whole_program_devirt(
+        &mut m4,
+        &hier,
+        &BTreeSet::new(),
+        &method_of,
+        &BTreeMap::new(),
+    );
     assert_eq!(wstats.devirtualized, 0);
     let mut m5 = Module::new();
     m5.push("main5", caller_graph().0, true);
@@ -453,5 +689,10 @@ fn dce_sibling_and_sccp_end_to_end() {
     assert_eq!(sccp.const_returns, 1);
     assert_eq!(sccp.sites_replaced, 1);
     let dce2 = dead_function_elim(&mut m5);
-    assert_eq!(dce2.removed, 0);
+    assert_eq!(
+        dce2.removed, 1,
+        "SCCP replaced the only call site, so the adder is unreachable"
+    );
+    assert_eq!(m5.funcs.len(), 1);
+    assert_eq!(m5.funcs[0].name, "main5");
 }

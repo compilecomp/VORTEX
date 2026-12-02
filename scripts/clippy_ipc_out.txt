@@ -1,0 +1,86 @@
+warning: missing `[lints]` to inherit `[workspace.lints]`
+ --> crates/vortex-passes-loop/Cargo.toml
+  = note: `cargo::missing_lints_inheritance` is set to `warn` by default
+help: to inherit `workspace.lints, add:
+  |
+7 ~ "vortex-ir" = { path = "../vortex-ir" }
+8 + [lints]
+9 + workspace = true
+  |
+help: to clarify your intent to not inherit, add:
+  |
+7 ~ "vortex-ir" = { path = "../vortex-ir" }
+8 + [lints]
+  |
+warning: `vortex-passes-loop` (manifest) generated 1 warning
+warning: field assignment outside of initializer for an instance created with Default::default()
+   --> crates/vortex-ir/src/analysis.rs:283:9
+    |
+283 |         out.exits = exits.clone();
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+note: consider initializing the variable with `analysis::PostDominators { exits: exits.clone(), ..Default::default() }` and removing relevant reassignments
+   --> crates/vortex-ir/src/analysis.rs:282:9
+    |
+282 |         let mut out = PostDominators::default();
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#field_reassign_with_default
+    = note: `-W clippy::field-reassign-with-default` implied by `-W clippy::all`
+    = help: to override `-W clippy::all` add `#[allow(clippy::field_reassign_with_default)]`
+
+warning: the use of negated comparison operators on partially ordered types produces code that is hard to read and refactor, please consider using the `partial_cmp` method instead, to make it clear that the two values could be incomparable
+   --> crates/vortex-ir/src/fold_fp.rs:196:8
+    |
+196 |     if !(a >= 0.0) {
+    |        ^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#neg_cmp_op_on_partial_ord
+    = note: `-W clippy::neg-cmp-op-on-partial-ord` implied by `-W clippy::all`
+    = help: to override `-W clippy::all` add `#[allow(clippy::neg_cmp_op_on_partial_ord)]`
+
+warning: strict comparison of `f32` or `f64`
+   --> crates/vortex-ir/src/fold_fp.rs:270:27
+    |
+270 |         FpOrdering::Eq => a == b,
+    |                           ^^^^^^ help: consider comparing them within some margin of error: `(a - b).abs() < error_margin`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#float_cmp
+    = note: requested on the command line with `-W clippy::float-cmp`
+
+warning: strict comparison of `f32` or `f64`
+   --> crates/vortex-ir/src/fold_fp.rs:271:27
+    |
+271 |         FpOrdering::Ne => a != b,
+    |                           ^^^^^^ help: consider comparing them within some margin of error: `(a - b).abs() > error_margin`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#float_cmp
+
+warning: strict comparison of `f32` or `f64`
+   --> crates/vortex-ir/src/fold_fp.rs:316:8
+    |
+316 |     if f64::from(narrowed) == a {
+    |        ^^^^^^^^^^^^^^^^^^^^^^^^ help: consider comparing them within some margin of error: `(f64::from(narrowed) - a).abs() < error_margin`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#float_cmp
+
+warning: strict comparison of `f32` or `f64`
+   --> crates/vortex-ir/src/fold_fp.rs:351:26
+    |
+351 |     if !a.is_finite() || a.trunc() != a {
+    |                          ^^^^^^^^^^^^^^ help: consider comparing them within some margin of error: `(a.trunc() - a).abs() > error_margin`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#float_cmp
+
+warning: manual `RangeInclusive::contains` implementation
+   --> crates/vortex-ir/src/fold_fp.rs:354:8
+    |
+354 |     if a >= -TWO_POW_53_F && a <= TWO_POW_53_F {
+    |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: use: `(-TWO_POW_53_F..=TWO_POW_53_F).contains(&a)`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#manual_range_contains
+    = note: `-W clippy::manual-range-contains` implied by `-W clippy::all`
+    = help: to override `-W clippy::all` add `#[allow(clippy::manual_range_contains)]`
+
+warning: `vortex-ir` (lib) generated 7 warnings (run `cargo clippy --fix --lib -p vortex-ir -- ` to apply 1 suggestion)
+    Checking vortex-passes-ipc v0.1.0 (/home/z/my-project/crates/vortex-passes-ipc)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.53s

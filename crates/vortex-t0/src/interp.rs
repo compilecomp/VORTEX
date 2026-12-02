@@ -117,18 +117,28 @@ impl Interp {
                     let _ = frame.pc;
                 }
                 Step::Return(v) => match stack.pop() {
-                    Some(mut caller) => match caller.pending_dst {
-                        Dst::Reg(r) => {
-                            if r < caller.regs.len() {
-                                caller.regs[r] = v;
+                    Some(mut caller) => {
+                        // The popped caller becomes the executing frame
+                        // again: write the return value into its pending
+                        // destination and resume at its saved PC. Without
+                        // reassigning `frame`, control stayed in the
+                        // returning callee and the caller never resumed.
+                        match caller.pending_dst {
+                            Dst::Reg(r) => {
+                                if r < caller.regs.len() {
+                                    caller.regs[r] = v;
+                                }
                             }
-                        }
-                        Dst::Local(l) => {
-                            if l < caller.locals.len() {
-                                caller.locals[l] = v;
+                            Dst::Local(l) => {
+                                if l < caller.locals.len() {
+                                    caller.locals[l] = v;
+                                }
                             }
-                        }
-                    },
+                        };
+                        // The popped caller frame becomes the executing
+                        // frame; execution resumes at its saved PC.
+                        frame = caller;
+                    }
                     None => return Ok(Outcome::Returned(v)),
                 },
                 Step::Deopt(state) => return Ok(Outcome::Deopt(state)),
@@ -297,7 +307,17 @@ impl Interp {
                 Step::Continue
             }
             UOp::Jump => {
-                frame.pc = target(pc, &ops, 0, size);
+                let dest = target(pc, &ops, 0, size);
+                // Back-edge detection for loop profiling (T0 6.8): an
+                // unconditional jump backward is a loop back-edge exactly
+                // like a taken conditional branch, so it bumps the same
+                // counter; without this, loops whose only back-edge is a
+                // bare JUMP never report heat and never form superblocks.
+                if dest < pc {
+                    let thresholds = self.thresholds;
+                    self.bump_loop(frame.method, pc, thresholds);
+                }
+                frame.pc = dest;
                 return Ok(Step::Continue);
             }
             UOp::JumpIfTrue | UOp::JumpIfFalse => {
@@ -544,30 +564,6 @@ impl Interp {
         Ok(())
     }
 
-    /// Allocates zeroed bytes from the TLAB, carving a new buffer when it
-    /// is exhausted (T0 design 6.4).
-    // CEP:WHAT Fast-path bump allocation with a slow-path refill.
-    // CEP:WHY NV-P01: allocation must be one increment on the fast path.
-    // CEP:STATUS complete
-    // CEP:FAILURE Trap::OutOfMemory when no region is available.
-    // CEP:ASSUMES total is 8-byte aligned.
-    // CEP:COST O(1) fast path.
-    // CEP:EVIDENCE cargo test -p vortex-t0
-    fn alloc_bytes(&mut self, total: usize) -> RtResult<usize> {
-        if let Some(t) = self.tlab.as_mut() {
-            if let Some(off) = t.try_allocate(total) {
-                self.heap.set_object_size(off, total as u32)?;
-                return Ok(off);
-            }
-        }
-        let region = self.heap.take_young_region(256)?;
-        let mut t = self.heap.take_tlab(region, total.max(1024))?;
-        let off = t.try_allocate(total).ok_or(Trap::OutOfMemory)?;
-        self.heap.set_object_size(off, total as u32)?;
-        self.tlab = Some(t);
-        Ok(off)
-    }
-
     /// Records type feedback for the site (T0 6.8).
     // CEP:WHAT Bumps the observed-type counters of the current site.
     // CEP:WHY Speculative rewrites read this feedback.
@@ -644,22 +640,6 @@ impl Interp {
         }
     }
 
-    /// Boxes an out-of-range integer into a heap object.
-    // CEP:WHAT Allocates an integer box and returns its reference value.
-    // CEP:WHY NV-1 overflow policy: boxed integers use the reference
-    //        category with the header marking the representation.
-    // CEP:STATUS complete
-    // CEP:FAILURE Trap::OutOfMemory when the heap cannot grow.
-    // CEP:ASSUMES None.
-    // CEP:COST O(1).
-    // CEP:EVIDENCE cargo test -p vortex-t0
-    fn box_int(&mut self, x: i64) -> RtResult<Value> {
-        let off = self.alloc_bytes(HEADER_SIZE + 8)?;
-        self.heap.set_mark_word(off, x as u64)?;
-        self.heap.set_klass_word(off, 1)?;
-        Value::from_heap_ref(off as u64).map_err(|_| Trap::BadReference { offset: off as u64 })
-    }
-
     /// Bitwise and shift operations.
     // CEP:WHAT Executes AND/OR/XOR/SHL/SHR on immediates.
     // CEP:WHY Pure integer logic completes the arithmetic set.
@@ -691,18 +671,30 @@ impl Interp {
 
     /// Comparison with the selector kinds.
     // CEP:WHAT Compares two values under a comparison kind.
-    // CEP:WHY CMP and CMP_BRANCH share this semantic.
+    // CEP:WHY CMP and CMP_BRANCH share this semantic; integer operands
+    //        compare exactly as immediates, float-category operands
+    //        compare in binary64 with IEEE-754 semantics so FP loop
+    //        conditions (Mandelbrot-style kernels) evaluate correctly
+    //        instead of trapping on the int-only fast path.
     // CEP:STATUS complete
-    // CEP:FAILURE Trap::TypeMismatch for incomparable categories.
-    // CEP:ASSUMES None.
+    // CEP:FAILURE Trap::TypeMismatch when operands are neither both
+    //            immediate integers nor both float-category words.
+    // CEP:ASSUMES NaN is unordered: every ordered predicate is false and
+    //            Ne is true for NaN, per IEEE-754.
     // CEP:COST O(1).
+    // CEP:ID: JIT-a368
     // CEP:EVIDENCE cargo test -p vortex-t0
     fn compare(&self, a: Value, b: Value, kind: CmpKind) -> RtResult<bool> {
-        let (x, y) = match (a.as_i64(), b.as_i64()) {
-            (Some(x), Some(y)) => (x, y),
+        // Integer path first: immediates compare exactly.
+        if let (Some(x), Some(y)) = (a.as_i64(), b.as_i64()) {
+            return Ok(icmp(kind, x, y));
+        }
+        // Float path: the NV-1 float category compares in binary64.
+        let (x, y) = match (a.as_f64_bits(), b.as_f64_bits()) {
+            (Some(x), Some(y)) => (f64::from_bits(x), f64::from_bits(y)),
             _ => {
                 return Err(Trap::TypeMismatch {
-                    expected: "int",
+                    expected: "number",
                     word: b.bits(),
                 })
             }
@@ -781,5 +773,24 @@ impl Interp {
         if *c == thresholds.loop_iters {
             self.hot_events.push(HotEvent::Loop(method, pc));
         }
+    }
+}
+
+/// Applies a comparison kind to two immediate integers.
+// CEP:WHAT Selects the integer predicate of a comparison kind.
+// CEP:WHY CMP and CMP_BRANCH share one integer selector table.
+// CEP:STATUS complete
+// CEP:FAILURE Cannot fail.
+// CEP:ASSUMES None.
+// CEP:COST O(1).
+// CEP:EVIDENCE cargo test -p vortex-t0
+fn icmp(kind: CmpKind, x: i64, y: i64) -> bool {
+    match kind {
+        CmpKind::Eq => x == y,
+        CmpKind::Ne => x != y,
+        CmpKind::Lt => x < y,
+        CmpKind::Le => x <= y,
+        CmpKind::Gt => x > y,
+        CmpKind::Ge => x >= y,
     }
 }

@@ -20,8 +20,8 @@
 //! Lives beside `x64.rs` as an additive `impl Encoder` block: zero edits
 //! to the integer encoder, one verified home for every FP byte form.
 
+use crate::x64::{Cond, Encoder, Gpr, RelocKind};
 use vortex_ir::FpOrdering;
-use crate::x64::{Cond, Encoder, RelocKind, Gpr};
 
 /// SSE vector registers (encoding order matches the ModRM fields).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -142,7 +142,11 @@ impl Sse2 {
     }
 
     fn emit(self, e: &mut Encoder, single: bool, rex_r: bool, rex_b: bool) {
-        let (p0, p1, op) = if single { self.single() } else { self.bytes_dp() };
+        let (p0, p1, op) = if single {
+            self.single()
+        } else {
+            self.bytes_dp()
+        };
         // Legacy prefixes (66/F2/F3) precede REX; REX must be the last
         // prefix before the opcode (Intel SDM 2.1).
         if let Some(p) = p0 {
@@ -174,8 +178,9 @@ impl Encoder {
     // CEP:COST O(1).
     // CEP:EVIDENCE cargo test -p vortex-opt --test fp_x64
     pub fn movsd_rr(&mut self, dst: Xmm, src: Xmm) {
-        Sse2::MovDLoad.emit(self, false, src.high(), dst.high());
-        self.modrm_pub(3, src.code(), dst.code());
+        // MOVSD xmm1 <- xmm2: the destination sits in the reg field.
+        Sse2::MovDLoad.emit(self, false, dst.high(), src.high());
+        self.modrm_pub(3, dst.code(), src.code());
     }
 
     /// MOVSD xmm1, m64 from a frame slot: F2 0F 10 /r, mod=10, base RBP.
@@ -235,8 +240,8 @@ impl Encoder {
             FpBin::Mul => Sse2::Mul,
             FpBin::Div => Sse2::Div,
         };
-        s.emit(self, false, src.high(), dst.high());
-        self.modrm_pub(3, src.code(), dst.code());
+        s.emit(self, false, dst.high(), src.high());
+        self.modrm_pub(3, dst.code(), src.code());
     }
 
     /// Scalar single binop (ADDSS family) in the register form.
@@ -254,8 +259,8 @@ impl Encoder {
             FpBin::Mul => Sse2::Mul,
             FpBin::Div => Sse2::Div,
         };
-        s.emit(self, true, src.high(), dst.high());
-        self.modrm_pub(3, src.code(), dst.code());
+        s.emit(self, true, dst.high(), src.high());
+        self.modrm_pub(3, dst.code(), src.code());
     }
 
     /// SQRTSD xmm1, xmm2/m64: correctly rounded double square root.
@@ -267,12 +272,15 @@ impl Encoder {
     // CEP:COST O(1).
     // CEP:EVIDENCE cargo test -p vortex-opt --test fp_x64
     pub fn sqrtsd_rr(&mut self, dst: Xmm, src: Xmm) {
-        Sse2::Sqrt.emit(self, false, src.high(), dst.high());
-        self.modrm_pub(3, src.code(), dst.code());
+        Sse2::Sqrt.emit(self, false, dst.high(), src.high());
+        self.modrm_pub(3, dst.code(), src.code());
     }
 
     /// UCOMISD xmm1, xmm2/m64: unordered scalar double compare setting
-    /// ZF, PF, CF (unordered: ZF=PF=CF=1).
+    /// ZF, PF, CF (unordered: ZF=PF=CF=1). The arguments name the compare
+    /// operands, not a write destination: the encoded form is
+    /// UCOMISD src, dst, so SETA after it means src > dst. Compare
+    /// direction is a flag convention here; the Lt/Le call sites swap.
     // CEP:WHAT Encodes UCOMISD reg-reg.
     // CEP:WHY FP compares fuse into branches through this flag form.
     // CEP:STATUS complete
@@ -295,6 +303,8 @@ impl Encoder {
     // CEP:EVIDENCE cargo test -p vortex-opt --test fp_x64
     pub fn cvttsd2si(&mut self, dst: Gpr, src: Xmm) {
         // F2 precedes REX; REX must be the last prefix before the opcode.
+        // CVTTSD2SI r64 <- xmm1/m64: the destination r64 sits in the reg
+        // field (REX.R), the source xmm in rm (REX.B).
         self.push_byte(0xF2);
         let mut rex = 0x48u8;
         if dst.high() {
@@ -306,7 +316,7 @@ impl Encoder {
         self.push_rex(rex);
         self.push_byte(0x0F);
         self.push_byte(0x2C);
-        self.modrm_pub(3, src.code(), dst.code());
+        self.modrm_pub(3, dst.code(), src.code());
     }
 
     /// CVTSI2SD xmm1, r/m64: convert signed 64-bit integer to double.
@@ -319,18 +329,20 @@ impl Encoder {
     // CEP:EVIDENCE cargo test -p vortex-opt --test fp_x64
     pub fn cvtsi2sd(&mut self, dst: Xmm, src: Gpr) {
         // F2 precedes REX; REX must be the last prefix before the opcode.
+        // CVTSI2SD xmm1 <- r/m64: the destination xmm sits in the reg
+        // field (REX.R), the source r64 in rm (REX.B).
         self.push_byte(0xF2);
         let mut rex = 0x48u8;
-        if src.high() {
+        if dst.high() {
             rex |= 0x4;
         }
-        if dst.high() {
+        if src.high() {
             rex |= 0x1;
         }
         self.push_rex(rex);
         self.push_byte(0x0F);
         self.push_byte(0x2A);
-        self.modrm_pub(3, src.code(), dst.code());
+        self.modrm_pub(3, dst.code(), src.code());
     }
 
     /// CVTSS2SD xmm1, xmm2: widen binary32 to binary64.
@@ -342,8 +354,8 @@ impl Encoder {
     // CEP:COST O(1).
     // CEP:EVIDENCE cargo test -p vortex-opt --test fp_x64
     pub fn cvtss2sd(&mut self, dst: Xmm, src: Xmm) {
-        Sse2::CvtS2.emit(self, true, src.high(), dst.high());
-        self.modrm_pub(3, src.code(), dst.code());
+        Sse2::CvtS2.emit(self, true, dst.high(), src.high());
+        self.modrm_pub(3, dst.code(), src.code());
     }
 
     /// CVTSD2SS xmm1, xmm2: narrow binary64 to binary32.
@@ -355,8 +367,8 @@ impl Encoder {
     // CEP:COST O(1).
     // CEP:EVIDENCE cargo test -p vortex-opt --test fp_x64
     pub fn cvtsd2ss(&mut self, dst: Xmm, src: Xmm) {
-        Sse2::CvtS2.emit(self, false, src.high(), dst.high());
-        self.modrm_pub(3, src.code(), dst.code());
+        Sse2::CvtS2.emit(self, false, dst.high(), src.high());
+        self.modrm_pub(3, dst.code(), src.code());
     }
 
     /// XORPD xmm1, xmm2/m64 register form (sign masks for FNeg).
@@ -368,8 +380,8 @@ impl Encoder {
     // CEP:COST O(1).
     // CEP:EVIDENCE cargo test -p vortex-opt --test fp_x64
     pub fn xorpd_rr(&mut self, dst: Xmm, src: Xmm) {
-        Sse2::XorP.emit(self, false, src.high(), dst.high());
-        self.modrm_pub(3, src.code(), dst.code());
+        Sse2::XorP.emit(self, false, dst.high(), src.high());
+        self.modrm_pub(3, dst.code(), src.code());
     }
 
     /// ANDPD xmm1, xmm2/m64 register form (absolute-value masks).
@@ -381,8 +393,8 @@ impl Encoder {
     // CEP:COST O(1).
     // CEP:EVIDENCE cargo test -p vortex-opt --test fp_x64
     pub fn andpd_rr(&mut self, dst: Xmm, src: Xmm) {
-        Sse2::AndP.emit(self, false, src.high(), dst.high());
-        self.modrm_pub(3, src.code(), dst.code());
+        Sse2::AndP.emit(self, false, dst.high(), src.high());
+        self.modrm_pub(3, dst.code(), src.code());
     }
 
     /// Materializes an ordered FP comparison result in `dst` after the
@@ -410,26 +422,30 @@ impl Encoder {
                 let _ = self.set_bool(cc, dst);
             }
             FpOrdering::Eq => {
-                let _ = self.set_bool(Cond::E, dst);
-                let _ = self.set_bool(Cond::Np, Gpr::Rcx);
+                // sete al; setnp cl; and al, cl; movzx dst, al. Both SETcc
+                // results must live in different bytes: a second SETcc
+                // into AL would clobber the equality bit before the AND.
+                self.buf.extend_from_slice(&[0x0F, 0x94, 0xC0]);
+                self.buf.extend_from_slice(&[0x0F, 0x9B, 0xC1]);
                 self.buf.extend_from_slice(&[0x22, 0xC1]);
                 self.zero_extend_al_to(dst);
             }
             FpOrdering::Ne => {
-                let _ = self.set_bool(Cond::Ne, dst);
-                let _ = self.set_bool(Cond::P, Gpr::Rcx);
+                // setne al; setp cl; or al, cl; movzx dst, al. Unordered
+                // counts as not-equal, matching IEEE FCmp Ne semantics.
+                self.buf.extend_from_slice(&[0x0F, 0x95, 0xC0]);
+                self.buf.extend_from_slice(&[0x0F, 0x9A, 0xC1]);
                 self.buf.extend_from_slice(&[0x0A, 0xC1]);
                 self.zero_extend_al_to(dst);
             }
             // Lt/Le are Gt/Ge on swapped operands: the caller must have
             // emitted ucomisd(src, dst). Emitted as A/AE on those flags.
+            // set_bool already zero-extends into dst.
             FpOrdering::Lt => {
                 let _ = self.set_bool(Cond::A, dst);
-                self.zero_extend_al_to(dst);
             }
             FpOrdering::Le => {
                 let _ = self.set_bool(Cond::Ae, dst);
-                self.zero_extend_al_to(dst);
             }
         }
     }

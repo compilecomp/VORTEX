@@ -85,7 +85,8 @@ pub fn aggressive_dce(graph: &mut Graph) -> Result<AdceResult, PassError> {
         let ids: Vec<NodeId> = graph.iter().map(|(id, _)| id).collect();
         for id in ids {
             let Some(n) = graph.node(id) else { continue };
-            if n.op.class() != NodeClass::Pure || is_husk(graph, id) || live.contains(&id) {
+            let blankable = n.op.class() == NodeClass::Pure || n.op == Op::Phi;
+            if !blankable || is_husk(graph, id) || live.contains(&id) {
                 continue;
             }
             blank(graph, id);

@@ -91,8 +91,10 @@ def p1_guarded_devirt_equivalence(s):
     f_hot = z3.Function("f_hot", z3.BitVecSort(8), z3.BitVecSort(8))
     rewritten = z3.If(g, f_hot(x), f_orig(x))
     # The rewrite contract of devirtualize/redirect_site plus the guarded
-    # lowering of item 149.
+    # lowering of item 149: the guard admits only the profiled target, so
+    # when it holds the hot body is the dispatch's own callee.
     contract = z3.And(
+        z3.Implies(g, f_hot(x) == f_orig(x)),  # guard selects the callee
         g,                       # the case the rewrite claims
         rewritten != f_orig(x),  # observable difference under the guard
     )

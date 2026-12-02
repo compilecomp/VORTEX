@@ -108,7 +108,13 @@ pub fn specialize_function(
             continue;
         }
         let fresh = clone_formal_or_node(
-            &callee.graph, &mut clone, n, callee_start, new_start, spec, &mut remap,
+            &callee.graph,
+            &mut clone,
+            n,
+            callee_start,
+            new_start,
+            spec,
+            &mut remap,
         );
         remap.insert(nid, fresh);
     }

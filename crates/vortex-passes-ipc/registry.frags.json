@@ -1,0 +1,202 @@
+{
+  "JIT-a160": {
+    "domain": "JIT",
+    "function": "find_loops",
+    "path": "crates/vortex-passes-ipc/src/loop_analysis.rs"
+  },
+  "JIT-a161": {
+    "domain": "JIT",
+    "function": "dependence_distances",
+    "path": "crates/vortex-passes-ipc/src/loop_analysis.rs"
+  },
+  "JIT-a162": {
+    "domain": "JIT",
+    "function": "hoist_invariant_calls",
+    "path": "crates/vortex-passes-ipc/src/loop_higher.rs"
+  },
+  "JIT-a163": {
+    "domain": "JIT",
+    "function": "split_index_sets",
+    "path": "crates/vortex-passes-ipc/src/loop_higher.rs"
+  },
+  "JIT-a164": {
+    "domain": "JIT",
+    "function": "affine_schedule",
+    "path": "crates/vortex-passes-ipc/src/loop_higher.rs"
+  },
+  "JIT-a165": {
+    "domain": "JIT",
+    "function": "partial_vector_plan",
+    "path": "crates/vortex-passes-ipc/src/loop_higher.rs"
+  },
+  "JIT-a166": {
+    "domain": "JIT",
+    "function": "distribute_loop",
+    "path": "crates/vortex-passes-ipc/src/loop_higher.rs"
+  },
+  "JIT-a167": {
+    "domain": "JIT",
+    "function": "loop_prefetch_plan",
+    "path": "crates/vortex-passes-ipc/src/loop_higher.rs"
+  },
+  "JIT-a168": {
+    "domain": "JIT",
+    "function": "alignment_plan",
+    "path": "crates/vortex-passes-ipc/src/loop_higher.rs"
+  },
+  "JIT-a169": {
+    "domain": "JIT",
+    "function": "call_graph",
+    "path": "crates/vortex-passes-ipc/src/interprocedural/callgraph.rs"
+  },
+  "JIT-a170": {
+    "domain": "JIT",
+    "function": "modref_summaries",
+    "path": "crates/vortex-passes-ipc/src/interprocedural/callgraph.rs"
+  },
+  "JIT-a171": {
+    "domain": "JIT",
+    "function": "perform_inline",
+    "path": "crates/vortex-passes-ipc/src/interprocedural.rs"
+  },
+  "JIT-a172": {
+    "domain": "JIT",
+    "function": "inline_sites",
+    "path": "crates/vortex-passes-ipc/src/interprocedural.rs"
+  },
+  "JIT-a173": {
+    "domain": "JIT",
+    "function": "devirtualize",
+    "path": "crates/vortex-passes-ipc/src/interprocedural/devirt.rs"
+  },
+  "JIT-a174": {
+    "domain": "JIT",
+    "function": "rta_targets",
+    "path": "crates/vortex-passes-ipc/src/interprocedural/devirt.rs"
+  },
+  "JIT-a175": {
+    "domain": "JIT",
+    "function": "vti_types",
+    "path": "crates/vortex-passes-ipc/src/interprocedural/devirt.rs"
+  },
+  "JIT-a176": {
+    "domain": "JIT",
+    "function": "ipcp",
+    "path": "crates/vortex-passes-ipc/src/interprocedural/constant_prop.rs"
+  },
+  "JIT-a177": {
+    "domain": "JIT",
+    "function": "interprocedural_dce",
+    "path": "crates/vortex-passes-ipc/src/interprocedural.rs"
+  },
+  "JIT-a178": {
+    "domain": "JIT",
+    "function": "specialize_function",
+    "path": "crates/vortex-passes-ipc/src/interprocedural/specialize.rs"
+  },
+  "JIT-a179": {
+    "domain": "JIT",
+    "function": "escape_analysis",
+    "path": "crates/vortex-passes-ipc/src/interprocedural/memory.rs"
+  },
+  "JIT-a180": {
+    "domain": "JIT",
+    "function": "partial_escape_facts",
+    "path": "crates/vortex-passes-ipc/src/interprocedural/memory.rs"
+  },
+  "JIT-a181": {
+    "domain": "JIT",
+    "function": "scalar_replacement",
+    "path": "crates/vortex-passes-ipc/src/interprocedural/memory.rs"
+  },
+  "JIT-a182": {
+    "domain": "JIT",
+    "function": "lto_link",
+    "path": "crates/vortex-passes-ipc/src/interprocedural/summary.rs"
+  },
+  "JIT-a183": {
+    "domain": "JIT",
+    "function": "thinlto_plan",
+    "path": "crates/vortex-passes-ipc/src/interprocedural/summary.rs"
+  },
+  "JIT-a184": {
+    "domain": "JIT",
+    "function": "pgo_classify",
+    "path": "crates/vortex-passes-ipc/src/interprocedural/summary.rs"
+  },
+  "JIT-a185": {
+    "domain": "JIT",
+    "function": "autofdo_aggregate",
+    "path": "crates/vortex-passes-ipc/src/interprocedural/summary.rs"
+  },
+  "JIT-a186": {
+    "domain": "JIT",
+    "function": "context_sensitive_summaries",
+    "path": "crates/vortex-passes-ipc/src/interprocedural/summary.rs"
+  },
+  "JIT-a187": {
+    "domain": "JIT",
+    "function": "partial_evaluate",
+    "path": "crates/vortex-passes-ipc/src/interprocedural/transform.rs"
+  },
+  "JIT-a188": {
+    "domain": "JIT",
+    "function": "rvo_plan",
+    "path": "crates/vortex-passes-ipc/src/interprocedural/transform.rs"
+  },
+  "JIT-a189": {
+    "domain": "JIT",
+    "function": "whole_program_devirt",
+    "path": "crates/vortex-passes-ipc/src/interprocedural/transform.rs"
+  },
+  "JIT-a190": {
+    "domain": "JIT",
+    "function": "sccp_interprocedural",
+    "path": "crates/vortex-passes-ipc/src/interprocedural/transform.rs"
+  },
+  "JIT-a191": {
+    "domain": "JIT",
+    "function": "eh_table_optimize",
+    "path": "crates/vortex-passes-ipc/src/interprocedural/transform.rs"
+  },
+  "JIT-a192": {
+    "domain": "JIT",
+    "function": "speculative_devirt_plan",
+    "path": "crates/vortex-passes-ipc/src/interprocedural/transform.rs"
+  },
+  "JIT-a193": {
+    "domain": "JIT",
+    "function": "marshalling_plan",
+    "path": "crates/vortex-passes-ipc/src/interprocedural/transform.rs"
+  },
+  "JIT-a194": {
+    "domain": "JIT",
+    "function": "stack_promotion",
+    "path": "crates/vortex-passes-ipc/src/memory_low.rs"
+  },
+  "JIT-a195": {
+    "domain": "JIT",
+    "function": "allocation_sinking",
+    "path": "crates/vortex-passes-ipc/src/memory_low.rs"
+  },
+  "JIT-a196": {
+    "domain": "JIT",
+    "function": "field_reorder",
+    "path": "crates/vortex-passes-ipc/src/memory_low.rs"
+  },
+  "JIT-a197": {
+    "domain": "JIT",
+    "function": "cache_aware_layout",
+    "path": "crates/vortex-passes-ipc/src/memory_low.rs"
+  },
+  "JIT-a198": {
+    "domain": "JIT",
+    "function": "prefetch_insertion",
+    "path": "crates/vortex-passes-ipc/src/memory_low.rs"
+  },
+  "JIT-a199": {
+    "domain": "JIT",
+    "function": "barrier_annotation",
+    "path": "crates/vortex-passes-ipc/src/memory_low.rs"
+  }
+}

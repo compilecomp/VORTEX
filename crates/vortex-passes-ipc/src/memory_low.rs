@@ -111,15 +111,11 @@ pub fn allocation_sinking(graph: &Graph, escape: &EscapeFacts) -> Vec<SinkingPla
                     .is_some_and(|node| node.data.contains(&alloc))
             })
             .unwrap_or(chain.len());
-        let crosses = chain
-            .iter()
-            .take(first_use.max(1))
-            .skip(1)
-            .any(|nid| {
-                graph
-                    .node(*nid)
-                    .is_some_and(|node| node.op == Op::Invoke && node.footprint != 0)
-            });
+        let crosses = chain.iter().take(first_use.max(1)).skip(1).any(|nid| {
+            graph
+                .node(*nid)
+                .is_some_and(|node| node.op == Op::Invoke && node.footprint != 0)
+        });
         out.push(SinkingPlan {
             alloc,
             sink_distance: first_use.saturating_sub(1),
@@ -156,7 +152,13 @@ pub struct FieldSpec {
 // CEP:EVIDENCE cargo test -p vortex-passes-ipc
 pub fn field_reorder(fields: &[FieldSpec], struct_size: u32) -> (Vec<(u32, u32)>, u32) {
     let mut order: Vec<usize> = (0..fields.len()).collect();
-    order.sort_by_key(|&i| (std::cmp::Reverse(fields[i].hot), std::cmp::Reverse(fields[i].align), i));
+    order.sort_by_key(|&i| {
+        (
+            std::cmp::Reverse(fields[i].hot),
+            std::cmp::Reverse(fields[i].align),
+            i,
+        )
+    });
     let mut out = Vec::with_capacity(fields.len());
     let mut cur = 0u32;
     for &i in &order {
@@ -181,15 +183,22 @@ pub fn field_reorder(fields: &[FieldSpec], struct_size: u32) -> (Vec<(u32, u32)>
 // CEP:COST O(fields log fields).
 // CEP:ID: JIT-a197
 // CEP:EVIDENCE cargo test -p vortex-passes-ipc
-pub fn cache_aware_layout(
-    fields: &[(u32, u32, u64)],
-    line_size: u32,
-) -> (Vec<u32>, usize, usize) {
+pub fn cache_aware_layout(fields: &[(u32, u32, u64)], line_size: u32) -> (Vec<u32>, usize, usize) {
     let mut order: Vec<usize> = (0..fields.len()).collect();
     order.sort_by_key(|&i| std::cmp::Reverse(fields[i].2));
-    let new_offsets: Vec<u32> = order.iter().enumerate().map(|(slot, _)| (slot as u32) * 8).collect();
-    let lines_before: Vec<u64> = fields.iter().map(|&(_, off, _)| u64::from(off) / u64::from(line_size)).collect();
-    let lines_after: Vec<u64> = new_offsets.iter().map(|&off| u64::from(off) / u64::from(line_size)).collect();
+    let new_offsets: Vec<u32> = order
+        .iter()
+        .enumerate()
+        .map(|(slot, _)| (slot as u32) * 8)
+        .collect();
+    let lines_before: Vec<u64> = fields
+        .iter()
+        .map(|&(_, off, _)| u64::from(off) / u64::from(line_size))
+        .collect();
+    let lines_after: Vec<u64> = new_offsets
+        .iter()
+        .map(|&off| u64::from(off) / u64::from(line_size))
+        .collect();
     (
         order.into_iter().map(|i| fields[i].0).collect(),
         lines_before.iter().copied().collect::<BTreeSet<_>>().len(),
@@ -222,11 +231,15 @@ pub fn prefetch_insertion(
         return None;
     }
     let stride = offsets[1].checked_sub(offsets[0])?;
-    if stride == 0 || offsets.windows(2).any(|w| w[1].checked_sub(w[0]) != Some(stride)) {
+    if stride == 0
+        || offsets
+            .windows(2)
+            .any(|w| w[1].checked_sub(w[0]) != Some(stride))
+    {
         return None;
     }
     let per_iter = stride.checked_abs()? as u32;
-    if partial_only && (per_iter < 8 || per_iter > 512 || offsets.len() < 3) {
+    if partial_only && (!(8..=512).contains(&per_iter) || offsets.len() < 3) {
         return None;
     }
     let ahead = distance_bytes.div_ceil(per_iter);
@@ -242,11 +255,7 @@ pub fn prefetch_insertion(
 // CEP:ASSUMES Ranges are (base page, span in pages, access count).
 // CEP:COST O(ranges).
 // CEP:EVIDENCE cargo test -p vortex-passes-ipc
-pub fn tlb_promotion(
-    ranges: &[(u64, u64, u64)],
-    min_span: u64,
-    min_accesses: u64,
-) -> Vec<u64> {
+pub fn tlb_promotion(ranges: &[(u64, u64, u64)], min_span: u64, min_accesses: u64) -> Vec<u64> {
     ranges
         .iter()
         .filter(|&&(_, span, accesses)| span >= min_span && accesses >= min_accesses)
@@ -336,7 +345,10 @@ fn value_safe(graph: &Graph, start: NodeId, escape: &EscapeFacts) -> bool {
             Op::ConstInt(_) => continue,
             Op::Allocate if escape.non_escaping.contains(&v) => continue,
             Op::Allocate => return false,
-            _ => {}
+            _ => {
+                // Intentional no-op: pure reference nodes stay transparent
+                // and are classified by the NodeClass check below.
+            }
         }
         if n.op.class() != vortex_ir::NodeClass::Pure {
             return false;

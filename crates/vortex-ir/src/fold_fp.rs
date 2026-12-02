@@ -15,6 +15,11 @@
 // CEP:COST O(1) per query with fixed-width integer arithmetic (i128).
 // CEP:EVIDENCE cargo test -p vortex-ir fp; scripts/z3_opt_fp.py
 //! FP constant folding gates (exactness + determinism).
+//!
+//! Exact bit equality IS the legality gate (folding must produce the
+//! bit-identical hardware result), so clippy::float_cmp is silenced at
+//! module scope by contract, not by oversight.
+#![allow(clippy::float_cmp)]
 
 use crate::graph::{FpOrdering, Op};
 use crate::types::{FpFlag, FpSet};
@@ -88,6 +93,23 @@ fn sig_bits(v: u128) -> u32 {
     128 - v.leading_zeros()
 }
 
+/// Whether an exact integer magnitude represents exactly in binary64:
+/// trailing zero factors of two are normalization, not rounding, so only
+/// the odd part must fit the 53-bit mantissa; zero is always exact.
+// CEP:WHAT Gates representability of an exact integer magnitude.
+// CEP:WHY 2+3 sums to a 54-bit pattern whose odd part is 3 bits; the
+//        hardware result normalizes for free, so the fold must fire.
+// CEP:STATUS complete
+// CEP:FAILURE Cannot fail.
+// CEP:ASSUMES The magnitude is the exact mathematical result scaled by a
+//        power of two; exponent-range cases are settled by the finite
+//        check on the rounded value in the callers.
+// CEP:COST O(bits) shift-strip on a u128, bounded by 128 steps.
+// CEP:EVIDENCE cargo test -p vortex-ir fp; scripts/z3_opt_fp.py
+fn fits_mantissa(v: u128) -> bool {
+    v == 0 || sig_bits(v >> v.trailing_zeros()) <= 53
+}
+
 /// Whether the exact sum or difference of two finite f64 values fits the
 /// 53-bit mantissa. Conservative on wide exponent gaps: those return
 /// false, which only forgoes a fold and never folds inexact results.
@@ -126,7 +148,7 @@ fn exact_add(a: f64, b: f64) -> bool {
             .or_else(|| mag.checked_sub(shifted)),
     };
     match sum {
-        Some(v) => sig_bits(v) <= 53,
+        Some(v) => fits_mantissa(v),
         None => false,
     }
 }
@@ -143,7 +165,7 @@ fn exact_add(a: f64, b: f64) -> bool {
 fn exact_mul(a: f64, b: f64) -> bool {
     let (da, db) = (decompose(a), decompose(b));
     let prod = u128::from(da.mant) * u128::from(db.mant);
-    sig_bits(prod) <= 53
+    fits_mantissa(prod)
 }
 
 /// Whether the exact quotient of two finite f64 values is representable.
@@ -176,7 +198,9 @@ fn exact_div(a: f64, b: f64) -> bool {
 // CEP:EVIDENCE cargo test -p vortex-ir fp; scripts/z3_opt_fp.py
 // CEP:ID: JIT-a342
 fn exact_sqrt(a: f64) -> bool {
-    if !(a >= 0.0) {
+    // Equivalent to !(a >= 0.0) but readable: NaN and negative inputs have
+    // no exact IEEE root, so both reject.
+    if a.is_nan() || a < 0.0 {
         return false;
     }
     let mut d = decompose(a);
@@ -334,7 +358,7 @@ pub fn fold_float_to_int(a: f64) -> Option<i64> {
     if !a.is_finite() || a.trunc() != a {
         return None;
     }
-    if a >= -TWO_POW_53_F && a <= TWO_POW_53_F {
+    if (-TWO_POW_53_F..=TWO_POW_53_F).contains(&a) {
         Some(a as i64)
     } else {
         None
