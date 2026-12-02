@@ -1,0 +1,298 @@
+//! End-to-end tests for the memory/alias/speculation pass family.
+
+#![forbid(unsafe_code)]
+
+use vortex_ir::{Builder, NodeId, Op, Type};
+use vortex_passes_memory::*;
+
+// ---- graph fixture: Start, two allocs, store, load on one region ----
+fn alloc_store_load() -> (Builder, NodeId, NodeId, NodeId, NodeId) {
+    let mut b = Builder::new(2);
+    b.start(vec![]);
+    let a = b.effectful(Op::Allocate, Type::Ptr(Box::new(Type::Int64)), vec![], &[0], 1 << 0);
+    let v = b.effectful(Op::Allocate, Type::Int64, vec![], &[0], 1 << 0);
+    let s = b.effectful(Op::Store, Type::Tuple(vec![]), vec![a, v], &[0], 1 << 0);
+    let l = b.effectful(Op::Load, Type::Int64, vec![a], &[0], 1 << 0);
+    (b, a, v, s, l)
+}
+
+#[test]
+fn steensgaard_and_andersen_soundness_basics() {
+    let mut p = PointsToProgram::new();
+    p.push(Constraint::Base { var: LocId(1), target: LocId(3) });
+    p.push(Constraint::Base { var: LocId(2), target: LocId(3) });
+    p.push(Constraint::Base { var: LocId(4), target: LocId(5) });
+    let st = solve_steensgaard(&p);
+    assert!(steensgaard_may_alias(&st, LocId(1), LocId(2)));
+    assert!(!steensgaard_may_alias(&st, LocId(1), LocId(4)));
+    let an = solve_andersen(&p);
+    assert!(andersen_may_alias(&an, (LocId(1), None), (LocId(2), None)));
+    assert!(!andersen_may_alias(&an, (LocId(1), None), (LocId(4), None)));
+}
+
+#[test]
+fn andersen_field_sensitivity_is_precise_and_total() {
+    let mut p = PointsToProgram::new();
+    p.push(Constraint::Store { base: LocId(7), rhs: LocId(1), offset: Some(0) });
+    p.push(Constraint::Store { base: LocId(7), rhs: LocId(2), offset: Some(8) });
+    p.push(Constraint::Base { var: LocId(1), target: LocId(9) });
+    let f = solve_andersen(&p);
+    assert!(!andersen_may_alias(&f, (LocId(7), Some(0)), (LocId(7), Some(8))));
+    assert!(andersen_may_alias(&f, (LocId(7), None), (LocId(7), Some(0))));
+    assert!(!andersen_may_alias(&f, (LocId(1), None), (LocId(2), None)));
+    assert!(!f.truncated);
+}
+
+#[test]
+fn flow_sensitive_strong_updates_kill_and_revive_aliases() {
+    let mut p = PointsToProgram::new();
+    p.push(Constraint::Base { var: LocId(1), target: LocId(10) });
+    p.push(Constraint::Base { var: LocId(2), target: LocId(11) });
+    let base = solve_andersen(&p);
+    let ops = [
+        FlowOp::Alloc { dst: LocId(1) },
+        FlowOp::Alloc { dst: LocId(2) },
+        FlowOp::Store { base: LocId(1), offset: None, rhs: LocId(1), definite: true },
+        FlowOp::Store { base: LocId(2), offset: None, rhs: LocId(2), definite: true },
+    ];
+    let ff = flow_sensitive(&base, &ops);
+    assert!(!ff.may_alias_at(4, LocId(1), LocId(2)));
+    let ops2 = [
+        FlowOp::Alloc { dst: LocId(1) },
+        FlowOp::Store { base: LocId(1), offset: None, rhs: LocId(2), definite: true },
+    ];
+    let ff2 = flow_sensitive(&base, &ops2);
+    assert!(ff2.may_alias_at(2, LocId(1), LocId(2)));
+}
+
+#[test]
+fn modref_projects_callee_effects_through_actuals() {
+    let callee = CgNode {
+        formals: vec![LocId(FORMAL_BASE)],
+        direct_mod: [LocId(FORMAL_BASE)].into(),
+        direct_ref: [].into(),
+        calls: vec![],
+    };
+    let caller = CgNode {
+        formals: vec![],
+        direct_mod: [].into(),
+        direct_ref: [].into(),
+        calls: vec![CallSite { callee: 0, actuals: vec![LocId(9)], results: vec![] }],
+    };
+    let sums = modref_summaries(&[callee, caller]);
+    assert!(sums[&1].mods.contains(&LocId(9)));
+}
+
+#[test]
+fn graph_assign_escape_and_camt_hook() {
+    let (b, a, v, _s, _l) = alloc_store_load();
+    let esc = escape_facts_for_graph(&b.graph);
+    assert_eq!(esc.facts.get(&(a.0 as u32)), Some(&AllocEscape::NonEscaping));
+    assert!(matches!(esc.facts.get(&(v.0 as u32)), Some(AllocEscape::EscapesInto(_))));
+    let facts = assign_graph(&b.graph, Level::L2, &esc);
+    assert!(facts.non_escaping.contains(&a));
+    let camt = publish_camt_facts(&facts.region, true);
+    assert!(camt.versioning_available && camt.region_classes >= 2);
+    assert!(camt.may_alias_pairs.contains(&(0, 1)));
+}
+
+#[test]
+fn store_to_load_forwarding_promotes_and_splices() {
+    let (mut b, _a, v, _s, l) = alloc_store_load();
+    let esc = escape_facts_for_graph(&b.graph);
+    let facts = assign_graph(&b.graph, Level::L2, &esc);
+    let n = store_to_load_forwarding(&mut b.graph, &facts);
+    assert_eq!(n, 1);
+    let ln = b.graph.node(l).expect("load node");
+    assert_eq!(ln.op, Op::Identity);
+    assert_eq!(ln.data, vec![v]);
+    assert!(ln.state.is_empty());
+}
+
+#[test]
+fn allocation_elimination_and_zero_cost_lowering() {
+    let (b, a, _v, _s, _l) = alloc_store_load();
+    let esc = escape_facts_for_graph(&b.graph);
+    let facts = assign_graph(&b.graph, Level::L2, &esc);
+    let mut g = b.graph;
+    assert!(allocation_eliminable(&g, &facts, a));
+    assert!(eliminate_allocation(&mut g, &facts, a));
+    assert_eq!(g.node(a).expect("alloc").op, Op::ConstInt(0));
+    let redirected = lower_zero_cost_abstraction(&mut g);
+    assert!(redirected >= 0);
+}
+
+#[test]
+fn gc_barrier_cards_bitmap_and_cycles() {
+    let sites = [
+        WriteBarrierSite { region: 0, target: GcGeneration::Young, non_escaping_field: false },
+        WriteBarrierSite { region: 0, target: GcGeneration::Old, non_escaping_field: false },
+        WriteBarrierSite { region: 0, target: GcGeneration::Old, non_escaping_field: true },
+    ];
+    let d = write_barrier_elimination(&sites);
+    assert_eq!(d[0], BarrierDecision::Eliminate);
+    assert_eq!(d[1], BarrierDecision::Keep);
+    assert_eq!(d[2], BarrierDecision::Eliminate);
+    let cards = card_table_opt(&[
+        CardSite { card: 1, already_dirty: false },
+        CardSite { card: 2, already_dirty: false },
+        CardSite { card: 3, already_dirty: true },
+    ]);
+    assert_eq!(cards[0], CardAction::Mark);
+    assert_eq!(cards[1], CardAction::MergeWithAdjacent);
+    assert_eq!(cards[2], CardAction::SkipAlreadyDirty);
+    let mut bm = [0u64; 2];
+    assert_eq!(heap_bitmap_ops(&mut bm, 0, 64, BitmapOp::Mark), Some(false));
+    assert_eq!(heap_bitmap_ops(&mut bm, 0, 64, BitmapOp::Test), Some(true));
+    let roots = cycle_collection_roots(&[
+        RefNode { references: vec![1], external_refs: 0 },
+        RefNode { references: vec![0], external_refs: 1 },
+    ]);
+    assert_eq!(roots, vec![0]);
+}
+
+#[test]
+fn gc_tuning_tlab_regions_oops_tm() {
+    let plan = generational_tuning(&NurseryStats {
+        survival_rate: 0.1,
+        allocation_rate_bps: 500_000_000,
+        promotion_cost_ratio: 2.0,
+    }, 1 << 30);
+    assert!(plan.nursery_bytes >= 64 * 1024 && plan.promotion_age_threshold >= 1);
+    let t = lower_bump_alloc(&TlabState { top: 3, end: 100 }, 8, 8);
+    assert!(t.fast_path && t.new_top == 16);
+    let t2 = lower_bump_alloc(&TlabState { top: 3, end: 10 }, 8, 8);
+    assert!(!t2.fast_path);
+    assert_eq!(region_lowering(&[RegionAllocSite { size: 8, in_region: true }], 64), RegionLowering::RegionBatch);
+    let o = compress_oop(1 << 32, 0, (1 << 32) + 12).expect("compress");
+    assert_eq!(decompress_oop(1 << 32, 0, o), (1 << 32) + 12);
+    assert!(partial_compression_ok((1 << 32) - 1, 0));
+    assert!(!partial_compression_ok(1 << 32, 0));
+    assert_eq!(lower_tm_block(&TmBlock { writes_bytes: 8, irrevocable: false, conflict_rate: 0.1 }), TmDecision::Htm);
+    assert_eq!(lower_tm_block(&TmBlock { writes_bytes: 8, irrevocable: true, conflict_rate: 0.0 }), TmDecision::LockFallback);
+}
+
+#[test]
+fn concurrency_pass_family_decisions() {
+    let sites = [
+        ConcurrentSite { kind: ConcurrentKind::Lock { lock: 1 }, thread_local: true, contention: 0.0, hb_established: false, aliased_cross_thread: false, already_recorded: false },
+        ConcurrentSite { kind: ConcurrentKind::Lock { lock: 1 }, thread_local: false, contention: 0.5, hb_established: false, aliased_cross_thread: false, already_recorded: false },
+        ConcurrentSite { kind: ConcurrentKind::Barrier, thread_local: false, contention: 0.0, hb_established: true, aliased_cross_thread: false, already_recorded: false },
+        ConcurrentSite { kind: ConcurrentKind::Barrier, thread_local: false, contention: 0.0, hb_established: false, aliased_cross_thread: true, already_recorded: false },
+        ConcurrentSite { kind: ConcurrentKind::GcFold, thread_local: false, contention: 0.0, hb_established: false, aliased_cross_thread: false, already_recorded: true },
+        ConcurrentSite { kind: ConcurrentKind::Layout { offset: 8, size: 8 }, thread_local: false, contention: 0.0, hb_established: false, aliased_cross_thread: false, already_recorded: false },
+        ConcurrentSite { kind: ConcurrentKind::Ordered { order: MemoryOrder::SeqCst }, thread_local: false, contention: 0.0, hb_established: true, aliased_cross_thread: false, already_recorded: false },
+        ConcurrentSite { kind: ConcurrentKind::Ordered { order: MemoryOrder::Relaxed }, thread_local: false, contention: 0.0, hb_established: true, aliased_cross_thread: false, already_recorded: false },
+    ];
+    let d = concurrency_pass(&sites);
+    assert_eq!(d[0], ConcurrentDecision::Elide);
+    assert_eq!(d[1], ConcurrentDecision::Coarsen);
+    assert_eq!(d[2], ConcurrentDecision::Elide);
+    assert_eq!(d[3], ConcurrentDecision::Keep);
+    assert_eq!(d[4], ConcurrentDecision::Elide);
+    assert_eq!(d[5], ConcurrentDecision::Pad { pad: 56 });
+    assert_eq!(d[6], ConcurrentDecision::Relax(MemoryOrder::Acquire));
+    assert_eq!(d[7], ConcurrentDecision::Keep);
+}
+
+#[test]
+fn mem_opt_decisions_and_alignment() {
+    let mut b = Builder::new(1);
+    b.start(vec![]);
+    let c64 = b.pure(Op::ConstInt(64), Type::Int64, vec![]);
+    let al = infer_alignment(&b.graph, c64);
+    assert_eq!(al, 64);
+    let co = memory_coalescing(&[
+        CoalesceSite { base: 1, offset: 0, width: 4, alignment: 8 },
+        CoalesceSite { base: 1, offset: 4, width: 4, alignment: 8 },
+        CoalesceSite { base: 1, offset: 8, width: 4, alignment: 4 },
+    ]);
+    assert_eq!(co[0], CoalesceDecision::Merge(8));
+    assert_eq!(co[1], CoalesceDecision::Keep);
+    let plan = stack_slot_coloring(&[
+        StackSlot { live_start: 0, live_end: 10, size: 8, alignment: 8 },
+        StackSlot { live_start: 10, live_end: 20, size: 8, alignment: 8 },
+    ], false);
+    assert_eq!(plan.saved_bytes, 8);
+    let nt = non_temporal_eligible(&[
+        NtStore { base: 1, offset: 0, width: 4096, exceeds_cache: true },
+    ]);
+    assert_eq!(nt[0], NtDecision::NonTemporal);
+    assert!(field_hoistable(false, false) && !field_hoistable(true, false));
+    assert_eq!(write_combining_plan(0, 4, 4, 4), Some(8));
+    assert_eq!(primitive_specialize(&[Some(3), Some(3)]), Some(3));
+    assert_eq!(dictionary_lookup_plan(&[5, 5]), LookupOutcome::Monomorphic(5));
+    let sc = speculative_class_check(&[(7, 0.99), (8, 0.01)], true);
+    assert_eq!(sc, SpecCheckDecision::Hoist(7, true));
+}
+
+#[test]
+fn unboxing_and_object_inlining_plans() {
+    let mut b = Builder::new(2);
+    b.start(vec![]);
+    let boxn = b.effectful(Op::Allocate, Type::Ptr(Box::new(Type::Int64)), vec![], &[0], 1 << 0);
+    let prim = b.pure(Op::ConstInt(7), Type::Int64, vec![]);
+    let _s = b.effectful(Op::Store, Type::Tuple(vec![]), vec![boxn, prim], &[0], 1 << 0);
+    let ld = b.effectful(Op::Load, Type::Int64, vec![boxn], &[0], 1 << 0);
+    let esc = escape_facts_for_graph(&b.graph);
+    let facts = assign_graph(&b.graph, Level::L2, &esc);
+    assert_eq!(unboxing_plan(&b.graph, &facts, boxn), Some(prim));
+    let acc = [FieldAccess { outer: 1, offset: 8, is_reference: true, inner: Some(2) }];
+    assert_eq!(object_inlining_plan(&acc, 2), Some(8));
+    let _ = ld;
+}
+
+#[test]
+fn jit_ic_states_and_speculation() {
+    let (seen, k1) = ic_update(&[], 3);
+    assert_eq!(k1, IcKind::Monomorphic);
+    let (seen, k2) = ic_update(&seen, 4);
+    assert_eq!(k2, IcKind::Polymorphic);
+    let mut seen = seen;
+    for t in 5..12 {
+        seen = ic_update(&seen, t).0;
+    }
+    assert_eq!(ic_state(&seen), IcKind::Megamorphic);
+    let d = speculative_inline(3, 0.95, 40, 100);
+    assert!(matches!(d, SpecDecision::GuardedInline { receiver: 3, .. }));
+    let dv = guarded_devirtualization(&[(2, 0.5), (9, 0.99)]);
+    assert!(matches!(dv[0], SpecDecision::Generic));
+    assert!(matches!(dv[1], SpecDecision::GuardedInline { .. }));
+    assert_eq!(specialize_types(&[(1, 5), (2, 9), (3, 1)], 2), vec![2, 1]);
+    assert_eq!(method_handle_plan(2, 2, true), HandleKind::DirectCall);
+}
+
+#[test]
+fn jit_traces_slp_and_parallelism() {
+    let traces = trace_plan(&[(0, 9_999), (1, 50_000), (2, 20_000)], 2);
+    assert_eq!(traces, vec![1, 2]);
+    assert_eq!(megamorphic_split(&[1, 1, 2]), Some(vec![1, 2]));
+    assert_eq!(megamorphic_split(&[1]), None);
+    let groups = slp_pack_plan(&[0, 0, 1], &[0, 8, 100]);
+    assert_eq!(groups, vec![vec![0, 1], vec![2]]);
+    assert_eq!(dependence_direction(8, 0, 16, 24), Some((-3, Direction::Anti)));
+    assert_eq!(dependence_direction(16, 0, 8, 8), Some((1, Direction::Flow)));
+    assert_eq!(dependence_direction(8, 0, 8, 16), None);
+    let leg = loop_vectorization_legality(&[], true, 64, 8);
+    assert_eq!(leg, VecLegality::Vectorize(8));
+    let leg2 = loop_vectorization_legality(&[(1, Direction::Flow)], true, 64, 8);
+    assert_eq!(leg2, VecLegality::Scalar);
+    let par = parallel_legality_plan(&[], &[vec![0, 1]], 128, 64);
+    assert!(matches!(par, ParallelDecision::Parallel { polyhedral_entry: true, .. }));
+    assert_eq!(simd_intrinsic_lowering(SimdForm::IAddLanes), SimdTarget::VectorInstr);
+    assert_eq!(multi_version_plan(false, true), VersionPlan::VectorScalar { align_check: true });
+}
+
+#[test]
+fn hidden_classes_and_modref_contexts() {
+    let edges = [ShapeEdge { from: 1, to: 2, prop: 9 }, ShapeEdge { from: 3, to: 4, prop: 7 }];
+    let plan = hidden_class_plan(&edges, &[1, 3]);
+    assert_eq!(plan[0], ShapeAction::TransitionCheck(1, 9, 2));
+    assert_eq!(plan[1], ShapeAction::TransitionCheck(3, 7, 4));
+    let empty = hidden_class_plan(&[], &[]);
+    assert_eq!(empty[0], ShapeAction::GenericFallback);
+    let all = context_sensitive_summaries(&[
+        CgNode { formals: vec![], direct_mod: [LocId(1)].into(), direct_ref: [].into(), calls: vec![] },
+    ]);
+    assert!(all[&ContextKey { callee: 0, actuals: vec![]}].mods.contains(&LocId(1)));
+}

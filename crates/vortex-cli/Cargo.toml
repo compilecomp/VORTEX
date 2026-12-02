@@ -32,3 +32,4 @@ vortex-aegis = { path = "../vortex-aegis" }
 vortex-chronon = { path = "../vortex-chronon" }
 vortex-babel = { path = "../vortex-babel" }
 vortex-phoenix = { path = "../vortex-phoenix" }
+vortex-passes-driver = { path = "../vortex-passes-driver" }

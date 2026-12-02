@@ -1,0 +1,9 @@
+[package]
+name = "vortex-passes-memory"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+"vortex-ir" = { path = "../vortex-ir" }
+"vortex-opt" = { path = "../vortex-opt" }
+"vortex-camt" = { path = "../vortex-camt" }

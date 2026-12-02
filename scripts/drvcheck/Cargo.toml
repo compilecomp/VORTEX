@@ -1,0 +1,14 @@
+[workspace]
+
+[package]
+name = "drvcheck"
+version = "0.1.0"
+edition = "2021"
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+
+[dependencies]
+vortex-ir = { path = "../../crates/vortex-ir" }
+vortex-opt = { path = "../../crates/vortex-opt" }

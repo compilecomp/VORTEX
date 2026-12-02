@@ -15,6 +15,7 @@
 use vortex_nv1::Value;
 use vortex_ugb::{assemble, verify, CapReq, Constant, Method, Program};
 
+mod catalogue_cmd;
 mod subsystems;
 
 fn main() {
@@ -33,6 +34,7 @@ fn main() {
 // CEP:EVIDENCE cargo run -p vortex-cli -- demo
 fn run(args: &[String]) -> i32 {
     match args.first().map(|s| s.as_str()) {
+        Some("catalogue") => catalogue_cmd::run(),
         Some("demo") => demo(),
         Some("assemble") => cmd_assemble(args),
         Some("run") => cmd_run(args),
@@ -40,7 +42,7 @@ fn run(args: &[String]) -> i32 {
         Some("subsystems") => cmd_subsystems(),
         Some("subsystem") => cmd_subsystem(args),
         _ => {
-            eprintln!("usage: vortex-cli demo|assemble|run|optimize|subsystem|subsystems");
+            eprintln!("usage: vortex-cli catalogue|demo|assemble|run|optimize|subsystem|subsystems");
             2
         }
     }

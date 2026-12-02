@@ -15,6 +15,7 @@
 #![warn(missing_docs)]
 
 pub mod alias;
+pub mod analysis;
 pub mod deopt;
 pub mod graph;
 pub mod gvn;
@@ -23,6 +24,10 @@ pub mod types;
 pub mod verify;
 
 pub use alias::{AliasError, AliasFacts, AliasSnapshot};
+pub use analysis::{
+    control_adjacency, control_nodes, expr_key, need_fixpoint, phi_free, reverse_postorder,
+    start_of, AvailableExpressions, ControlDependence, Dominators, Liveness, PostDominators,
+};
 pub use deopt::{DeoptMeta, DeoptValue, ProofRef};
 pub use graph::{Builder, EdgeSlot, Graph, Node, NodeClass, NodeId, Op};
 pub use gvn::gvn;

@@ -1,0 +1,107 @@
+{
+  "JIT-a240": {
+    "domain": "JIT",
+    "function": "family_index",
+    "path": "crates/vortex-passes-driver/src/catalogue.rs"
+  },
+  "JIT-a241": {
+    "domain": "JIT",
+    "function": "catalogue",
+    "path": "crates/vortex-passes-driver/src/catalogue.rs"
+  },
+  "JIT-a242": {
+    "domain": "JIT",
+    "function": "family_counts",
+    "path": "crates/vortex-passes-driver/src/catalogue.rs"
+  },
+  "JIT-a243": {
+    "domain": "JIT",
+    "function": "build_osr_map",
+    "path": "crates/vortex-passes-driver/src/osr.rs"
+  },
+  "JIT-a244": {
+    "domain": "JIT",
+    "function": "osr_transfer",
+    "path": "crates/vortex-passes-driver/src/osr.rs"
+  },
+  "JIT-a245": {
+    "domain": "JIT",
+    "function": "osr_entries",
+    "path": "crates/vortex-passes-driver/src/osr.rs"
+  },
+  "JIT-a246": {
+    "domain": "JIT",
+    "function": "enter",
+    "path": "crates/vortex-passes-driver/src/runtime_mech.rs"
+  },
+  "JIT-a247": {
+    "domain": "JIT",
+    "function": "note",
+    "path": "crates/vortex-passes-driver/src/runtime_mech.rs"
+  },
+  "JIT-a248": {
+    "domain": "JIT",
+    "function": "ic_step",
+    "path": "crates/vortex-passes-driver/src/runtime_mech.rs"
+  },
+  "JIT-a249": {
+    "domain": "JIT",
+    "function": "check_bailout_totality",
+    "path": "crates/vortex-passes-driver/src/osr.rs"
+  },
+  "JIT-a250": {
+    "domain": "JIT",
+    "function": "run",
+    "path": "crates/vortex-passes-driver/src/pipeline.rs"
+  },
+  "JIT-a251": {
+    "domain": "JIT",
+    "function": "run",
+    "path": "crates/vortex-passes-driver/src/pipeline.rs"
+  },
+  "JIT-a252": {
+    "domain": "JIT",
+    "function": "add_family",
+    "path": "crates/vortex-passes-driver/src/pipeline.rs"
+  },
+  "JIT-a253": {
+    "domain": "JIT",
+    "function": "run",
+    "path": "crates/vortex-passes-driver/src/pipeline.rs"
+  },
+  "JIT-a254": {
+    "domain": "JIT",
+    "function": "osr_map_total_and_transfer_preserves_values",
+    "path": "crates/vortex-passes-driver/tests/driver.rs"
+  },
+  "JIT-a255": {
+    "domain": "JIT",
+    "function": "background_queue_splits_priority_classes",
+    "path": "crates/vortex-passes-driver/tests/driver.rs"
+  },
+  "JIT-a256": {
+    "domain": "JIT",
+    "function": "ic_flow_patches_and_deoptimizes",
+    "path": "crates/vortex-passes-driver/tests/driver.rs"
+  },
+  "JIT-a257": {
+    "domain": "JIT",
+    "function": "catalogue_table_integrity",
+    "path": "crates/vortex-passes-driver/tests/driver.rs"
+  },
+  "JIT-a258": {
+    "domain": "JIT",
+    "function": "catalogue_status_map_matches_audit",
+    "path": "crates/vortex-passes-driver/tests/driver.rs"
+  },
+  "JIT-a259": {
+    "domain": "JIT",
+    "function": "pipeline_stats_and_add_family_hook",
+    "path": "crates/vortex-passes-driver/tests/driver.rs"
+  },
+  "JIT-a260": {
+    "domain": "JIT",
+    "function": "scheduling_is_semantically_neutral",
+    "path": "crates/vortex-passes-driver/tests/driver.rs"
+  }
+}
