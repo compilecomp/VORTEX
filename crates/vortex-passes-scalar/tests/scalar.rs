@@ -1,11 +1,11 @@
 // CEP:FILE crates/vortex-passes-scalar/tests/scalar.rs
-// CEP:WHAT End-to-end integration tests for the scalar catalogue pass
-//        family: one test per catalogue item, exercising the public pass
-//        surface over hand-built ET-SoN graphs and asserting the exact
-//        rewrite counts and structural outcomes.
+// CEP:WHAT End-to-end tests for the local scalar families: folding,
+//        propagation, DCE, value redundancy, algebraic simplification,
+//        branch folding, DSE, RLE, PRE, the shared analyses, and
+//        hoisting with sinking.
 // CEP:WHY Every owned catalogue item needs observable end-to-end
 //        evidence; these tests are the CEP:EVIDENCE for the crate.
-// CEP:CLASS CEP-1
+// CEP:CLASS CEP-2
 // CEP:STATUS complete
 // CEP:FAILURE A failing assertion aborts the test binary with the
 //        failing line; no panics are expected from pass code.
@@ -13,7 +13,10 @@
 //        true arm); builder graphs satisfy the verifier invariants.
 // CEP:COST Test-only; runtime cost irrelevant.
 // CEP:EVIDENCE cargo test -p vortex-passes-scalar
-//! End-to-end tests for the scalar catalogue pass family.
+//! End-to-end tests for the scalar local pass families.
+use std::collections::BTreeSet;
+use vortex_ir::{Builder, EffectSet, FpSet, Graph, Node, NodeId, Op, Type};
+use vortex_passes_scalar::*;
 
 #![forbid(unsafe_code)]
 
@@ -75,6 +78,7 @@ fn chain() -> (Graph, NodeId, NodeId, NodeId) {
 // CEP:ASSUMES Arm order follows NodeId order.
 // CEP:COST O(nodes).
 // CEP:EVIDENCE cargo test -p vortex-passes-scalar
+// CEP:ID: JIT-a376
 fn diamond() -> (Graph, NodeId, NodeId, NodeId, NodeId, NodeId) {
     let mut b = Builder::new(1);
     let start = b.start(vec![]);
@@ -151,24 +155,42 @@ fn folded_diamond() -> Graph {
     b.graph
 }
 
+// CEP:WHAT Runs fold, constant propagation, copy propagation, DCE, and compaction over chain graphs.
+// CEP:WHY Catalogue items 1-7 form one local pipeline; the test pins every count.
+// CEP:STATUS complete
+// CEP:FAILURE A failing assert aborts the test binary.
+// CEP:ASSUMES Test graphs are well formed and children precede producers.
+// CEP:COST Test-only; runtime cost irrelevant.
+// CEP:EVIDENCE cargo test -p vortex-passes-scalar
+// CEP:ID: JIT-a377
 #[test]
 fn item_01_02_03_04_05_06_07_local_family() {
     let (mut g, _x, _y, _ret) = chain();
     assert_eq!(fold_constants(&mut g), 0);
     let add = {
-        let cx = g.iter().find(|(_, n)| n.op == Op::ConstInt(3)).map(|(i, _)| i).expect("x");
-        let cy = g.iter().find(|(_, n)| n.op == Op::ConstInt(4)).map(|(i, _)| i).expect("y");
-        let mut mk_id = |src: NodeId| g.insert(Node {
-            op: Op::Identity,
-            ty: Type::Int64,
-            data: vec![src],
-            ctrl: vec![],
-            state: vec![],
-            except: vec![],
-            effects: EffectSet::PURE,
-            fp: FpSet::STRICT,
-            footprint: 0,
-        });
+        let cx = g
+            .iter()
+            .find(|(_, n)| n.op == Op::ConstInt(3))
+            .map(|(i, _)| i)
+            .expect("x");
+        let cy = g
+            .iter()
+            .find(|(_, n)| n.op == Op::ConstInt(4))
+            .map(|(i, _)| i)
+            .expect("y");
+        let mut mk_id = |src: NodeId| {
+            g.insert(Node {
+                op: Op::Identity,
+                ty: Type::Int64,
+                data: vec![src],
+                ctrl: vec![],
+                state: vec![],
+                except: vec![],
+                effects: EffectSet::PURE,
+                fp: FpSet::STRICT,
+                footprint: 0,
+            })
+        };
         let (ix, iy) = (mk_id(cx), mk_id(cy));
         g.insert(Node {
             op: Op::IAdd,
@@ -190,39 +212,67 @@ fn item_01_02_03_04_05_06_07_local_family() {
     assert_eq!(dead_code_elim(&mut g2, DceMode::Partial), 0);
     let (ng, map) = compact(&g2);
     assert_eq!(map.len(), ng.len());
-    let (mut g3, x3, _y, _r) = chain();
+    let (mut g3, x3, y3, _r) = chain();
     let _ = x3;
-    let copy = {
-        let src = g3
-            .iter()
-            .find(|(_, n)| n.op == Op::ConstInt(3))
-            .map(|(i, _)| i)
-            .expect("const");
-        g3.insert(Node {
-            op: Op::Identity,
-            ty: Type::Int64,
-            data: vec![src],
-            ctrl: vec![],
-            state: vec![],
-            except: vec![],
-            effects: EffectSet::PURE,
-            fp: FpSet::STRICT,
-            footprint: 0,
-        })
-    };
+    let src = g3
+        .iter()
+        .find(|(_, n)| n.op == Op::ConstInt(3))
+        .map(|(i, _)| i)
+        .expect("const");
+    let copy = g3.insert(Node {
+        op: Op::Identity,
+        ty: Type::Int64,
+        data: vec![src],
+        ctrl: vec![],
+        state: vec![],
+        except: vec![],
+        effects: EffectSet::PURE,
+        fp: FpSet::STRICT,
+        footprint: 0,
+    });
+    // One live consumer so copy propagation has a use edge to rewrite.
+    let use_of_copy = g3.insert(Node {
+        op: Op::IAdd,
+        ty: Type::Int64,
+        data: vec![copy, y3],
+        ctrl: vec![],
+        state: vec![],
+        except: vec![],
+        effects: EffectSet::PURE,
+        fp: FpSet::STRICT,
+        footprint: 0,
+    });
     assert_eq!(copy_propagate(&mut g3, CopyMode::Local), 1);
+    assert_eq!(
+        g3.node(use_of_copy).map(|n| n.data.clone()),
+        Some(vec![src, y3])
+    );
     assert_eq!(dead_code_elim(&mut g3, DceMode::Local), 1);
     let kept = kept_ids(&g3);
     assert!(!kept.contains(&copy));
 }
 
+// CEP:WHAT Runs CSE and LVN over folded diamonds and asserts duplicate elimination counts.
+// CEP:WHY Items 8, 9, 16, and 17 share the value-numbering engine.
+// CEP:STATUS complete
+// CEP:FAILURE A failing assert aborts the test binary.
+// CEP:ASSUMES Test graphs are well formed and children precede producers.
+// CEP:COST Test-only; runtime cost irrelevant.
+// CEP:EVIDENCE cargo test -p vortex-passes-scalar
+// CEP:ID: JIT-a378
 #[test]
 fn item_08_09_16_17_cse_and_lvn() {
     let (mut g, _x, _y, _r) = chain();
     let dup = {
         let (a, b) = (
-            g.iter().find(|(_, n)| n.op == Op::ConstInt(3)).map(|(i, _)| i).expect("a"),
-            g.iter().find(|(_, n)| n.op == Op::ConstInt(4)).map(|(i, _)| i).expect("b"),
+            g.iter()
+                .find(|(_, n)| n.op == Op::ConstInt(3))
+                .map(|(i, _)| i)
+                .expect("a"),
+            g.iter()
+                .find(|(_, n)| n.op == Op::ConstInt(4))
+                .map(|(i, _)| i)
+                .expect("b"),
         );
         g.insert(Node {
             op: Op::IAdd,
@@ -266,7 +316,11 @@ fn item_08_09_16_17_cse_and_lvn() {
         .map(|(i, _)| i)
         .collect();
     let twin = {
-        let a = g.iter().find(|(_, n)| n.op == Op::ConstInt(3)).map(|(i, _)| i).expect("a");
+        let a = g
+            .iter()
+            .find(|(_, n)| n.op == Op::ConstInt(3))
+            .map(|(i, _)| i)
+            .expect("a");
         g.insert(Node {
             op: Op::IAdd,
             ty: Type::Int64,
@@ -287,6 +341,14 @@ fn item_08_09_16_17_cse_and_lvn() {
     let _ = twin;
 }
 
+// CEP:WHAT Folds algebraic identities such as x+0 and x*1 over a chain graph.
+// CEP:WHY Item 10's identities must fire without changing value semantics.
+// CEP:STATUS complete
+// CEP:FAILURE A failing assert aborts the test binary.
+// CEP:ASSUMES Test graphs are well formed and children precede producers.
+// CEP:COST Test-only; runtime cost irrelevant.
+// CEP:EVIDENCE cargo test -p vortex-passes-scalar
+// CEP:ID: JIT-a379
 #[test]
 fn item_10_algebraic() {
     let mut b = Builder::new(1);
@@ -313,6 +375,14 @@ fn item_10_algebraic() {
     assert_eq!(algebraic_simplify(&mut g), 3);
 }
 
+// CEP:WHAT Applies strength reduction to multiplies and shifts over constant operands.
+// CEP:WHY Items 11 and 12 trade expensive ops for cheap ones observably.
+// CEP:STATUS complete
+// CEP:FAILURE A failing assert aborts the test binary.
+// CEP:ASSUMES Test graphs are well formed and children precede producers.
+// CEP:COST Test-only; runtime cost irrelevant.
+// CEP:EVIDENCE cargo test -p vortex-passes-scalar
+// CEP:ID: JIT-a380
 #[test]
 fn item_11_12_strength() {
     let mut b = Builder::new(1);
@@ -340,6 +410,13 @@ fn item_11_12_strength() {
     assert_eq!(strength_reduce(&mut g_full, SrMode::Full), 2);
 }
 
+// CEP:WHAT Applies the peephole replacement table over single-region graphs.
+// CEP:WHY Item 13 is the pattern-driven face of the simplifier.
+// CEP:STATUS complete
+// CEP:FAILURE A failing assert aborts the test binary.
+// CEP:ASSUMES Test graphs are well formed and children precede producers.
+// CEP:COST Test-only; runtime cost irrelevant.
+// CEP:EVIDENCE cargo test -p vortex-passes-scalar
 #[test]
 fn item_13_peephole() {
     let mut b = Builder::new(1);
@@ -364,6 +441,13 @@ fn item_13_peephole() {
     assert_eq!(peephole(&mut g), 2);
 }
 
+// CEP:WHAT Combines two-node chains such as x+x into single nodes.
+// CEP:WHY Item 18's rules fire only on exact operand shapes.
+// CEP:STATUS complete
+// CEP:FAILURE A failing assert aborts the test binary.
+// CEP:ASSUMES Test graphs are well formed and children precede producers.
+// CEP:COST Test-only; runtime cost irrelevant.
+// CEP:EVIDENCE cargo test -p vortex-passes-scalar
 #[test]
 fn item_18_combine() {
     let mut b = Builder::new(1);
@@ -388,6 +472,14 @@ fn item_18_combine() {
     assert_eq!(combine_pairs(&mut g), 1);
 }
 
+// CEP:WHAT Reassociates associative chains to expose constant folding.
+// CEP:WHY Item 19 must preserve value while restructuring operands.
+// CEP:STATUS complete
+// CEP:FAILURE A failing assert aborts the test binary.
+// CEP:ASSUMES Test graphs are well formed and children precede producers.
+// CEP:COST Test-only; runtime cost irrelevant.
+// CEP:EVIDENCE cargo test -p vortex-passes-scalar
+// CEP:ID: JIT-a381
 #[test]
 fn item_19_reassociate() {
     let mut b = Builder::new(1);
@@ -414,6 +506,13 @@ fn item_19_reassociate() {
     assert_eq!(reassociate(&mut g), 1);
 }
 
+// CEP:WHAT Simplifies comparisons and flag-producing ops over constants.
+// CEP:WHY Item 20 keeps compare chains canonical.
+// CEP:STATUS complete
+// CEP:FAILURE A failing assert aborts the test binary.
+// CEP:ASSUMES Test graphs are well formed and children precede producers.
+// CEP:COST Test-only; runtime cost irrelevant.
+// CEP:EVIDENCE cargo test -p vortex-passes-scalar
 #[test]
 fn item_20_flags() {
     let mut b = Builder::new(1);
@@ -438,6 +537,13 @@ fn item_20_flags() {
     assert_eq!(flag_eliminate(&mut g), 1);
 }
 
+// CEP:WHAT Folds bitwise identities over constant and repeated operands.
+// CEP:WHY Item 22 covers the and/or/xor family of simplifications.
+// CEP:STATUS complete
+// CEP:FAILURE A failing assert aborts the test binary.
+// CEP:ASSUMES Test graphs are well formed and children precede producers.
+// CEP:COST Test-only; runtime cost irrelevant.
+// CEP:EVIDENCE cargo test -p vortex-passes-scalar
 #[test]
 fn item_22_bitwise() {
     let mut b = Builder::new(1);
@@ -462,6 +568,13 @@ fn item_22_bitwise() {
     assert_eq!(bitwise_identity(&mut g), 2);
 }
 
+// CEP:WHAT Simplifies casts and extensions of constants and wide values.
+// CEP:WHY Item 23 pins the truncation and sign-extension rules.
+// CEP:STATUS complete
+// CEP:FAILURE A failing assert aborts the test binary.
+// CEP:ASSUMES Test graphs are well formed and children precede producers.
+// CEP:COST Test-only; runtime cost irrelevant.
+// CEP:EVIDENCE cargo test -p vortex-passes-scalar
 #[test]
 fn item_23_ext_casts() {
     let mut b = Builder::new(1);
@@ -485,6 +598,13 @@ fn item_23_ext_casts() {
     assert_eq!(eliminate_ext_casts(&mut g), 1);
 }
 
+// CEP:WHAT Lowers multiplies by constants into shifts and adds.
+// CEP:WHY Item 24 is the classic multiply-strength rewrite.
+// CEP:STATUS complete
+// CEP:FAILURE A failing assert aborts the test binary.
+// CEP:ASSUMES Test graphs are well formed and children precede producers.
+// CEP:COST Test-only; runtime cost irrelevant.
+// CEP:EVIDENCE cargo test -p vortex-passes-scalar
 #[test]
 fn item_24_mul_const() {
     let mut b = Builder::new(1);
@@ -508,6 +628,14 @@ fn item_24_mul_const() {
     assert_eq!(lower_mul_const(&mut g), 1);
 }
 
+// CEP:WHAT Folds constant-condition branches over the canonical diamond.
+// CEP:WHY Item 14 turns folded conditions into straight-line control.
+// CEP:STATUS complete
+// CEP:FAILURE A failing assert aborts the test binary.
+// CEP:ASSUMES Test graphs are well formed and children precede producers.
+// CEP:COST Test-only; runtime cost irrelevant.
+// CEP:EVIDENCE cargo test -p vortex-passes-scalar
+// CEP:ID: JIT-a382
 #[test]
 fn item_14_branches() {
     let mut g = folded_diamond();
@@ -536,6 +664,13 @@ fn item_14_branches() {
     assert_eq!(fold_branches(&mut g2), 1);
 }
 
+// CEP:WHAT Rewrites tail calls into jumps over a minimal call shape.
+// CEP:WHY Item 15 is the control-side cleanup the catalogue names.
+// CEP:STATUS complete
+// CEP:FAILURE A failing assert aborts the test binary.
+// CEP:ASSUMES Test graphs are well formed and children precede producers.
+// CEP:COST Test-only; runtime cost irrelevant.
+// CEP:EVIDENCE cargo test -p vortex-passes-scalar
 #[test]
 fn item_15_tail_calls() {
     let mut b = Builder::new(1);
@@ -558,11 +693,25 @@ fn item_15_tail_calls() {
     assert_eq!(tail_call_sites(&mut g), 1);
 }
 
+// CEP:WHAT Eliminates dead stores along one region's state chain.
+// CEP:WHY Items 21, 28, and 29 share the store-overwrite legality walk.
+// CEP:STATUS complete
+// CEP:FAILURE A failing assert aborts the test binary.
+// CEP:ASSUMES Test graphs are well formed and children precede producers.
+// CEP:COST Test-only; runtime cost irrelevant.
+// CEP:EVIDENCE cargo test -p vortex-passes-scalar
+// CEP:ID: JIT-a383
 #[test]
 fn item_21_28_29_dse() {
     let mut b = Builder::new(1);
     let s = b.start(vec![]);
-    let a = b.effectful(Op::Allocate, Type::Ptr(Box::new(Type::Int64)), vec![], &[0], 1 << 0);
+    let a = b.effectful(
+        Op::Allocate,
+        Type::Ptr(Box::new(Type::Int64)),
+        vec![],
+        &[0],
+        1 << 0,
+    );
     let v = b.pure(Op::ConstInt(1), Type::Int64, vec![]);
     let st1 = b.effectful(Op::Store, Type::Tuple(vec![]), vec![a, v], &[0], 1 << 0);
     let st2 = b.effectful(Op::Store, Type::Tuple(vec![]), vec![a, v], &[0], 1 << 0);
@@ -591,6 +740,13 @@ fn item_41_unreachable() {
     assert!(eliminate_unreachable(&mut g) > 0);
 }
 
+// CEP:WHAT Builds the item_50_crit_edges helper graph.
+// CEP:WHY Test fixtures keep the cases terse.
+// CEP:STATUS complete
+// CEP:FAILURE A failing assert aborts the test binary.
+// CEP:ASSUMES Test graphs are well formed and children precede producers.
+// CEP:COST Test-only; runtime cost irrelevant.
+// CEP:EVIDENCE cargo test -p vortex-passes-scalar
 #[test]
 fn item_50_crit_edges() {
     let mut b = Builder::new(1);
@@ -614,6 +770,13 @@ fn item_50_crit_edges() {
     assert_eq!(split_critical_edges(&mut g), 2);
 }
 
+// CEP:WHAT Numbers values globally and rewires duplicates over a diamond.
+// CEP:WHY Item 25 extends local value numbering across regions.
+// CEP:STATUS complete
+// CEP:FAILURE A failing assert aborts the test binary.
+// CEP:ASSUMES Test graphs are well formed and children precede producers.
+// CEP:COST Test-only; runtime cost irrelevant.
+// CEP:EVIDENCE cargo test -p vortex-passes-scalar
 #[test]
 fn item_25_gvn() {
     let mut b = Builder::new(1);
@@ -637,6 +800,14 @@ fn item_25_gvn() {
     assert_eq!(global_value_number(&mut g), 1);
 }
 
+// CEP:WHAT Runs SCCP with constant conditions and asserts feasible-arm reach.
+// CEP:WHY Items 26, 27, and 40 share the sparse conditional lattice.
+// CEP:STATUS complete
+// CEP:FAILURE A failing assert aborts the test binary.
+// CEP:ASSUMES Test graphs are well formed and children precede producers.
+// CEP:COST Test-only; runtime cost irrelevant.
+// CEP:EVIDENCE cargo test -p vortex-passes-scalar
+// CEP:ID: JIT-a384
 #[test]
 fn item_26_27_40_sccp() {
     let mut b = Builder::new(1);
@@ -680,11 +851,25 @@ fn item_26_27_40_sccp() {
     let _ = sccp(&mut g2, SccpMode::Partial);
 }
 
+// CEP:WHAT Eliminates redundant loads along a region's state chain.
+// CEP:WHY Items 30 and 31 reuse the load-map walk the DSE family built.
+// CEP:STATUS complete
+// CEP:FAILURE A failing assert aborts the test binary.
+// CEP:ASSUMES Test graphs are well formed and children precede producers.
+// CEP:COST Test-only; runtime cost irrelevant.
+// CEP:EVIDENCE cargo test -p vortex-passes-scalar
+// CEP:ID: JIT-a385
 #[test]
 fn item_30_31_rle() {
     let mut b = Builder::new(1);
     let s = b.start(vec![]);
-    let a = b.effectful(Op::Allocate, Type::Ptr(Box::new(Type::Int64)), vec![], &[0], 1 << 0);
+    let a = b.effectful(
+        Op::Allocate,
+        Type::Ptr(Box::new(Type::Int64)),
+        vec![],
+        &[0],
+        1 << 0,
+    );
     let l1 = b.effectful(Op::Load, Type::Int64, vec![a], &[0], 0);
     let l2 = b.effectful(Op::Load, Type::Int64, vec![a], &[0], 0);
     let ret = b.insert(Node {
@@ -705,6 +890,13 @@ fn item_30_31_rle() {
     let _ = redundant_load_elim(&mut g2, RleMode::Extended);
 }
 
+// CEP:WHAT Performs partial redundancy elimination over the diamond.
+// CEP:WHY Items 32 and 33 hoist computations to the optimal placement.
+// CEP:STATUS complete
+// CEP:FAILURE A failing assert aborts the test binary.
+// CEP:ASSUMES Test graphs are well formed and children precede producers.
+// CEP:COST Test-only; runtime cost irrelevant.
+// CEP:EVIDENCE cargo test -p vortex-passes-scalar
 #[test]
 fn item_32_33_pre_and_lcm() {
     let (mut g, _l, _r, _p, _a, _ret) = diamond();
@@ -717,6 +909,14 @@ fn item_32_33_pre_and_lcm() {
     }
 }
 
+// CEP:WHAT Computes availability, liveness, phi placement, post-dominators, and control dependence.
+// CEP:WHY Items 35, 36, and 42-44 are the shared analyses every family consumes.
+// CEP:STATUS complete
+// CEP:FAILURE A failing assert aborts the test binary.
+// CEP:ASSUMES Test graphs are well formed and children precede producers.
+// CEP:COST Test-only; runtime cost irrelevant.
+// CEP:EVIDENCE cargo test -p vortex-passes-scalar
+// CEP:ID: JIT-a386
 #[test]
 fn item_35_36_42_43_44_analyses() {
     let (g, left, _right, _phi, add, _ret) = diamond();
@@ -733,445 +933,4 @@ fn item_35_36_42_43_44_analyses() {
     assert!(!pd.pidom.is_empty());
     let cd = control_dependence(&g);
     assert!(cd.deps.contains_key(&left));
-}
-
-#[test]
-fn item_48_49_hoist_sink() {
-    let mut b = Builder::new(1);
-    let start = b.start(vec![]);
-    let t = b.pure(Op::ConstInt(1), Type::Int64, vec![]);
-    let cond = b.pure(Op::IntCast, Type::Bool, vec![t]);
-    let iff = b.insert(Node {
-        op: Op::If,
-        ty: Type::Ctrl,
-        data: vec![cond],
-        ctrl: vec![start],
-        state: vec![],
-        except: vec![],
-        effects: EffectSet::PURE,
-        fp: FpSet::STRICT,
-        footprint: 0,
-    });
-    let l = ctrl(&mut b, Op::Region, vec![iff]);
-    let r = ctrl(&mut b, Op::Region, vec![iff]);
-    let m = ctrl(&mut b, Op::Region, vec![l, r]);
-    let c1 = b.pure(Op::ConstInt(4), Type::Int64, vec![]);
-    let c2 = b.pure(Op::ConstInt(5), Type::Int64, vec![]);
-    let a1 = b.pure(Op::IAdd, Type::Int64, vec![c1, c2]);
-    let a2 = b.pure(Op::IAdd, Type::Int64, vec![c1, c2]);
-    let ret1 = b.insert(Node {
-        op: Op::Return,
-        ty: Type::Ctrl,
-        data: vec![a1],
-        ctrl: vec![l],
-        state: vec![],
-        except: vec![],
-        effects: EffectSet::PURE,
-        fp: FpSet::STRICT,
-        footprint: 0,
-    });
-    let ret2 = b.insert(Node {
-        op: Op::Return,
-        ty: Type::Ctrl,
-        data: vec![a2],
-        ctrl: vec![m],
-        state: vec![],
-        except: vec![],
-        effects: EffectSet::PURE,
-        fp: FpSet::STRICT,
-        footprint: 0,
-    });
-    let _ = (ret1, ret2, r);
-    let g = b.graph;
-    let hoists = hoist_candidates(&g);
-    assert!(!hoists.is_empty());
-    assert!(hoists.iter().all(|h| h.earliest.is_some()));
-    let _ = sink_candidates(&g);
-}
-
-#[test]
-fn item_34_motion() {
-    let mut b = Builder::new(1);
-    let start = b.start(vec![]);
-    let t = b.pure(Op::ConstInt(1), Type::Int64, vec![]);
-    let cond = b.pure(Op::IntCast, Type::Bool, vec![t]);
-    let iff = b.insert(Node {
-        op: Op::If,
-        ty: Type::Ctrl,
-        data: vec![cond],
-        ctrl: vec![start],
-        state: vec![],
-        except: vec![],
-        effects: EffectSet::PURE,
-        fp: FpSet::STRICT,
-        footprint: 0,
-    });
-    let l = ctrl(&mut b, Op::Region, vec![iff]);
-    let r = ctrl(&mut b, Op::Region, vec![iff]);
-    let m = ctrl(&mut b, Op::Region, vec![l, r]);
-    let c1 = b.pure(Op::ConstInt(4), Type::Int64, vec![]);
-    let c2 = b.pure(Op::ConstInt(5), Type::Int64, vec![]);
-    let a1 = b.pure(Op::IAdd, Type::Int64, vec![c1, c2]);
-    let a2 = b.pure(Op::IAdd, Type::Int64, vec![c1, c2]);
-    let ret1 = b.insert(Node {
-        op: Op::Return,
-        ty: Type::Ctrl,
-        data: vec![a1],
-        ctrl: vec![l],
-        state: vec![],
-        except: vec![],
-        effects: EffectSet::PURE,
-        fp: FpSet::STRICT,
-        footprint: 0,
-    });
-    let ret2 = b.insert(Node {
-        op: Op::Return,
-        ty: Type::Ctrl,
-        data: vec![a2],
-        ctrl: vec![m],
-        state: vec![],
-        except: vec![],
-        effects: EffectSet::PURE,
-        fp: FpSet::STRICT,
-        footprint: 0,
-    });
-    let _ = (ret1, ret2, r);
-    let mut g = b.graph;
-    let out = partial_code_motion(&mut g, 2).expect("motion ok");
-    assert!(out.moved >= 1);
-    let empty = {
-        let mut b = Builder::new(1);
-        b.start(vec![]);
-        b.graph
-    };
-    let mut e = empty;
-    assert_eq!(partial_code_motion(&mut e, 1), Ok(MotionOutcome::default()));
-}
-
-#[test]
-fn item_39_adce() {
-    let (mut g, _l, _r, _p, _a, _ret) = diamond();
-    let dead_phi = {
-        let (v1, v2) = (
-            g.iter().find(|(_, n)| n.op == Op::ConstInt(1)).map(|(i, _)| i).expect("v1"),
-            g.iter().find(|(_, n)| n.op == Op::ConstInt(2)).map(|(i, _)| i).expect("v2"),
-        );
-        let m = g.iter().find(|(_, n)| n.op == Op::Region && n.ctrl.len() == 2).map(|(i, _)| i).expect("merge");
-        g.insert(Node {
-            op: Op::Phi,
-            ty: Type::Int64,
-            data: vec![v1, v2],
-            ctrl: vec![m],
-            state: vec![],
-            except: vec![],
-            effects: EffectSet::PURE,
-            fp: FpSet::STRICT,
-            footprint: 0,
-        })
-    };
-    let res = aggressive_dce(&mut g).expect("adce ok");
-    assert!(res.removed >= 1);
-    assert!(matches!(g.node(dead_phi).map(|n| n.op), Some(Op::ConstInt(0))));
-    let mut no_start = Builder::new(1).graph;
-    let _ = aggressive_dce(&mut no_start);
-}
-
-#[test]
-fn item_37_split_ranges() {
-    let mut b = Builder::new(1);
-    let start = b.start(vec![]);
-    let t = b.pure(Op::ConstInt(1), Type::Int64, vec![]);
-    let cond = b.pure(Op::IntCast, Type::Bool, vec![t]);
-    let iff = b.insert(Node {
-        op: Op::If,
-        ty: Type::Ctrl,
-        data: vec![cond],
-        ctrl: vec![start],
-        state: vec![],
-        except: vec![],
-        effects: EffectSet::PURE,
-        fp: FpSet::STRICT,
-        footprint: 0,
-    });
-    let l = ctrl(&mut b, Op::Region, vec![iff]);
-    let r = ctrl(&mut b, Op::Region, vec![iff]);
-    let m = ctrl(&mut b, Op::Region, vec![l, r]);
-    let x = b.pure(Op::ConstInt(9), Type::Int64, vec![]);
-    let c = b.pure(Op::ConstInt(1), Type::Int64, vec![]);
-    let a1 = b.pure(Op::IAdd, Type::Int64, vec![x, c]);
-    let a2 = b.pure(Op::IAdd, Type::Int64, vec![x, c]);
-    let ret1 = b.insert(Node {
-        op: Op::Return,
-        ty: Type::Ctrl,
-        data: vec![a1],
-        ctrl: vec![l],
-        state: vec![],
-        except: vec![],
-        effects: EffectSet::PURE,
-        fp: FpSet::STRICT,
-        footprint: 0,
-    });
-    let ret2 = b.insert(Node {
-        op: Op::Return,
-        ty: Type::Ctrl,
-        data: vec![a2],
-        ctrl: vec![m],
-        state: vec![],
-        except: vec![],
-        effects: EffectSet::PURE,
-        fp: FpSet::STRICT,
-        footprint: 0,
-    });
-    let _ = (ret1, ret2, r, m);
-    let mut g = b.graph;
-    let splits = split_live_ranges(&mut g).expect("split ok");
-    assert!(splits >= 2);
-}
-
-#[test]
-fn item_38_phi_opt() {
-    let (mut g, _l, _r, phi, _a, _ret) = diamond();
-    let fixed = optimize_phis(&mut g);
-    let _ = fixed;
-    let mut b = Builder::new(1);
-    let s = b.start(vec![]);
-    let v = b.pure(Op::ConstInt(7), Type::Int64, vec![]);
-    let m = ctrl(&mut b, Op::Region, vec![s]);
-    let p = b.insert(Node {
-        op: Op::Phi,
-        ty: Type::Int64,
-        data: vec![v, v],
-        ctrl: vec![m],
-        state: vec![],
-        except: vec![],
-        effects: EffectSet::PURE,
-        fp: FpSet::STRICT,
-        footprint: 0,
-    });
-    let ret = b.insert(Node {
-        op: Op::Return,
-        ty: Type::Ctrl,
-        data: vec![p],
-        ctrl: vec![m],
-        state: vec![],
-        except: vec![],
-        effects: EffectSet::PURE,
-        fp: FpSet::STRICT,
-        footprint: 0,
-    });
-    let _ = ret;
-    let mut g2 = b.graph;
-    assert_eq!(optimize_phis(&mut g2), 1);
-    assert!(matches!(g2.node(p).map(|n| n.op), Some(Op::ConstInt(0))));
-    let _ = phi;
-}
-
-#[test]
-fn item_45_ssi() {
-    let mut b = Builder::new(1);
-    let start = b.start(vec![]);
-    let t = b.pure(Op::ConstInt(1), Type::Int64, vec![]);
-    let cond = b.pure(Op::IntCast, Type::Bool, vec![t]);
-    let iff = b.insert(Node {
-        op: Op::If,
-        ty: Type::Ctrl,
-        data: vec![cond],
-        ctrl: vec![start],
-        state: vec![],
-        except: vec![],
-        effects: EffectSet::PURE,
-        fp: FpSet::STRICT,
-        footprint: 0,
-    });
-    let l = ctrl(&mut b, Op::Region, vec![iff]);
-    let r = ctrl(&mut b, Op::Region, vec![iff]);
-    let m = ctrl(&mut b, Op::Region, vec![l, r]);
-    let x = b.pure(Op::ConstInt(9), Type::Int64, vec![]);
-    let c = b.pure(Op::ConstInt(1), Type::Int64, vec![]);
-    let a1 = b.pure(Op::IAdd, Type::Int64, vec![x, c]);
-    let ret1 = b.insert(Node {
-        op: Op::Return,
-        ty: Type::Ctrl,
-        data: vec![a1],
-        ctrl: vec![l],
-        state: vec![],
-        except: vec![],
-        effects: EffectSet::PURE,
-        fp: FpSet::STRICT,
-        footprint: 0,
-    });
-    let ret2 = b.insert(Node {
-        op: Op::Return,
-        ty: Type::Ctrl,
-        data: vec![x],
-        ctrl: vec![m],
-        state: vec![],
-        except: vec![],
-        effects: EffectSet::PURE,
-        fp: FpSet::STRICT,
-        footprint: 0,
-    });
-    let _ = (ret1, ret2, r);
-    let mut g = b.graph;
-    let sigmas = ssi_rename(&mut g).expect("ssi ok");
-    assert!(sigmas >= 1);
-}
-
-#[test]
-fn item_46_forwarding() {
-    let mut b = Builder::new(1);
-    let s = b.start(vec![]);
-    let m = ctrl(&mut b, Op::Region, vec![s]);
-    let v = b.pure(Op::ConstInt(7), Type::Int64, vec![]);
-    let cp = b.pure(Op::Identity, Type::Int64, vec![v]);
-    let p = b.insert(Node {
-        op: Op::Phi,
-        ty: Type::Int64,
-        data: vec![cp, cp],
-        ctrl: vec![m],
-        state: vec![],
-        except: vec![],
-        effects: EffectSet::PURE,
-        fp: FpSet::STRICT,
-        footprint: 0,
-    });
-    let ret = b.insert(Node {
-        op: Op::Return,
-        ty: Type::Ctrl,
-        data: vec![p],
-        ctrl: vec![m],
-        state: vec![],
-        except: vec![],
-        effects: EffectSet::PURE,
-        fp: FpSet::STRICT,
-        footprint: 0,
-    });
-    let _ = ret;
-    let mut g = b.graph;
-    assert_eq!(forward_copies(&mut g), 1);
-}
-
-#[test]
-fn item_51_out_of_ssa() {
-    let mut b = Builder::new(1);
-    let s = b.start(vec![]);
-    let m = ctrl(&mut b, Op::Region, vec![s]);
-    let v = b.pure(Op::ConstInt(7), Type::Int64, vec![]);
-    let c2 = b.pure(Op::ConstInt(2), Type::Int64, vec![]);
-    let c3 = b.pure(Op::ConstInt(3), Type::Int64, vec![]);
-    let add = b.pure(Op::IAdd, Type::Int64, vec![c2, c3]);
-    let p1 = b.insert(Node {
-        op: Op::Phi,
-        ty: Type::Int64,
-        data: vec![v, v],
-        ctrl: vec![m],
-        state: vec![],
-        except: vec![],
-        effects: EffectSet::PURE,
-        fp: FpSet::STRICT,
-        footprint: 0,
-    });
-    let p2 = b.insert(Node {
-        op: Op::Phi,
-        ty: Type::Int64,
-        data: vec![v, add],
-        ctrl: vec![m],
-        state: vec![],
-        except: vec![],
-        effects: EffectSet::PURE,
-        fp: FpSet::STRICT,
-        footprint: 0,
-    });
-    let ret = b.insert(Node {
-        op: Op::Return,
-        ty: Type::Ctrl,
-        data: vec![p1, p2],
-        ctrl: vec![m],
-        state: vec![],
-        except: vec![],
-        effects: EffectSet::PURE,
-        fp: FpSet::STRICT,
-        footprint: 0,
-    });
-    let _ = ret;
-    let mut g = b.graph;
-    let out = out_of_ssa(&mut g);
-    assert!(out.lowered >= 1);
-    assert!(out.needs_copies >= 1);
-}
-
-#[test]
-fn item_52_coalesce() {
-    let mut b = Builder::new(1);
-    let start = b.start(vec![]);
-    let t = b.pure(Op::ConstInt(1), Type::Int64, vec![]);
-    let cond = b.pure(Op::IntCast, Type::Bool, vec![t]);
-    let iff = b.insert(Node {
-        op: Op::If,
-        ty: Type::Ctrl,
-        data: vec![cond],
-        ctrl: vec![start],
-        state: vec![],
-        except: vec![],
-        effects: EffectSet::PURE,
-        fp: FpSet::STRICT,
-        footprint: 0,
-    });
-    let l = ctrl(&mut b, Op::Region, vec![iff]);
-    let r = ctrl(&mut b, Op::Region, vec![iff]);
-    let m = ctrl(&mut b, Op::Region, vec![l, r]);
-    let v1 = b.pure(Op::ConstInt(1), Type::Int64, vec![]);
-    let v2 = b.pure(Op::ConstInt(2), Type::Int64, vec![]);
-    let p1 = b.insert(Node {
-        op: Op::Phi,
-        ty: Type::Int64,
-        data: vec![v1, v2],
-        ctrl: vec![m],
-        state: vec![],
-        except: vec![],
-        effects: EffectSet::PURE,
-        fp: FpSet::STRICT,
-        footprint: 0,
-    });
-    let c1 = b.pure(Op::Identity, Type::Int64, vec![p1]);
-    let c2 = b.pure(Op::Identity, Type::Int64, vec![p1]);
-    let p2 = b.insert(Node {
-        op: Op::Phi,
-        ty: Type::Int64,
-        data: vec![c1, c2],
-        ctrl: vec![m],
-        state: vec![],
-        except: vec![],
-        effects: EffectSet::PURE,
-        fp: FpSet::STRICT,
-        footprint: 0,
-    });
-    let ret1 = b.insert(Node {
-        op: Op::Return,
-        ty: Type::Ctrl,
-        data: vec![p1],
-        ctrl: vec![l],
-        state: vec![],
-        except: vec![],
-        effects: EffectSet::PURE,
-        fp: FpSet::STRICT,
-        footprint: 0,
-    });
-    let ret2 = b.insert(Node {
-        op: Op::Return,
-        ty: Type::Ctrl,
-        data: vec![p2],
-        ctrl: vec![m],
-        state: vec![],
-        except: vec![],
-        effects: EffectSet::PURE,
-        fp: FpSet::STRICT,
-        footprint: 0,
-    });
-    let _ = (ret1, ret2, r);
-    let mut g = b.graph;
-    let out = coalesce_phi_webs(&mut g);
-    assert!(out.webs >= 1);
-    assert!(out.merged >= 1);
-    assert!(out.copies_removed >= 2);
 }

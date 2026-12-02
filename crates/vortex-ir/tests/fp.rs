@@ -9,8 +9,10 @@
 // CEP:COST O(cases) per run.
 // CEP:EVIDENCE cargo test -p vortex-ir
 #![allow(clippy::expect_used, clippy::unwrap_used)]
+//! FP wave test suite: exactness-gated folding, SSE2 encode pins,
+//! pass arms, and end-to-end stencil bytes.
 
-use vortex_ir::{fold_fp, FpFlag, FpOrdering, FpSet, Op};
+use vortex_ir::{FpFlag, FpOrdering, FpSet, Op, fold_fp};
 
 /// The strict flag set with one relaxed bit, the fast-math rejection case.
 // CEP:WHAT Builds a relaxed FpSet.
@@ -79,7 +81,7 @@ fn fold_inexact_rejected() {
 #[test]
 fn fold_wide_gap_no_overflow() {
     let big = 9_007_199_254_740_991.0f64;
-    let tiny = big * (2u64 as f64).powi(-74);
+    let tiny = big * 2.0f64.powi(-74);
     let v = fold_fp::fold_f64_binop(Op::FAdd, FpSet::STRICT, big, tiny);
     assert_eq!(v, None);
 }

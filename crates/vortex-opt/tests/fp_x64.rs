@@ -9,6 +9,8 @@
 // CEP:COST O(cases) per run.
 // CEP:EVIDENCE cargo test -p vortex-opt
 #![allow(clippy::expect_used, clippy::unwrap_used)]
+//! FP wave test suite: exactness-gated folding, SSE2 encode pins,
+//! pass arms, and end-to-end stencil bytes.
 
 use vortex_ir::FpOrdering;
 use vortex_opt::x64::{Cond, Encoder, Gpr, RelocKind};
@@ -32,8 +34,9 @@ fn encoder_bytes() {
     assert_eq!(e.len(), 4 + 4 + 4 + 5);
     let (bytes, _) = e.into_parts();
     // SDM: SSE two-operand write forms carry the destination in the reg
-    // field; UCOMISD is flag-only, encoded (reg=src, rm=dst) by convention.
-    assert_eq!(&bytes[0..4], &[0xF2, 0x0F, 0x10, 0xD2]);
+    // field (movsd_rr(dst=X1, src=X2) -> movsd xmm1, xmm2 = 10 CA);
+    // UCOMISD is flag-only, encoded (reg=src, rm=dst) by convention.
+    assert_eq!(&bytes[0..4], &[0xF2, 0x0F, 0x10, 0xCA]);
     assert_eq!(&bytes[4..8], &[0xF2, 0x0F, 0x58, 0xC1]);
     assert_eq!(&bytes[8..12], &[0x66, 0x0F, 0x2E, 0xC8]);
     assert_eq!(&bytes[12..17], &[0xF2, 0x48, 0x0F, 0x2C, 0xC0]);
@@ -115,7 +118,9 @@ fn set_bool_composition() {
     // SETcc bytes must differ: a second SETcc into AL clobbers the bit.
     assert_eq!(
         &bytes[0..12],
-        &[0x0F, 0x94, 0xC0, 0x0F, 0x9B, 0xC1, 0x22, 0xC1, 0x48, 0x0F, 0xB6, 0xC0]
+        &[
+            0x0F, 0x94, 0xC0, 0x0F, 0x9B, 0xC1, 0x22, 0xC1, 0x48, 0x0F, 0xB6, 0xC0
+        ]
     );
     // Gt: seta al; movzx rax, al (7 bytes).
     assert_eq!(&bytes[12..19], &[0x0F, 0x97, 0xC0, 0x48, 0x0F, 0xB6, 0xC0]);

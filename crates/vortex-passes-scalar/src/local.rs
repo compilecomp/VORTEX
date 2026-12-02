@@ -121,23 +121,21 @@ pub fn fold_constants(graph: &mut Graph) -> usize {
                         None
                     }
                 }
-                (Op::Not, Some(a), _) => {
-                    const_of(graph, a).and_then(|x| crate::eval::eval_unary(Op::Not, x)).map(Fold::Int)
-                }
-                (Op::IntCast, Some(a), _) => {
-                    const_of(graph, a).and_then(|x| trunc_to(&ty, x)).map(Fold::Int)
-                }
-                (Op::IntToFloat, Some(a), _) => {
-                    const_of(graph, a).map(|x| Fold::Float(x as f64))
-                }
-                (Op::FloatToInt, Some(a), _) => {
-                    const_f64(graph, a).map(|x| Fold::Int(x as i64))
-                }
+                (Op::Not, Some(a), _) => const_of(graph, a)
+                    .and_then(|x| crate::eval::eval_unary(Op::Not, x))
+                    .map(Fold::Int),
+                (Op::IntCast, Some(a), _) => const_of(graph, a)
+                    .and_then(|x| trunc_to(&ty, x))
+                    .map(Fold::Int),
+                (Op::IntToFloat, Some(a), _) => const_of(graph, a).map(|x| Fold::Float(x as f64)),
+                (Op::FloatToInt, Some(a), _) => const_f64(graph, a).map(|x| Fold::Int(x as i64)),
                 _ => None,
             }
         };
         if let Some(f) = outcome {
-            let Some(n) = graph.node_mut(id) else { continue };
+            let Some(n) = graph.node_mut(id) else {
+                continue;
+            };
             match f {
                 Fold::Int(v) => n.op = Op::ConstInt(v),
                 Fold::Float(v) => n.op = Op::ConstFloat(v),
@@ -370,8 +368,10 @@ pub fn compact(graph: &Graph) -> (Graph, BTreeMap<NodeId, NodeId>) {
     let mut keep: HashSet<NodeId> = HashSet::new();
     let mut queue: VecDeque<NodeId> = VecDeque::new();
     for (id, n) in graph.iter() {
-        let root = matches!(n.op, Op::Start | Op::Return | Op::Stop | Op::If | Op::StatePhi)
-            || n.op.class() == NodeClass::Eff;
+        let root = matches!(
+            n.op,
+            Op::Start | Op::Return | Op::Stop | Op::If | Op::StatePhi
+        ) || n.op.class() == NodeClass::Eff;
         if root {
             keep.insert(id);
             queue.push_back(id);
@@ -411,11 +411,19 @@ pub fn compact(graph: &Graph) -> (Graph, BTreeMap<NodeId, NodeId>) {
         map.insert(*old, ng.insert(fresh));
     }
     for (old, n) in &kept {
-        let Some(fresh) = map.get(old).copied() else { continue };
-        let Some(nn) = ng.node_mut(fresh) else { continue };
+        let Some(fresh) = map.get(old).copied() else {
+            continue;
+        };
+        let Some(nn) = ng.node_mut(fresh) else {
+            continue;
+        };
         nn.data = n.data.iter().filter_map(|d| map.get(d).copied()).collect();
         nn.ctrl = n.ctrl.iter().filter_map(|d| map.get(d).copied()).collect();
-        nn.except = n.except.iter().filter_map(|d| map.get(d).copied()).collect();
+        nn.except = n
+            .except
+            .iter()
+            .filter_map(|d| map.get(d).copied())
+            .collect();
         nn.state = n
             .state
             .iter()

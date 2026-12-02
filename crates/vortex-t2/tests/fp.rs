@@ -9,8 +9,10 @@
 // CEP:COST O(cases) per run.
 // CEP:EVIDENCE cargo test -p vortex-t2
 #![allow(clippy::expect_used, clippy::unwrap_used)]
+//! FP wave test suite: exactness-gated folding, SSE2 encode pins,
+//! pass arms, and end-to-end stencil bytes.
 
-use vortex_ir::{verify, Builder, EffectSet, FpFlag, FpOrdering, FpSet, Op, Type};
+use vortex_ir::{Builder, EffectSet, FpFlag, FpOrdering, FpSet, Op, Type, verify};
 use vortex_t2::fold_fp_constants;
 
 /// Builds a graph with one FP op over two float constants.
@@ -22,12 +24,12 @@ use vortex_t2::fold_fp_constants;
 // CEP:COST O(nodes).
 // CEP:EVIDENCE cargo test -p vortex-t2 --test fp
 fn fp_graph(op: Op, fp: FpSet, a: f64, b: f64) -> Builder {
-    let mut b = Builder::new(1);
-    let start = b.start(vec![]);
-    let x = b.pure(Op::ConstFloat(a), Type::Float64, vec![]);
-    let y = b.pure(Op::ConstFloat(b), Type::Float64, vec![]);
-    let s = b.pure(op, Type::Float64, vec![x, y]);
-    let _ = b.insert(vortex_ir::Node {
+    let mut bu = Builder::new(1);
+    let start = bu.start(vec![]);
+    let x = bu.pure(Op::ConstFloat(a), Type::Float64, vec![]);
+    let y = bu.pure(Op::ConstFloat(b), Type::Float64, vec![]);
+    let s = bu.fp_node(op, Type::Float64, vec![x, y], fp);
+    let _ = bu.insert(vortex_ir::Node {
         op: Op::Return,
         ty: Type::Ctrl,
         data: vec![s],
@@ -38,7 +40,7 @@ fn fp_graph(op: Op, fp: FpSet, a: f64, b: f64) -> Builder {
         fp,
         footprint: 0,
     });
-    b
+    bu
 }
 
 /// Exact FP arithmetic folds to a float constant; graph stays valid.
@@ -51,7 +53,7 @@ fn fp_graph(op: Op, fp: FpSet, a: f64, b: f64) -> Builder {
 // CEP:EVIDENCE cargo test -p vortex-t2 --test fp
 #[test]
 fn exact_fadd_folds_and_verifies() {
-    let mut g = fp_graph(Op::FAdd, FpSet::STRICT, 2.0, 3.0).build();
+    let mut g = fp_graph(Op::FAdd, FpSet::STRICT, 2.0, 3.0).graph;
     let n = fold_fp_constants(&mut g);
     assert_eq!(n, 1);
     let folded = g.iter().find(|(_, nd)| nd.op == Op::ConstFloat(5.0));
@@ -69,9 +71,9 @@ fn exact_fadd_folds_and_verifies() {
 // CEP:EVIDENCE cargo test -p vortex-t2 --test fp
 #[test]
 fn inexact_and_relaxed_rejected() {
-    let mut g = fp_graph(Op::FAdd, FpSet::STRICT, 0.1, 0.2).build();
+    let mut g = fp_graph(Op::FAdd, FpSet::STRICT, 0.1, 0.2).graph;
     assert_eq!(fold_fp_constants(&mut g), 0);
-    let mut r = fp_graph(Op::FAdd, FpSet::STRICT.with(FpFlag::Nsz), 2.0, 3.0).build();
+    let mut r = fp_graph(Op::FAdd, FpSet::STRICT.with(FpFlag::Nsz), 2.0, 3.0).graph;
     assert_eq!(fold_fp_constants(&mut r), 0);
 }
 
@@ -85,10 +87,10 @@ fn inexact_and_relaxed_rejected() {
 // CEP:EVIDENCE cargo test -p vortex-t2 --test fp
 #[test]
 fn fcmp_folds() {
-    let mut lt = fp_graph(Op::FCmp(FpOrdering::Lt), FpSet::STRICT, 3.0, 4.0).build();
+    let mut lt = fp_graph(Op::FCmp(FpOrdering::Lt), FpSet::STRICT, 3.0, 4.0).graph;
     assert_eq!(fold_fp_constants(&mut lt), 1);
     assert!(lt.iter().any(|(_, nd)| nd.op == Op::ConstInt(1)));
-    let mut ord = fp_graph(Op::FCmp(FpOrdering::Ord), FpSet::STRICT, f64::NAN, 1.0).build();
+    let mut ord = fp_graph(Op::FCmp(FpOrdering::Ord), FpSet::STRICT, f64::NAN, 1.0).graph;
     assert_eq!(fold_fp_constants(&mut ord), 1);
     assert!(ord.iter().any(|(_, nd)| nd.op == Op::ConstInt(0)));
 }

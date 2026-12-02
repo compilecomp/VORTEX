@@ -282,7 +282,7 @@ fn rewriting_specializes_hot_add() {
     for _ in 0..10 {
         let _ = interp.run(0, &[]);
     }
-    rewriter.maybe_rewrite(&mut interp, 0);
+    rewriter.maybe_rewrite(&mut interp, 0, usize::MAX);
     let code = interp.program.method(0).unwrap().code.clone();
     let mut pos = 0;
     let mut saw_add_int = false;
@@ -323,7 +323,7 @@ fn super_load_add_store_forms_and_runs() {
         let _ = interp.run(0, &seed);
         seed = vec![vortex_nv1::Value::from_i64(41).unwrap()];
     }
-    rewriter.maybe_rewrite(&mut interp, 0);
+    rewriter.maybe_rewrite(&mut interp, 0, usize::MAX);
     let code = interp.program.method(0).unwrap().code.clone();
     let mut pos = 0;
     let mut saw_super = false;
@@ -456,8 +456,8 @@ fn recursive_fib_returns_through_frames() {
     vortex_ugb::assemble(
         &mut fib,
         "LOAD_CONST r1, const0\nCMP r2, r0, r1, Lt\nJUMP_IF_TRUE r2, .base\n\
-         LOAD_CONST r1, const1\nSUB r3, r0, r1\nMOV r0, r3\nCALL_METHOD r4, const0, x1\n\
-         MOV r0, r4\nLOAD_CONST r1, const1\nSUB r3, r0, r1\nMOV r0, r3\nCALL_METHOD r5, const0, x1\n\
+         LOAD_CONST r1, const1\nSUB r3, r0, r1\nMOV r7, r0\nMOV r0, r3\nCALL_METHOD r4, const0, x1\n\
+         MOV r0, r4\nLOAD_CONST r1, const0\nSUB r3, r7, r1\nMOV r0, r3\nCALL_METHOD r5, const0, x1\n\
          ADD r6, r4, r5\nRETURN r6\n.base:\nRETURN r0\n",
     )
     .expect("assemble");
@@ -530,7 +530,7 @@ fn unconditional_back_edge_reports_heat() {
         vec![],
         "LOAD_CONST r0, const0\nLOAD_CONST r1, const1\nLOAD_CONST r2, const2\n\
          .loop:\nSUB r0, r0, r1\nCMP r3, r0, r2, Le\nLOAD_CONST r4, const2\n\
-         JUMP_IF_TRUE r4, .done\nJUMP .loop\n.done:\nRETURN r0\n",
+         JUMP_IF_TRUE r3, .done\nJUMP .loop\n.done:\nRETURN r0\n",
     );
     let mut interp = Interp::new(p);
     for _ in 0..12 {
@@ -579,7 +579,7 @@ fn conditional_back_edge_forms_superblock_and_completes() {
             other => panic!("expected Returned, got {other:?}"),
         }
     }
-    rewriter.maybe_rewrite(&mut interp, 0);
+    rewriter.maybe_rewrite(&mut interp, 0, usize::MAX);
     assert!(
         code_contains(&interp.program, 0, vortex_ugb::Op::SuperCmpBranch),
         "hot compare-branch pair must fuse into the super opcode"
@@ -733,7 +733,7 @@ fn rewriter_pass_gate_is_sublinear_and_ab_works() {
     let mut rewriter = Rewriter::new();
     for _ in 0..40 {
         let _ = interp.run(0, &[]);
-        rewriter.maybe_rewrite(&mut interp, 0);
+        rewriter.maybe_rewrite(&mut interp, 0, usize::MAX);
     }
     assert!(
         rewriter.pass_count() > 0,
@@ -751,7 +751,7 @@ fn rewriter_pass_gate_is_sublinear_and_ab_works() {
     disabled.set_disabled(true);
     for _ in 0..40 {
         let _ = interp2.run(0, &[]);
-        disabled.maybe_rewrite(&mut interp2, 0);
+        disabled.maybe_rewrite(&mut interp2, 0, usize::MAX);
     }
     assert_eq!(disabled.pass_count(), 0, "A/B opt-out must skip passes");
 }

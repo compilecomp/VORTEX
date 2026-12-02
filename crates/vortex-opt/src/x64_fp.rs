@@ -304,8 +304,12 @@ impl Encoder {
     pub fn cvttsd2si(&mut self, dst: Gpr, src: Xmm) {
         // F2 precedes REX; REX must be the last prefix before the opcode.
         // CVTTSD2SI r64 <- xmm1/m64: the destination r64 sits in the reg
-        // field (REX.R), the source xmm in rm (REX.B).
-        self.push_byte(0xF2);
+        // field (REX.R), the source xmm in rm (REX.B). REX.W is set by
+        // hand because the shared emit helper only covers REX.R/B.
+        let (p0, p1, op) = Sse2::CvtTts2i.bytes_dp();
+        if let Some(p) = p0 {
+            self.push_byte(p);
+        }
         let mut rex = 0x48u8;
         if dst.high() {
             rex |= 0x4;
@@ -314,8 +318,8 @@ impl Encoder {
             rex |= 0x1;
         }
         self.push_rex(rex);
-        self.push_byte(0x0F);
-        self.push_byte(0x2C);
+        self.push_byte(p1);
+        self.push_byte(op);
         self.modrm_pub(3, dst.code(), src.code());
     }
 
@@ -330,8 +334,12 @@ impl Encoder {
     pub fn cvtsi2sd(&mut self, dst: Xmm, src: Gpr) {
         // F2 precedes REX; REX must be the last prefix before the opcode.
         // CVTSI2SD xmm1 <- r/m64: the destination xmm sits in the reg
-        // field (REX.R), the source r64 in rm (REX.B).
-        self.push_byte(0xF2);
+        // field (REX.R), the source r64 in rm (REX.B). REX.W is set by
+        // hand because the shared emit helper only covers REX.R/B.
+        let (p0, p1, op) = Sse2::CvtSi2.bytes_dp();
+        if let Some(p) = p0 {
+            self.push_byte(p);
+        }
         let mut rex = 0x48u8;
         if dst.high() {
             rex |= 0x4;
@@ -340,8 +348,8 @@ impl Encoder {
             rex |= 0x1;
         }
         self.push_rex(rex);
-        self.push_byte(0x0F);
-        self.push_byte(0x2A);
+        self.push_byte(p1);
+        self.push_byte(op);
         self.modrm_pub(3, dst.code(), src.code());
     }
 

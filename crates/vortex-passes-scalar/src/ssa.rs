@@ -109,7 +109,9 @@ pub fn split_live_ranges(graph: &mut Graph) -> Result<usize, PassError> {
         .map(|(id, _)| id)
         .collect();
     for v in values {
-        let Some(rs) = need.get(&v).cloned() else { continue };
+        let Some(rs) = need.get(&v).cloned() else {
+            continue;
+        };
         let Some(lca) = crate::hoisting::dom_tree_lca(&dom, &rs) else {
             continue;
         };
@@ -130,9 +132,7 @@ pub fn split_live_ranges(graph: &mut Graph) -> Result<usize, PassError> {
         };
         let users: Vec<NodeId> = graph
             .iter()
-            .filter(|(id, n)| {
-                *id != v && n.data.contains(&v) && n.op.class() != NodeClass::Eff
-            })
+            .filter(|(id, n)| *id != v && n.data.contains(&v) && n.op.class() != NodeClass::Eff)
             .map(|(id, _)| id)
             .collect();
         for (arm_root, arm_sub) in &arms {
@@ -197,7 +197,7 @@ pub fn optimize_phis(graph: &mut Graph) -> usize {
         for phi in phis {
             let Some(n) = graph.node(phi) else { continue };
             let inputs = n.data.clone();
-            let self_ref = inputs.iter().any(|d| *d == phi);
+            let self_ref = inputs.contains(&phi);
             let distinct: BTreeSet<NodeId> = inputs.iter().copied().collect();
             if distinct.len() == 1 && !self_ref && inputs[0] != phi {
                 rewrite_inputs(graph, phi, inputs[0]);
@@ -239,8 +239,8 @@ pub fn optimize_phis(graph: &mut Graph) -> usize {
 //          and the backend consume as single-information facts.
 // CEP:STATUS complete
 // CEP:FAILURE MissingStart without Start; UnsupportedShape when an arm
-//          has no dominator subtree (unreachable arm); effectful
-//          consumers are never retargeted; no mutation on error.
+//          is unreachable from Start; effectful consumers are never
+//          retargeted; no mutation on error.
 // CEP:ASSUMES Arms are the branch's control successors in id order.
 // CEP:COST O(|If| * |values| * |N|).
 // CEP:EVIDENCE cargo test -p vortex-passes-scalar
@@ -283,17 +283,16 @@ pub fn ssi_rename(graph: &mut Graph) -> Result<usize, PassError> {
             .map(|(id, _)| id)
             .collect();
         for arm in &arms {
-            let Some(sub) = dom
-                .children
-                .contains_key(arm)
-                .then(|| subtree(&dom, *arm))
-                .filter(|s| !s.is_empty())
-            else {
+            // A reachable arm whose only successors join a sibling has an
+            // empty dominator subtree and no interior reads; only an arm
+            // the dominator analysis never reached is unsupported.
+            if !dom.order.contains(arm) {
                 return Err(PassError::UnsupportedShape {
                     pass: "ssi_rename",
                     detail: "branch arm is off the dominator tree",
                 });
-            };
+            }
+            let sub = subtree(&dom, *arm);
             let mut inserted_arm = 0usize;
             for v in &values {
                 let Some(ty) = graph.node(*v).map(|n| n.ty.clone()) else {
@@ -307,7 +306,10 @@ pub fn ssi_rename(graph: &mut Graph) -> Result<usize, PassError> {
                     .map(|(i, _)| i)
                     .collect();
                 for c in consumers {
-                    if graph.node(c).is_some_and(|n| n.op == Op::Phi || n.op == Op::StatePhi) {
+                    if graph
+                        .node(c)
+                        .is_some_and(|n| n.op == Op::Phi || n.op == Op::StatePhi)
+                    {
                         let merges_into_arm = read_regions(graph, &need, c)
                             .is_some_and(|rs| rs.iter().any(|r| sub.contains(r)));
                         if merges_into_arm {
@@ -418,10 +420,7 @@ pub fn out_of_ssa(graph: &mut Graph) -> OutOfSsaOutcome {
         .map(|(i, _)| i)
         .collect();
     for phi in phis {
-        let inputs = graph
-            .node(phi)
-            .map(|n| n.data.clone())
-            .unwrap_or_default();
+        let inputs = graph.node(phi).map(|n| n.data.clone()).unwrap_or_default();
         let sites: Option<Vec<NodeId>> = inputs
             .iter()
             .map(|d| resolve_copy(graph, *d, COPY_CHAIN_DEPTH))
@@ -437,11 +436,9 @@ pub fn out_of_ssa(graph: &mut Graph) -> OutOfSsaOutcome {
             continue;
         }
         let materialized = inputs.iter().all(|d| {
-            graph.node(*d).is_some_and(|n| match n.op {
-                Op::Identity => true,
-                Op::ConstInt(_) | Op::ConstFloat(_) => true,
-                _ => false,
-            })
+            graph
+                .node(*d)
+                .is_some_and(|n| matches!(n.op, Op::Identity | Op::ConstInt(_) | Op::ConstFloat(_)))
         });
         if materialized {
             out.lowered += 1;
@@ -519,38 +516,9 @@ pub fn coalesce_phi_webs(graph: &mut Graph) -> CoalesceOutcome {
     for p in &phis {
         webs.entry(find(&parent, *p)).or_default().push(*p);
     }
-    let liveness = Liveness::compute(graph);
-    for (_, mut members) in webs {
-        if members.len() < 2 {
-            continue;
-        }
-        out.webs += 1;
-        members.sort();
-        let rep = members[0];
-        for m in &members[1..] {
-            let (mty, rty) = match (graph.node(*m), graph.node(rep)) {
-                (Some(a), Some(b)) => (a.ty.clone(), b.ty.clone()),
-                _ => continue,
-            };
-            if mty != rty || liveness.interferes(*m, rep) {
-                continue;
-            }
-            let inputs = graph
-                .node(*m)
-                .map(|n| n.data.clone())
-                .unwrap_or_default();
-            let identical = !inputs.is_empty()
-                && inputs
-                    .iter()
-                    .all(|d| resolve_copy(graph, *d, COPY_CHAIN_DEPTH) == Some(rep));
-            if !identical {
-                continue;
-            }
-            rewrite_inputs_except(graph, *m, rep, *m);
-            blank(graph, *m);
-            out.merged += 1;
-        }
-    }
+    // Web-internal copies go first: once a member merges into its
+    // representative, blanking clears the member's use edges and the
+    // copies would no longer read as web-internal.
     let copies: Vec<(NodeId, NodeId)> = graph
         .iter()
         .filter_map(|(id, n)| match n.op {
@@ -572,6 +540,35 @@ pub fn coalesce_phi_webs(graph: &mut Graph) -> CoalesceOutcome {
             rewrite_inputs(graph, cid, src);
             blank(graph, cid);
             out.copies_removed += 1;
+        }
+    }
+    let liveness = Liveness::compute(graph);
+    for (_, mut members) in webs {
+        if members.len() < 2 {
+            continue;
+        }
+        out.webs += 1;
+        members.sort();
+        let rep = members[0];
+        for m in &members[1..] {
+            let (mty, rty) = match (graph.node(*m), graph.node(rep)) {
+                (Some(a), Some(b)) => (a.ty.clone(), b.ty.clone()),
+                _ => continue,
+            };
+            if mty != rty || liveness.interferes(*m, rep) {
+                continue;
+            }
+            let inputs = graph.node(*m).map(|n| n.data.clone()).unwrap_or_default();
+            let identical = !inputs.is_empty()
+                && inputs
+                    .iter()
+                    .all(|d| resolve_copy(graph, *d, COPY_CHAIN_DEPTH) == Some(rep));
+            if !identical {
+                continue;
+            }
+            rewrite_inputs_except(graph, *m, rep, *m);
+            blank(graph, *m);
+            out.merged += 1;
         }
     }
     out

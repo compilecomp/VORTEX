@@ -255,11 +255,7 @@ pub fn fold_f64_binop(op: Op, fp: FpSet, a: f64, b: f64) -> Option<f64> {
         Op::FMul => a * b,
         _ => a / b,
     };
-    if r.is_finite() {
-        Some(r)
-    } else {
-        None
-    }
+    if r.is_finite() { Some(r) } else { None }
 }
 
 /// Folds a strict FP comparison; comparisons are always IEEE-exact and
@@ -299,11 +295,7 @@ pub fn fold_sqrt(fp: FpSet, a: f64) -> Option<f64> {
         return None;
     }
     let r = a.sqrt();
-    if r.is_finite() {
-        Some(r)
-    } else {
-        None
-    }
+    if r.is_finite() { Some(r) } else { None }
 }
 
 /// Folds F64ToF32 when the narrowed value round-trips exactly.

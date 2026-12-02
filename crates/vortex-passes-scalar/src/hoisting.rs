@@ -54,10 +54,7 @@ pub(crate) fn dom_tree_nca(dom: &Dominators, a: NodeId, b: NodeId) -> Option<Nod
         if anc.contains(&cur) {
             return Some(cur);
         }
-        match dom.idom.get(&cur) {
-            Some(p) => cur = *p,
-            None => return None,
-        }
+        cur = *dom.idom.get(&cur)?;
     }
 }
 
@@ -69,10 +66,7 @@ pub(crate) fn dom_tree_nca(dom: &Dominators, a: NodeId, b: NodeId) -> Option<Nod
 // CEP:ASSUMES None.
 // CEP:COST O(|regions| * tree depth).
 // CEP:EVIDENCE cargo test -p vortex-passes-scalar
-pub(crate) fn dom_tree_lca(
-    dom: &Dominators,
-    regions: &BTreeSet<NodeId>,
-) -> Option<NodeId> {
+pub(crate) fn dom_tree_lca(dom: &Dominators, regions: &BTreeSet<NodeId>) -> Option<NodeId> {
     let mut acc: Option<NodeId> = None;
     for r in regions {
         acc = Some(match acc {

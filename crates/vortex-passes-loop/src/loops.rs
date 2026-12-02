@@ -39,7 +39,8 @@ use vortex_ir::{EffectSet, FpSet, Graph, Node, NodeId, Op, Type};
 
 use crate::analyze::prune_if_arm;
 use crate::cfgbase::{
-    build_cfg, drop_ctrl, is_philess, preheader_of, rewire_ctrl, retire_block, replace_uses,
+    build_cfg, data_consumers, drop_ctrl, is_philess, preheader_of, rewire_ctrl, retire_block,
+    replace_uses,
 };
 use crate::loopbase::{
     clone_subgraph, dependence_analysis, linear_form, loop_members, DepKind, LoopContext,
@@ -552,6 +553,7 @@ pub fn licm(graph: &mut Graph, header: NodeId) -> Result<LicmReport, LoopError> 
                 Some(n) => n,
                 None => continue,
             };
+            let is_const = matches!(n.op, Op::ConstInt(_));
             let is_load = n.op == Op::Load;
             if n.op.class() != vortex_ir::NodeClass::Pure && !is_load {
                 continue;
@@ -587,7 +589,7 @@ pub fn licm(graph: &mut Graph, header: NodeId) -> Result<LicmReport, LoopError> 
             hoisted.insert(id, fresh);
             if is_load {
                 rep.hoisted_loads += 1;
-            } else if !matches!(n.op, Op::ConstInt(_)) {
+            } else if !is_const {
                 rep.invariant_ops += 1;
             }
             changed = true;
@@ -671,10 +673,16 @@ pub fn unroll(graph: &mut Graph, header: NodeId, factor: usize) -> Result<Unroll
         let cloned: Vec<NodeId> = map.values().copied().collect();
         rebase(graph, &cloned, iv, base);
     }
-    if let Some(phi) = graph.node_mut(iv) {
-        if let Some(slot) = phi.data.get_mut(1) {
-            let step = add_const(graph, stride as i64);
-            *slot = mint_pure(graph, Op::IAdd, Type::Int64, vec![iv, step]);
+    let slot = graph
+        .node(iv)
+        .and_then(|phi| phi.data.get(1).copied());
+    if let Some(old_step) = slot {
+        let step = add_const(graph, stride as i64);
+        let next = mint_pure(graph, Op::IAdd, Type::Int64, vec![iv, step]);
+        if let Some(phi) = graph.node_mut(iv) {
+            if phi.data.get(1) == Some(&old_step) {
+                phi.data[1] = next;
+            }
         }
     }
     Ok(UnrollReport { factor: stride, full })
@@ -833,9 +841,9 @@ pub fn strength_reduce(graph: &mut Graph, header: NodeId) -> Result<SrReport, Lo
             continue;
         }
         let (x, k) = match (linear_form(graph, data[0], iv), graph.node(data[1]).map(|n| n.op)) {
-            (Some(f), Some(Op::ConstInt(c))) if f.coeff == 1 && f.offset == 0 => (x_id(data), c),
+            (Some(f), Some(Op::ConstInt(c))) if f.coeff == 1 && f.offset == 0 => (x_id(&data), c),
             _ => match (graph.node(data[0]).map(|n| n.op), linear_form(graph, data[1], iv)) {
-                (Some(Op::ConstInt(c)), Some(f)) if f.coeff == 1 && f.offset == 0 => (d0(data), c),
+                (Some(Op::ConstInt(c)), Some(f)) if f.coeff == 1 && f.offset == 0 => (d0(&data), c),
                 _ => continue,
             },
         };
@@ -995,7 +1003,7 @@ pub fn predicate(graph: &mut Graph, header: NodeId) -> Result<PredicateReport, L
         if op != Op::If || anchor.is_none_or(|a| !members.contains(&a) || a == header) {
             continue;
         }
-        let cond = match graph.node(*data.first()? ) {
+        let cond = match data.first().copied().and_then(|c| graph.node(c)) {
             Some(n) => (n.op, n.data.clone()),
             None => continue,
         };
@@ -1031,13 +1039,19 @@ pub fn predicate(graph: &mut Graph, header: NodeId) -> Result<PredicateReport, L
             break;
         }
     }
-    let (check_id, operand, holds, limit) = match picked {
+    let (check_id, _operand, holds, limit) = match picked {
         Some(p) => p,
         None => return Err(LoopError::UnsupportedShape),
     };
-    let _ = limit;
-    let guard_cond = mint_pure(graph, Op::Lt, Type::Bool, vec![add_const(graph, operand_id(graph, operand)), add_const(graph, limit)]);
-    let _ = holds;
+    // The hoisted guard compares the entry IV against the check limit; the
+    // `holds` flag picks the direction that keeps the true arm on the
+    // specialized path (holds: run while iv < limit, else the inverse).
+    let limit_c = add_const(graph, limit);
+    let guard_cond = if holds {
+        mint_pure(graph, Op::Lt, Type::Bool, vec![iv, limit_c])
+    } else {
+        mint_pure(graph, Op::Lt, Type::Bool, vec![limit_c, iv])
+    };
     let (gid, tproj, fproj) = mint_if(graph, pre, guard_cond);
     rewire_ctrl(graph, pre, header, gid);
     rewire_ctrl(graph, header, pre, tproj);
@@ -1054,12 +1068,4 @@ pub fn predicate(graph: &mut Graph, header: NodeId) -> Result<PredicateReport, L
     });
     prune_if_arm(graph, check_id, !holds);
     Ok(PredicateReport { guard: gid, predicated: 1 })
-}
-
-/// Reads the constant value of a node expected to be ConstInt.
-fn operand_id(graph: &Graph, id: NodeId) -> i64 {
-    match graph.node(id).map(|n| n.op) {
-        Some(Op::ConstInt(v)) => v,
-        _ => 0,
-    }
 }

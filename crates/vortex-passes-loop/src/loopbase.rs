@@ -121,6 +121,9 @@ pub fn clone_subgraph(graph: &mut Graph, members: &BTreeSet<NodeId>) -> BTreeMap
         .collect();
     // Clones are appended in member order at the end of the arena, so the
     // positional map is arena_start + index.
+    for node in &snapshot {
+        graph.insert(node.clone());
+    }
     let arena_start = graph.len() - snapshot.len();
     for (i, m) in members.iter().enumerate() {
         map.insert(*m, NodeId(arena_start + i));

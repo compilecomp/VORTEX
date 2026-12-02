@@ -97,33 +97,39 @@ run_ext() {
   return 0
 }
 
-# run_vortex KERNEL TIER TIMEOUT
+# run_vortex KERNEL TIER TIMEOUT [norw]
+# The optional 4th argument "norw" runs with VORTEX_DISABLE_REWRITER=1
+# (the documented A/B hook in vortex-t0/src/rewrite.rs) and records the
+# rows under lang=vortex-<tier>-norw.
 run_vortex() {
   local kern="$1"; local tier="$2"; local to="$3"
+  local label="vortex-$tier"
+  local pfx=()
+  if [ "${4:-}" = "norw" ]; then label="vortex-$tier-norw"; pfx=(env VORTEX_DISABLE_REWRITER=1); fi
   local out wall rss code ck st
-  out=$(timeout "$to" "$TIME_RSS" "$RUN" "$kern" "$tier" 2>/dev/null)
+  out=$(timeout "$to" "$TIME_RSS" "${pfx[@]}" "$RUN" "$kern" "$tier" 2>/dev/null)
   st=$?
   wall=$(printf '%s' "$out" | cut -f1)
   rss=$(printf '%s' "$out" | cut -f2)
   code=$(printf '%s' "$out" | cut -f3)
-  ck=$(timeout "$to" "$RUN" "$kern" "$tier" 2>/dev/null | head -1 | cut -d' ' -f1)
+  ck=$(timeout "$to" "${pfx[@]}" "$RUN" "$kern" "$tier" 2>/dev/null | head -1 | cut -d' ' -f1)
   if [ "$st" -ne 0 ] || [ -z "$code" ] || [ "$code" != "0" ]; then
     local why=error; [ "$st" -eq 124 ] && why=timeout
-    echo "vortex-$tier,$kern,warmup,$wall,$rss,,$why" >> "$CSV"
-    for r in 1 2 3 4 5; do echo "vortex-$tier,$kern,$r,0,0,,not_run" >> "$CSV"; done
+    echo "$label,$kern,warmup,$wall,$rss,,$why" >> "$CSV"
+    for r in 1 2 3 4 5; do echo "$label,$kern,$r,0,0,,not_run" >> "$CSV"; done
     return 0
   fi
-  echo "vortex-$tier,$kern,warmup,$wall,$rss,$ck,ok" >> "$CSV"
+  echo "$label,$kern,warmup,$wall,$rss,$ck,ok" >> "$CSV"
   for r in 1 2 3 4 5; do
-    out=$("$TIME_RSS" timeout "$to" "$RUN" "$kern" "$tier" 2>/dev/null)
+    out=$("$TIME_RSS" timeout "$to" "${pfx[@]}" "$RUN" "$kern" "$tier" 2>/dev/null)
     wall=$(printf '%s' "$out" | cut -f1)
     rss=$(printf '%s' "$out" | cut -f2)
     code=$(printf '%s' "$out" | cut -f3)
-    ck=$(timeout "$to" "$RUN" "$kern" "$tier" 2>/dev/null | head -1 | cut -d' ' -f1)
+    ck=$(timeout "$to" "${pfx[@]}" "$RUN" "$kern" "$tier" 2>/dev/null | head -1 | cut -d' ' -f1)
     if [ "$code" != "0" ]; then
-      echo "vortex-$tier,$kern,$r,$wall,$rss,,$( [ "$code" = "124" ] && echo timeout || echo error )" >> "$CSV"
+      echo "$label,$kern,$r,$wall,$rss,,$( [ "$code" = "124" ] && echo timeout || echo error )" >> "$CSV"
     else
-      echo "vortex-$tier,$kern,$r,$wall,$rss,$ck,ok" >> "$CSV"
+      echo "$label,$kern,$r,$wall,$rss,$ck,ok" >> "$CSV"
     fi
   done
   return 0
@@ -178,6 +184,13 @@ run_vortex parse  t0 120
 run_vortex parse  t1 600
 not_run_rows vortex-t0 mandel nbody matmul poly_mono poly_bi poly_mega
 not_run_rows vortex-t1 mandel nbody matmul poly_mono poly_bi poly_mega
+
+echo "== vortex t0 no-rewriter A/B ==" >&2
+run_vortex fib    t0 600 norw
+run_vortex sum    t0 120 norw
+run_vortex sumvar t0 900 norw
+run_vortex parse  t0 120 norw
+not_run_rows vortex-t0-norw mandel nbody matmul poly_mono poly_bi poly_mega
 
 echo "== outputs ==" >&2
 python3 /home/z/my-project/scripts/bench/make_outputs.py

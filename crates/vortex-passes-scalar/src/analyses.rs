@@ -30,9 +30,7 @@ use vortex_ir::{Graph, NodeId};
 // CEP:COST O(rounds * |E_ctrl| * |exprs|).
 // CEP:EVIDENCE cargo test -p vortex-passes-scalar
 // CEP:ID: JIT-a267
-pub fn available_expressions(
-    graph: &Graph,
-) -> vortex_ir::analysis::AvailableExpressions {
+pub fn available_expressions(graph: &Graph) -> vortex_ir::analysis::AvailableExpressions {
     vortex_ir::analysis::AvailableExpressions::compute(graph)
 }
 
@@ -61,10 +59,7 @@ pub fn live_variables(graph: &Graph) -> vortex_ir::analysis::Liveness {
 // CEP:COST O(|defs| * frontier size).
 // CEP:EVIDENCE cargo test -p vortex-passes-scalar
 // CEP:ID: JIT-a272
-pub fn phi_placement(
-    graph: &Graph,
-    defs: &BTreeSet<NodeId>,
-) -> BTreeSet<NodeId> {
+pub fn phi_placement(graph: &Graph, defs: &BTreeSet<NodeId>) -> BTreeSet<NodeId> {
     let dom = Dominators::compute(graph);
     let mut work: Vec<NodeId> = defs.iter().copied().collect();
     let mut placed: BTreeSet<NodeId> = BTreeSet::new();

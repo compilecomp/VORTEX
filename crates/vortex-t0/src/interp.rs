@@ -515,8 +515,9 @@ impl Interp {
             }
         };
         frame.pc += size;
-        // Rewriting triggers fire at safe points (T0 6.6).
-        rewriter.maybe_rewrite(self, frame.method);
+        // Rewriting triggers fire at safe points (T0 6.6). The PC about to
+        // decode next guards the pass: a patch spanning it is deferred.
+        rewriter.maybe_rewrite(self, frame.method, frame.pc);
         Ok(outcome)
     }
 

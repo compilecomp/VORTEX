@@ -31,7 +31,9 @@ pub fn rewrite_inputs(graph: &mut Graph, from: NodeId, to: NodeId) -> usize {
     let mut n = 0;
     let ids: Vec<NodeId> = graph.iter().map(|(id, _)| id).collect();
     for id in ids {
-        let Some(node) = graph.node_mut(id) else { continue };
+        let Some(node) = graph.node_mut(id) else {
+            continue;
+        };
         for d in node.data.iter_mut() {
             if *d == from {
                 *d = to;
@@ -59,7 +61,9 @@ pub fn rewrite_inputs_except(graph: &mut Graph, from: NodeId, to: NodeId, skip: 
         if id == skip {
             continue;
         }
-        let Some(node) = graph.node_mut(id) else { continue };
+        let Some(node) = graph.node_mut(id) else {
+            continue;
+        };
         for d in node.data.iter_mut() {
             if *d == from {
                 *d = to;
@@ -169,7 +173,9 @@ pub fn bypass_state(graph: &mut Graph, id: NodeId, r: u32, to: NodeId) -> usize 
     let mut n = 0;
     let ids: Vec<NodeId> = graph.iter().map(|(i, _)| i).collect();
     for i in ids {
-        let Some(node) = graph.node_mut(i) else { continue };
+        let Some(node) = graph.node_mut(i) else {
+            continue;
+        };
         for (sr, p) in node.state.iter_mut() {
             if *sr == r && *p == id {
                 *p = to;

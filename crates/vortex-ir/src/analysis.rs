@@ -289,8 +289,10 @@ impl PostDominators {
                     .is_some_and(|n| matches!(n.op, Op::Return | Op::Stop))
             })
             .collect();
-        let mut out = PostDominators::default();
-        out.exits = exits.clone();
+        let mut out = PostDominators {
+            exits: exits.clone(),
+            ..PostDominators::default()
+        };
         if exits.is_empty() {
             return out;
         }

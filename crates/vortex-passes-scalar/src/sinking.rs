@@ -40,11 +40,7 @@ pub struct SinkCandidate {
 // CEP:ASSUMES None.
 // CEP:COST O(tree depth).
 // CEP:EVIDENCE cargo test -p vortex-passes-scalar
-pub(crate) fn postdom_tree_nca(
-    pd: &PostDominators,
-    a: NodeId,
-    b: NodeId,
-) -> Option<NodeId> {
+pub(crate) fn postdom_tree_nca(pd: &PostDominators, a: NodeId, b: NodeId) -> Option<NodeId> {
     let mut anc: BTreeSet<NodeId> = BTreeSet::new();
     let mut cur = a;
     loop {

@@ -48,7 +48,9 @@ enum Plan {
 // CEP:COST O(1).
 // CEP:EVIDENCE cargo test -p vortex-passes-scalar
 fn commit(graph: &mut Graph, id: NodeId, plan: Plan) -> bool {
-    let Some(n) = graph.node_mut(id) else { return false };
+    let Some(n) = graph.node_mut(id) else {
+        return false;
+    };
     match plan {
         Plan::Id(src) => {
             n.op = Op::Identity;
@@ -206,7 +208,10 @@ pub fn peephole(graph: &mut Graph) -> usize {
         }
         if n.op == Op::Not {
             let a = *n.data.first()?;
-            return match g.node(a).map(|inner| (inner.op, inner.data.first().copied())) {
+            return match g
+                .node(a)
+                .map(|inner| (inner.op, inner.data.first().copied()))
+            {
                 Some((Op::Not, Some(x))) => Some(Plan::Id(x)),
                 _ => None,
             };
@@ -299,9 +304,13 @@ pub fn combine_pairs(graph: &mut Graph) -> usize {
             }
             Some((Op::ISub, a, b)) => neg_of(graph, b).map(|y| Dec::Set(Op::IAdd, vec![a, y])),
             Some((Op::IXor, a, b)) => {
-                let n = graph.node(a).filter(|n| n.op == Op::ISub && n.data.len() == 2);
+                let n = graph
+                    .node(a)
+                    .filter(|n| n.op == Op::ISub && n.data.len() == 2);
                 match n.map(|n| (n.data[0], n.data[1])) {
-                    Some((z, x)) if const_of(graph, z) == Some(0) && const_of(graph, b) == Some(-1) => {
+                    Some((z, x))
+                        if const_of(graph, z) == Some(0) && const_of(graph, b) == Some(-1) =>
+                    {
                         Some(Dec::Set(Op::ISub, vec![x, z]))
                     }
                     _ => None,
@@ -324,7 +333,9 @@ pub fn combine_pairs(graph: &mut Graph) -> usize {
                     applied += 1;
                 }
             }
-            None => {}
+            None => {
+                // No strength rule matches this opcode; keep the node.
+            }
         }
     }
     applied
@@ -396,16 +407,19 @@ pub fn lower_mul_const(graph: &mut Graph) -> usize {
     let ids: Vec<NodeId> = graph.iter().map(|(id, _)| id).collect();
     for id in ids {
         let plan = match bin(graph, id) {
-            Some((Op::IMul, a, b)) => ladder_plan(graph, b).map(|(i, j)| (i, j, a)).or_else(|| {
-                ladder_plan(graph, a).map(|(i, j)| (i, j, b))
-            }),
+            Some((Op::IMul, a, b)) => ladder_plan(graph, b)
+                .map(|(i, j)| (i, j, a))
+                .or_else(|| ladder_plan(graph, a).map(|(i, j)| (i, j, b))),
             _ => None,
         };
         if let Some((i, j, x)) = plan {
             let Some(ty) = graph.node(id).map(|n| n.ty.clone()) else {
                 continue;
             };
-            let (s1, s2) = (insert_shift(graph, ty.clone(), x, i), insert_shift(graph, ty, x, j));
+            let (s1, s2) = (
+                insert_shift(graph, ty.clone(), x, i),
+                insert_shift(graph, ty, x, j),
+            );
             if commit(graph, id, Plan::Set(Op::IAdd, vec![s1, s2])) {
                 applied += 1;
             }

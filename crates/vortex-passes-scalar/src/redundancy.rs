@@ -113,25 +113,26 @@ pub fn pre_eliminate(graph: &mut Graph) -> usize {
             .map(|(i, _)| i)
             .collect();
         for phi in phis {
-            let inputs = graph
-                .node(phi)
-                .map(|n| n.data.clone())
-                .unwrap_or_default();
+            let inputs = graph.node(phi).map(|n| n.data.clone()).unwrap_or_default();
             let sites: Option<Vec<NodeId>> = inputs
                 .iter()
                 .map(|d| resolve_copy(graph, *d, COPY_CHAIN_DEPTH))
                 .collect();
             let Some(sites) = sites else { continue };
-            if sites.iter().any(|s| *s == phi) {
+            if sites.contains(&phi) {
                 continue;
             }
-            let keys: Option<Vec<String>> =
-                sites.iter().map(|s| analysis::expr_key(graph, *s)).collect();
+            let keys: Option<Vec<String>> = sites
+                .iter()
+                .map(|s| analysis::expr_key(graph, *s))
+                .collect();
             let Some(keys) = keys else { continue };
             if keys.iter().any(|k| k != &keys[0]) {
                 continue;
             }
-            let Some(leader) = sites.iter().copied().min() else { continue };
+            let Some(leader) = sites.iter().copied().min() else {
+                continue;
+            };
             blank(graph, phi);
             eliminated += 1;
             hit = true;

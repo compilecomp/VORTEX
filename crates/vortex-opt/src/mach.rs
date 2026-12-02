@@ -198,7 +198,7 @@ impl MOp {
         match self {
             MOp::MovRR => (1, 1),
             MOp::MovRI | MOp::Jump | MOp::Ret | MOp::Branch | MOp::FConst => (0, 1),
-            MOp::LoadRM | MOp::MovRR | MOp::FMoveRR => (1, 1),
+            MOp::LoadRM | MOp::FMoveRR => (1, 1),
             MOp::StoreMR => (2, 0),
             MOp::FNegRR
             | MOp::FAbsRR

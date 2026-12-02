@@ -39,14 +39,14 @@ pub mod value;
 // Stable crate surface: every catalogue pass and its strategy/result
 // types are re-exported at the crate root, mirroring the sibling pass
 // crates, so consumers glob-import one family.
-pub use aggressive_dce::{AdceResult, aggressive_dce};
+pub use aggressive_dce::{aggressive_dce, AdceResult};
 pub use analyses::{
     available_expressions, control_dependence, live_variables, phi_placement, post_dominators,
 };
 pub use eval::{cast_const, const_f64, const_of, eval_binary, eval_unary};
 pub use flow::{
-    dead_store_elim, eliminate_unreachable, fold_branches, split_critical_edges, DseMode,
-    tail_call_sites,
+    dead_store_elim, eliminate_unreachable, fold_branches, split_critical_edges, tail_call_sites,
+    DseMode,
 };
 pub use global::{
     global_value_number, redundant_load_elim, sccp, RleMode, SccpMode, SccpResult, SccpValue,

@@ -55,7 +55,12 @@ fn gate(mode: &CseMode, op: Op) -> bool {
 // CEP:ASSUMES Keys are computed before any rewrite in the sweep.
 // CEP:COST O(|N|) expected.
 // CEP:EVIDENCE cargo test -p vortex-passes-scalar
-fn merge_ops(graph: &mut Graph, node_gate: impl Fn(&Graph, NodeId) -> bool, op_gate: impl Fn(Op) -> bool) -> usize {
+// CEP:ID: JIT-a375
+fn merge_ops(
+    graph: &mut Graph,
+    node_gate: impl Fn(&Graph, NodeId) -> bool,
+    op_gate: impl Fn(Op) -> bool,
+) -> usize {
     let mut leaders: HashMap<String, NodeId> = HashMap::new();
     let mut dups: Vec<(NodeId, NodeId)> = Vec::new();
     let ids: Vec<NodeId> = graph.iter().map(|(id, _)| id).collect();
@@ -67,7 +72,9 @@ fn merge_ops(graph: &mut Graph, node_gate: impl Fn(&Graph, NodeId) -> bool, op_g
         if !op_gate(n.op) || !node_gate(graph, id) {
             continue;
         }
-        let Some(key) = expr_key(graph, id) else { continue };
+        let Some(key) = expr_key(graph, id) else {
+            continue;
+        };
         match leaders.get(&key).copied() {
             Some(l) if l != id => dups.push((id, l)),
             _ => {
@@ -147,7 +154,9 @@ pub fn reassociate(graph: &mut Graph) -> usize {
                     } else {
                         c1.checked_mul(c2)
                     };
-                    combined.and_then(|v| inner_operand(graph, a).map(|x| (vec![x, n.data[1]], Some(v))))
+                    combined.and_then(|v| {
+                        inner_operand(graph, a).map(|x| (vec![x, n.data[1]], Some(v)))
+                    })
                 } else {
                     None
                 }
@@ -218,9 +227,5 @@ fn inner_operand(graph: &Graph, id: NodeId) -> Option<NodeId> {
 // CEP:COST O(|N|) expected.
 // CEP:EVIDENCE cargo test -p vortex-passes-scalar
 pub fn flag_eliminate(graph: &mut Graph) -> usize {
-    merge_ops(
-        graph,
-        |_, _| true,
-        |op| matches!(op, Op::Eq | Op::Lt),
-    )
+    merge_ops(graph, |_, _| true, |op| matches!(op, Op::Eq | Op::Lt))
 }

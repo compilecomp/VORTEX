@@ -148,10 +148,14 @@ impl Rewriter {
     // CEP:FAILURE Cannot fail; unsafe candidates are skipped.
     // CEP:ASSUMES The method code is verified and currently idle (no other
     //        thread executes it; the model interpreter is single-threaded).
+    //        GUARD_PC is the PC the dispatch loop decodes next: candidates
+    //        whose patch span contains it are deferred to a later pass,
+    //        because an in-place patch under the PC makes the next decode
+    //        land inside the fused encoding and traps.
     // CEP:COST O(1) when gated; O(|code|) per due linear pass.
     // CEP:ID: JIT-a30
     // CEP:EVIDENCE cargo test -p vortex-t0
-    pub fn maybe_rewrite(&mut self, interp: &mut Interp, method: u32) {
+    pub fn maybe_rewrite(&mut self, interp: &mut Interp, method: u32, guard_pc: usize) {
         if self.disabled {
             return;
         }
@@ -163,7 +167,7 @@ impl Rewriter {
         if tick < self.next_pass.get(&method).copied().unwrap_or(1) {
             return;
         }
-        let patched = self.rewrite_pass(interp, method);
+        let patched = self.rewrite_pass(interp, method, guard_pc);
         self.passes += 1;
         let (due, gap) = if patched > 0 {
             // A productive pass means triggers are active: stay close.
@@ -190,7 +194,7 @@ impl Rewriter {
     // CEP:COST O(|code|) per invocation.
     // CEP:ID: JIT-a367
     // CEP:EVIDENCE cargo test -p vortex-t0
-    fn rewrite_pass(&mut self, interp: &mut Interp, method: u32) -> usize {
+    fn rewrite_pass(&mut self, interp: &mut Interp, method: u32, guard_pc: usize) -> usize {
         let policy = self.policy;
         let code = interp
             .program
@@ -226,7 +230,10 @@ impl Rewriter {
                         .get(&method)
                         .map(|p| p.float_seen.get(pos).copied().unwrap_or(0))
                         .unwrap_or(0);
-                    if ints >= policy.specialize_after && floats == 0 && !self.done.contains(&site)
+                    if ints >= policy.specialize_after
+                        && floats == 0
+                        && !self.done.contains(&site)
+                        && !(guard_pc >= pos && guard_pc < pos + size)
                     {
                         if let Some(bytes) = encode_same_size(UOp::AddInt, &instr.operands, size) {
                             main_patches.push((pos, bytes));
@@ -239,7 +246,10 @@ impl Rewriter {
                     let mono = interp.caches.get(&(method, pos)).is_some_and(|c| {
                         c.state == CacheState::Monomorphic && c.hits >= policy.inline_after
                     });
-                    if mono && !self.done.contains(&site) {
+                    if mono
+                        && !self.done.contains(&site)
+                        && !(guard_pc >= pos && guard_pc < pos + size)
+                    {
                         if let Some(bytes) =
                             encode_same_size(UOp::CallDirect, &instr.operands, size)
                         {
@@ -260,6 +270,7 @@ impl Rewriter {
                     let next = pos + size;
                     if next < code.len()
                         && !targets.contains(&next)
+                        && next != guard_pc
                         && !self.done.contains(&(method, next))
                     {
                         main_patches.push((next, vec![UOp::Nop as u8]));
@@ -269,8 +280,9 @@ impl Rewriter {
                 // Pattern 1: LOAD_LOCAL r, l; ADD_IMM r, r, c; STORE_LOCAL l, r.
                 UOp::LoadLocal => {
                     if let Some((bytes, total)) = self.try_load_add_store(&code, pos, &targets) {
+                        let spans_pc = guard_pc >= pos && guard_pc < pos + total;
                         let hot = interp.exec_count(method, pos) >= policy.super_after;
-                        if hot && !self.done.contains(&site) {
+                        if hot && !spans_pc && !self.done.contains(&site) {
                             super_patches.push((pos, bytes));
                             self.done.insert(site);
                         }
@@ -281,8 +293,9 @@ impl Rewriter {
                 // Pattern 3: CMP rF, a, b, k; JUMP_IF_TRUE rF, label.
                 UOp::Cmp => {
                     if let Some((bytes, total)) = self.try_cmp_branch(&code, pos, &targets) {
+                        let spans_pc = guard_pc >= pos && guard_pc < pos + total;
                         let hot = interp.exec_count(method, pos) >= policy.super_after;
-                        if hot && !self.done.contains(&site) {
+                        if hot && !spans_pc && !self.done.contains(&site) {
                             super_patches.push((pos, bytes));
                             self.done.insert(site);
                         }

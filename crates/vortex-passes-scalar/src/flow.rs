@@ -147,7 +147,10 @@ pub fn tail_call_sites(graph: &mut Graph) -> usize {
             if n.op != Op::Return {
                 continue;
             }
-            n.data.iter().copied().find_map(|d| tail_invoke(graph, d, 4))
+            n.data
+                .iter()
+                .copied()
+                .find_map(|d| tail_invoke(graph, d, 4))
         };
         let Some(invoke) = hit else { continue };
         let mut changed = false;
@@ -255,9 +258,13 @@ pub fn dead_store_elim(graph: &mut Graph, mode: DseMode) -> usize {
 // CEP:ASSUMES Single-successor chains; fan-out chains are skipped.
 // CEP:COST O(chain length).
 // CEP:EVIDENCE cargo test -p vortex-passes-scalar
+// CEP:ID: JIT-a371
 fn dead_on_chain(graph: &Graph, s: NodeId, r: u32, mode: &DseMode) -> bool {
     if graph.consumers(s).iter().any(|(c, slot)| {
-        *slot != EdgeSlot::State || graph.node(*c).is_none_or(|n| !n.state.iter().any(|(sr, p)| *sr == r && *p == s))
+        *slot != EdgeSlot::State
+            || graph
+                .node(*c)
+                .is_none_or(|n| !n.state.iter().any(|(sr, p)| *sr == r && *p == s))
     }) || state_succs(graph, s, r).len() != 1
     {
         return false;
@@ -266,7 +273,9 @@ fn dead_on_chain(graph: &Graph, s: NodeId, r: u32, mode: &DseMode) -> bool {
     let s_foot = graph.node(s).map(|n| n.footprint).unwrap_or(0);
     let mut cur = state_succs(graph, s, r)[0];
     for _ in 0..64 {
-        let Some(n) = graph.node(cur) else { return false };
+        let Some(n) = graph.node(cur) else {
+            return false;
+        };
         let cur_foot = n.footprint;
         let overlap = cur_foot & s_foot != 0;
         match n.op {
@@ -296,7 +305,9 @@ fn dead_on_chain(graph: &Graph, s: NodeId, r: u32, mode: &DseMode) -> bool {
                 return false;
             }
             op if is_reader(op) => return false,
-            _ => {}
+            _ => {
+                // Not a reader or writer: the walk just advances.
+            }
         }
         let _ = cur_foot;
         let succs = state_succs(graph, cur, r);
@@ -422,7 +433,10 @@ pub fn split_critical_edges(graph: &mut Graph) -> usize {
             continue;
         }
         for s in succs {
-            if graph.node(s).is_some_and(|n| n.op == Op::Region && n.ctrl.len() >= 2) {
+            if graph
+                .node(s)
+                .is_some_and(|n| n.op == Op::Region && n.ctrl.len() >= 2)
+            {
                 pairs.push((i, s));
             }
         }

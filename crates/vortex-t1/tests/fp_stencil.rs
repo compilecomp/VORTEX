@@ -9,6 +9,8 @@
 // CEP:COST O(cases) per run.
 // CEP:EVIDENCE cargo test -p vortex-t1
 #![allow(clippy::expect_used, clippy::unwrap_used)]
+//! FP wave test suite: exactness-gated folding, SSE2 encode pins,
+//! pass arms, and end-to-end stencil bytes.
 
 use vortex_opt::x64::Encoder;
 use vortex_t1::stencil::{emit_fp_arith, emit_fp_compare};
@@ -36,8 +38,10 @@ fn fp_arith_and_div_bytes() {
     let mut d = Encoder::new();
     emit_fp_arith(&mut d, vortex_opt::x64_fp::FpBin::Div, 2, 0, 1);
     let (b2, _) = d.into_parts();
-    // The second stencil starts at 28; its div binop lands at 44.
-    assert_eq!(&b2[44..48], &[0xF2, 0x0F, 0x5E, 0xC1]);
+    // The div stencil runs in a fresh encoder: same 8+8+4+8 layout, so its
+    // DIVSD binop also lands at 16 (opcode 5E vs ADD's 58).
+    assert_eq!(&b2[16..20], &[0xF2, 0x0F, 0x5E, 0xC1]);
+    assert_eq!(b2.len(), 28);
 }
 
 /// Pins the ordered compare stencil and the Lt operand swap.

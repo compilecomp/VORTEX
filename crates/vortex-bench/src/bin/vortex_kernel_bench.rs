@@ -133,23 +133,27 @@ fn parse_program() -> Program {
     let mut p = Program::default();
     let mut main = Method::build("main", 12, 0, 0).method;
     let mut text = String::from(
-        "LOAD_CONST r0, const1\nLOAD_CONST r1, const2\nLOAD_CONST r2, const3\n\
-         LOAD_CONST r3, const4\nLOAD_CONST r6, const0\nLOAD_CONST r7, const5\n\
-         LOAD_CONST r8, const5\nLOAD_CONST r9, const518\n.pass:\n",
+        "LOAD_CONST r0, const1\nLOAD_CONST r1, const2\nLOAD_CONST r2, const4\n\
+         LOAD_CONST r3, const3\nLOAD_CONST r6, const0\nLOAD_CONST r7, const5\n\
+         LOAD_CONST r8, const5\nLOAD_CONST r10, const6\nLOAD_CONST r9, const519\n.pass:\n",
     );
     for k in 0..PARSE_WORDS {
-        text.push_str(&format!("LOAD_CONST r4, const{}\n", 6 + k));
+        text.push_str(&format!("LOAD_CONST r4, const{}\n", 7 + k));
         for _ in 0..4 {
-            text.push_str("SHR r5, r4, r0\nAND r5, r5, r1\nSUB r5, r5, r2\n\
+            text.push_str("SHR r5, r4, r10\nAND r5, r5, r1\nSUB r5, r5, r2\n\
                            MUL r7, r7, r3\nADD r7, r7, r5\nAND r7, r7, r9\n\
-                           SHR r4, r4, r0\n");
+                           SHL r4, r4, r0\n");
         }
     }
     text.push_str("ADD_IMM r6, r6, -1\nCMP r5, r6, r8, Gt\n\
                    JUMP_IF_TRUE r5, .pass\nRETURN r7\n");
-    // const0 = passes, const1 = 8 (shift), const2 = 255 (byte mask),
-    // const3 = 10 (base), const4 = 48 (ASCII zero), const5 = 0 (seed and
-    // loop zero); const6.. hold the packed digit words.
+    // const0 = passes, const1 = 8 (word left-shift after each digit),
+    // const2 = 255 (byte mask), const3 = 10 (base, loaded into r3 for MUL),
+    // const4 = 48 (ASCII zero, loaded into r2 for SUB), const5 = 0 (seed and
+    // loop zero), const6 = 56 (top-byte shift for the digit read, matching
+    // the C kernel's (w>>56)&255 then w<<=8 order); const7.. hold the packed
+    // digit words, const519 the accumulator mask. A low-byte-first digit
+    // order or a swapped r2/r3 load both diverge from the other languages.
     let mut constants: Vec<Constant> = vec![
         Constant::Int(PARSE_PASSES),
         Constant::Int(8),
@@ -157,11 +161,12 @@ fn parse_program() -> Program {
         Constant::Int(10),
         Constant::Int(48),
         Constant::Int(0),
+        Constant::Int(56),
     ];
     for k in 0..PARSE_WORDS {
         constants.push(Constant::Int(parse_word(k)));
     }
-    // const518: parse accumulator mask (2^43)-1; identical constant in every
+    // const519: parse accumulator mask (2^43)-1; identical constant in every
     // language so the accumulator never leaves the NV-1 smallint window.
     constants.push(Constant::Int(8_796_093_022_207));
     assemble(&mut main, &text).expect("assemble parse");

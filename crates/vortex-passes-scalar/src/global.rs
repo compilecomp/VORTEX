@@ -85,16 +85,28 @@ fn join(a: SccpValue, b: SccpValue) -> SccpValue {
 // CEP:ASSUMES Phi inputs correspond to predecessor regions by index.
 // CEP:COST O(inputs).
 // CEP:EVIDENCE cargo test -p vortex-passes-scalar
-fn sccp_value(graph: &Graph, id: NodeId, val: &BTreeMap<NodeId, SccpValue>, reach: &BTreeSet<NodeId>) -> SccpValue {
-    let Some(n) = graph.node(id) else { return SccpValue::Top };
+// CEP:ID: JIT-a372
+fn sccp_value(
+    graph: &Graph,
+    id: NodeId,
+    val: &BTreeMap<NodeId, SccpValue>,
+    reach: &BTreeSet<NodeId>,
+) -> SccpValue {
+    let Some(n) = graph.node(id) else {
+        return SccpValue::Top;
+    };
     let of = |d: &NodeId| val.get(d).copied().unwrap_or(SccpValue::Top);
     match n.op {
         Op::ConstInt(v) => SccpValue::Const(v),
         Op::ConstFloat(_) => SccpValue::Bottom,
         Op::Identity if !n.data.is_empty() => of(&n.data[0]),
         Op::Phi | Op::StatePhi => {
-            let Some(r) = n.ctrl.first() else { return SccpValue::Bottom };
-            let Some(rn) = graph.node(*r) else { return SccpValue::Bottom };
+            let Some(r) = n.ctrl.first() else {
+                return SccpValue::Bottom;
+            };
+            let Some(rn) = graph.node(*r) else {
+                return SccpValue::Bottom;
+            };
             let mut acc = SccpValue::Top;
             for (i, d) in n.data.iter().enumerate() {
                 if let Some(p) = rn.ctrl.get(i) {
@@ -111,16 +123,16 @@ fn sccp_value(graph: &Graph, id: NodeId, val: &BTreeMap<NodeId, SccpValue>, reac
                 return SccpValue::Bottom;
             }
             match (a, b) {
-                (SccpValue::Const(x), SccpValue::Const(y)) => {
-                    eval_binary(op, x, y).map(SccpValue::Const).unwrap_or(SccpValue::Bottom)
-                }
+                (SccpValue::Const(x), SccpValue::Const(y)) => eval_binary(op, x, y)
+                    .map(SccpValue::Const)
+                    .unwrap_or(SccpValue::Bottom),
                 _ => SccpValue::Top,
             }
         }
         Op::Not if !n.data.is_empty() => match of(&n.data[0]) {
-            SccpValue::Const(x) => {
-                eval_unary(Op::Not, x).map(SccpValue::Const).unwrap_or(SccpValue::Bottom)
-            }
+            SccpValue::Const(x) => eval_unary(Op::Not, x)
+                .map(SccpValue::Const)
+                .unwrap_or(SccpValue::Bottom),
             SccpValue::Bottom => SccpValue::Bottom,
             _ => SccpValue::Top,
         },
@@ -144,13 +156,20 @@ fn sccp_value(graph: &Graph, id: NodeId, val: &BTreeMap<NodeId, SccpValue>, reac
 // CEP:ASSUMES Lowest-id successor is the true arm.
 // CEP:COST O(rounds * |E_ctrl|).
 // CEP:EVIDENCE cargo test -p vortex-passes-scalar
+// CEP:ID: JIT-a373
 fn reach_set(graph: &Graph, val: &BTreeMap<NodeId, SccpValue>) -> BTreeSet<NodeId> {
     let mut reach: BTreeSet<NodeId> = BTreeSet::new();
-    let Some(s) = analysis::start_of(graph) else { return reach };
+    let Some(s) = analysis::start_of(graph) else {
+        return reach;
+    };
     let mut queue = VecDeque::from([s]);
     reach.insert(s);
     while let Some(u) = queue.pop_front() {
-        let mut succs = analysis::control_adjacency(graph).0.get(&u).cloned().unwrap_or_default();
+        let mut succs = analysis::control_adjacency(graph)
+            .0
+            .get(&u)
+            .cloned()
+            .unwrap_or_default();
         if graph.node(u).is_some_and(|n| n.op == Op::If) {
             let cond = graph.node(u).and_then(|n| n.data.first().copied());
             let taken = cond.and_then(|c| val.get(&c)).copied();
@@ -158,7 +177,9 @@ fn reach_set(graph: &Graph, val: &BTreeMap<NodeId, SccpValue>) -> BTreeSet<NodeI
                 let second = succs.get(1).copied();
                 succs = match (t, second) {
                     (SccpValue::Const(0), Some(second)) => vec![second],
-                    (SccpValue::Const(_), Some(second)) => vec![succs[0], second].into_iter().take(1).collect(),
+                    (SccpValue::Const(_), Some(second)) => {
+                        vec![succs[0], second].into_iter().take(1).collect()
+                    }
                     _ => succs,
                 };
             }
@@ -212,7 +233,9 @@ pub fn sccp(graph: &mut Graph, mode: SccpMode) -> SccpResult {
     let mut replaced = 0usize;
     let ids: Vec<NodeId> = graph.iter().map(|(id, _)| id).collect();
     for &id in ids.iter() {
-        let Some(SccpValue::Const(c)) = val.get(&id).copied() else { continue };
+        let Some(SccpValue::Const(c)) = val.get(&id).copied() else {
+            continue;
+        };
         let (op, cls) = match graph.node(id) {
             Some(n) => (n.op, n.op.class()),
             None => continue,
@@ -227,7 +250,15 @@ pub fn sccp(graph: &mut Graph, mode: SccpMode) -> SccpResult {
         if mode == SccpMode::Partial
             && !matches!(
                 op,
-                Op::IAdd | Op::ISub | Op::IMul | Op::IAnd | Op::IOr | Op::IXor | Op::Eq | Op::Lt | Op::Not
+                Op::IAdd
+                    | Op::ISub
+                    | Op::IMul
+                    | Op::IAnd
+                    | Op::IOr
+                    | Op::IXor
+                    | Op::Eq
+                    | Op::Lt
+                    | Op::Not
             )
         {
             continue;
@@ -255,7 +286,11 @@ pub fn sccp(graph: &mut Graph, mode: SccpMode) -> SccpResult {
             blank(graph, id);
         }
     }
-    SccpResult { replaced, unreachable, values: val }
+    SccpResult {
+        replaced,
+        unreachable,
+        values: val,
+    }
 }
 
 /// Strategy switches for redundant load elimination.
@@ -289,10 +324,11 @@ pub fn redundant_load_elim(graph: &mut Graph, mode: RleMode) -> usize {
     let mut eliminated = 0usize;
     let classes = graph.region_classes;
     for r in 0..classes {
-        let Some(start) = chain_entry(graph, r) else { continue };
+        let Some(start) = chain_entry(graph, r) else {
+            continue;
+        };
         let mut visited: HashMap<NodeId, usize> = HashMap::new();
-        let mut stack: Vec<(NodeId, BTreeMap<NodeId, NodeId>)> =
-            vec![(start, BTreeMap::new())];
+        let mut stack: Vec<(NodeId, BTreeMap<NodeId, NodeId>)> = vec![(start, BTreeMap::new())];
         while let Some((cur, map)) = stack.pop() {
             let seen = visited.entry(cur).or_insert(0);
             *seen += 1;
@@ -317,14 +353,18 @@ pub fn redundant_load_elim(graph: &mut Graph, mode: RleMode) -> usize {
                     }
                     map.insert(addr, cur);
                 }
-            } else if clears_map(op) {
-                map.clear();
-            } else if op == Some(Op::StatePhi) && mode == RleMode::Local {
+            } else if clears_map(op) || (op == Some(Op::StatePhi) && mode == RleMode::Local) {
                 map.clear();
             } else if op == Some(Op::StatePhi) {
                 let inputs: Vec<NodeId> = graph
                     .node(cur)
-                    .map(|n| n.state.iter().filter(|(sr, _)| *sr == r).map(|(_, p)| *p).collect())
+                    .map(|n| {
+                        n.state
+                            .iter()
+                            .filter(|(sr, _)| *sr == r)
+                            .map(|(_, p)| *p)
+                            .collect()
+                    })
                     .unwrap_or_default();
                 if inputs.iter().any(|p| Some(*p) != inputs.first().copied()) {
                     map.clear();
@@ -373,5 +413,8 @@ fn clears_map(op: Option<Op>) -> bool {
 // CEP:COST O(|N|).
 // CEP:EVIDENCE cargo test -p vortex-passes-scalar
 fn chain_entry(graph: &Graph, _r: u32) -> Option<NodeId> {
-    graph.iter().find(|(_, n)| n.op == Op::Start).map(|(id, _)| id)
+    graph
+        .iter()
+        .find(|(_, n)| n.op == Op::Start)
+        .map(|(id, _)| id)
 }

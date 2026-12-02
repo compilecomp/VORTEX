@@ -25,6 +25,8 @@ CEP_FILE = """// CEP:FILE crates/{crate}/tests/{name}.rs
 """
 
 B = """#![allow(clippy::expect_used, clippy::unwrap_used)]
+//! FP wave test suite: exactness-gated folding, SSE2 encode pins,
+//! pass arms, and end-to-end stencil bytes.
 """
 
 
@@ -97,7 +99,7 @@ fn fold_inexact_rejected() {
 #[test]
 fn fold_wide_gap_no_overflow() {
     let big = 9_007_199_254_740_991.0f64;
-    let tiny = big * (2u64 as f64).powi(-74);
+    let tiny = big * 2.0f64.powi(-74);
     let v = fold_fp::fold_f64_binop(Op::FAdd, FpSet::STRICT, big, tiny);
     assert_eq!(v, None);
 }
@@ -208,8 +210,9 @@ fn encoder_bytes() {
     assert_eq!(e.len(), 4 + 4 + 4 + 5);
     let (bytes, _) = e.into_parts();
     // SDM: SSE two-operand write forms carry the destination in the reg
-    // field; UCOMISD is flag-only, encoded (reg=src, rm=dst) by convention.
-    assert_eq!(&bytes[0..4], &[0xF2, 0x0F, 0x10, 0xD2]);
+    // field (movsd_rr(dst=X1, src=X2) -> movsd xmm1, xmm2 = 10 CA);
+    // UCOMISD is flag-only, encoded (reg=src, rm=dst) by convention.
+    assert_eq!(&bytes[0..4], &[0xF2, 0x0F, 0x10, 0xCA]);
     assert_eq!(&bytes[4..8], &[0xF2, 0x0F, 0x58, 0xC1]);
     assert_eq!(&bytes[8..12], &[0x66, 0x0F, 0x2E, 0xC8]);
     assert_eq!(&bytes[12..17], &[0xF2, 0x48, 0x0F, 0x2C, 0xC0]);
@@ -369,12 +372,12 @@ use vortex_t2::fold_fp_constants;
 // CEP:COST O(nodes).
 // CEP:EVIDENCE cargo test -p vortex-t2 --test fp
 fn fp_graph(op: Op, fp: FpSet, a: f64, b: f64) -> Builder {
-    let mut b = Builder::new(1);
-    let start = b.start(vec![]);
-    let x = b.pure(Op::ConstFloat(a), Type::Float64, vec![]);
-    let y = b.pure(Op::ConstFloat(b), Type::Float64, vec![]);
-    let s = b.fp_node(op, Type::Float64, vec![x, y], fp);
-    let _ = b.insert(vortex_ir::Node {
+    let mut bu = Builder::new(1);
+    let start = bu.start(vec![]);
+    let x = bu.pure(Op::ConstFloat(a), Type::Float64, vec![]);
+    let y = bu.pure(Op::ConstFloat(b), Type::Float64, vec![]);
+    let s = bu.fp_node(op, Type::Float64, vec![x, y], fp);
+    let _ = bu.insert(vortex_ir::Node {
         op: Op::Return,
         ty: Type::Ctrl,
         data: vec![s],
@@ -385,7 +388,7 @@ fn fp_graph(op: Op, fp: FpSet, a: f64, b: f64) -> Builder {
         fp,
         footprint: 0,
     });
-    b
+    bu
 }
 
 /// Exact FP arithmetic folds to a float constant; graph stays valid.
@@ -398,8 +401,8 @@ fn fp_graph(op: Op, fp: FpSet, a: f64, b: f64) -> Builder {
 // CEP:EVIDENCE cargo test -p vortex-t2 --test fp
 #[test]
 fn exact_fadd_folds_and_verifies() {
-    let mut g = fp_graph(Op::FAdd, FpSet::STRICT, 2.0, 3.0).graph();
-    let n = fold_fp_constants(&mut g.graph);
+    let mut g = fp_graph(Op::FAdd, FpSet::STRICT, 2.0, 3.0).graph;
+    let n = fold_fp_constants(&mut g);
     assert_eq!(n, 1);
     let folded = g.iter().find(|(_, nd)| nd.op == Op::ConstFloat(5.0));
     assert!(folded.is_some());
@@ -416,15 +419,15 @@ fn exact_fadd_folds_and_verifies() {
 // CEP:EVIDENCE cargo test -p vortex-t2 --test fp
 #[test]
 fn inexact_and_relaxed_rejected() {
-    let mut g = fp_graph(Op::FAdd, FpSet::STRICT, 0.1, 0.2).graph();
-    assert_eq!(fold_fp_constants(&mut g.graph), 0);
+    let mut g = fp_graph(Op::FAdd, FpSet::STRICT, 0.1, 0.2).graph;
+    assert_eq!(fold_fp_constants(&mut g), 0);
     let mut r = fp_graph(
         Op::FAdd,
         FpSet::STRICT.with(FpFlag::Nsz),
         2.0,
         3.0,
-    ).graph();
-    assert_eq!(fold_fp_constants(&mut r.graph), 0);
+    ).graph;
+    assert_eq!(fold_fp_constants(&mut r), 0);
 }
 
 /// FCmp folds to a 0/1 integer constant, including NaN inputs.
@@ -442,16 +445,16 @@ fn fcmp_folds() {
         FpSet::STRICT,
         3.0,
         4.0,
-    ).graph();
-    assert_eq!(fold_fp_constants(&mut lt.graph), 1);
+    ).graph;
+    assert_eq!(fold_fp_constants(&mut lt), 1);
     assert!(lt.iter().any(|(_, nd)| nd.op == Op::ConstInt(1)));
     let mut ord = fp_graph(
         Op::FCmp(FpOrdering::Ord),
         FpSet::STRICT,
         f64::NAN,
         1.0,
-    ).graph();
-    assert_eq!(fold_fp_constants(&mut ord.graph), 1);
+    ).graph;
+    assert_eq!(fold_fp_constants(&mut ord), 1);
     assert!(ord.iter().any(|(_, nd)| nd.op == Op::ConstInt(0)));
 }
 """)
@@ -485,8 +488,10 @@ fn fp_arith_and_div_bytes() {
     let mut d = Encoder::new();
     emit_fp_arith(&mut d, vortex_opt::x64_fp::FpBin::Div, 2, 0, 1);
     let (b2, _) = d.into_parts();
-    // The second stencil starts at 28; its div binop lands at 44.
-    assert_eq!(&b2[44..48], &[0xF2, 0x0F, 0x5E, 0xC1]);
+    // The div stencil runs in a fresh encoder: same 8+8+4+8 layout, so its
+    // DIVSD binop also lands at 16 (opcode 5E vs ADD's 58).
+    assert_eq!(&b2[16..20], &[0xF2, 0x0F, 0x5E, 0xC1]);
+    assert_eq!(b2.len(), 28);
 }
 
 /// Pins the ordered compare stencil and the Lt operand swap.

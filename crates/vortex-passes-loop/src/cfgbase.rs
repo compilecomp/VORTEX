@@ -292,7 +292,7 @@ pub fn dominators(cfg: &Cfg) -> Dominators {
                     }
                 }
             }
-            cur[pos[b]] |= 1 << (pos[b] % 64);
+            cur[pos[b] / 64] |= 1 << (pos[b] % 64);
             if sets.get(b) != Some(&cur) {
                 sets.insert(*b, cur);
                 changed = true;
