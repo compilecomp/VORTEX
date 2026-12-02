@@ -17,6 +17,7 @@
 pub mod alias;
 pub mod analysis;
 pub mod deopt;
+pub mod fold_fp;
 pub mod graph;
 pub mod gvn;
 pub mod request;
@@ -29,7 +30,11 @@ pub use analysis::{
     start_of, AvailableExpressions, ControlDependence, Dominators, Liveness, PostDominators,
 };
 pub use deopt::{DeoptMeta, DeoptValue, ProofRef};
-pub use graph::{Builder, EdgeSlot, Graph, Node, NodeClass, NodeId, Op};
+pub use fold_fp::{
+    fold_f32_to_f64, fold_f64_binop, fold_f64_to_f32, fold_fcmp, fold_float_to_int,
+    fold_int_to_float, fold_sqrt, foldable_flags,
+};
+pub use graph::{Builder, EdgeSlot, Graph, Node, NodeClass, NodeId, Op, FpOrdering};
 pub use gvn::gvn;
 pub use request::{
     CompilationRequest, DeltaEstimate, RequestError, DELTA_RATIO_THRESHOLD, MIN_INCREMENTAL_NODES,

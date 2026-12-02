@@ -130,7 +130,12 @@ pub fn card_table_opt(cards: &[CardSite]) -> Vec<CardAction> {
         .map(|(i, c)| {
             if c.already_dirty {
                 CardAction::SkipAlreadyDirty
-            } else if i > 0 && cards[i - 1].card + 1 == c.card && !cards[i - 1].already_dirty {
+            } else if i > 0
+                // Checked adjacency: u32::MAX + 1 must not wrap into a
+                // false match against card 0.
+                && cards[i - 1].card.checked_add(1) == Some(c.card)
+                && !cards[i - 1].already_dirty
+            {
                 CardAction::MergeWithAdjacent
             } else {
                 CardAction::Mark
@@ -152,7 +157,8 @@ pub fn coalesce_dirty_cards(mut cards: Vec<u32>) -> Vec<(u32, u32)> {
     let mut ranges: Vec<(u32, u32)> = Vec::new();
     for c in cards {
         match ranges.last_mut() {
-            Some(last) if last.1 + 1 == c => last.1 = c,
+            // Checked adjacency so u32::MAX does not wrap into 0.
+            Some(last) if last.1.checked_add(1) == Some(c) => last.1 = c,
             _ => ranges.push((c, c)),
         }
     }
@@ -269,17 +275,25 @@ pub struct TlabPlan {
 // CEP:WHAT Lowers an allocation to the TLAB bump sequence.
 // CEP:WHY The bump path removes the allocator lock from the hot path.
 // CEP:STATUS complete
-// CEP:FAILURE Cannot fail; non-fitting sizes take the slow path.
-// CEP:ASSUMES Alignment is a power of two.
+// CEP:FAILURE Cannot fail; non-fitting sizes take the slow path and
+//        degenerate inputs saturate instead of overflowing.
+// CEP:ASSUMES Alignment is a power of two; a zero alignment normalizes
+//        to byte alignment (the conservative 1-byte shape).
 // CEP:COST O(1).
 // CEP:ID: JIT-a213
 // CEP:EVIDENCE cargo test -p vortex-passes-memory
 pub fn lower_bump_alloc(state: &TlabState, size: u64, align: u64) -> TlabPlan {
-    let aligned = state.top.div_ceil(align) * align;
-    let span = size.div_ceil(align) * align;
-    let fast = aligned.checked_add(span).is_some_and(|end| end <= state.end);
+    // Normalize the degenerate alignment and saturate every product and
+    // sum: an overflowing `new_top` can only mean "does not fit", which
+    // the fast-path check reports, so saturation never fabricates a fit.
+    let step = align.max(1);
+    let aligned = state.top.div_ceil(step).saturating_mul(step);
+    let span = size.div_ceil(step).saturating_mul(step);
+    let fast = aligned
+        .checked_add(span)
+        .is_some_and(|end| end <= state.end);
     TlabPlan {
-        new_top: aligned + span,
+        new_top: aligned.saturating_add(span),
         fast_path: fast,
         span,
     }
@@ -349,12 +363,15 @@ pub fn compress_oop(base: u64, shift: u32, ptr: u64) -> Option<u32> {
 // CEP:WHAT Decodes a compressed reference.
 // CEP:WHY The decode is the other half of the round trip contract.
 // CEP:STATUS complete
-// CEP:FAILURE Cannot fail.
+// CEP:FAILURE Cannot fail; a shift outside the 64-bit width yields the
+//        base unchanged (compress would have refused it) and the sum
+//        saturates instead of overflowing.
 // CEP:ASSUMES The same base and shift as the compressing site.
 // CEP:COST O(1).
 // CEP:EVIDENCE cargo test -p vortex-passes-memory
 pub fn decompress_oop(base: u64, shift: u32, compressed: u32) -> u64 {
-    base + ((compressed as u64) << shift)
+    let scaled = (compressed as u64).checked_shl(shift).unwrap_or(0);
+    base.saturating_add(scaled)
 }
 
 /// Catalogue item 168 (partial pointer compression): whether a heap of
@@ -362,11 +379,15 @@ pub fn decompress_oop(base: u64, shift: u32, compressed: u32) -> u64 {
 // CEP:WHAT Reports partial-compression eligibility for a heap bound.
 // CEP:WHY Compression applies per bounded region, not globally.
 // CEP:STATUS complete
-// CEP:FAILURE Cannot fail.
+// CEP:FAILURE Cannot fail; a shift outside the 64-bit width reports no
+//        eligibility instead of shifting out of range.
 // CEP:ASSUMES The bound is the region end minus its base.
 // CEP:COST O(1).
 // CEP:EVIDENCE cargo test -p vortex-passes-memory
 pub fn partial_compression_ok(heap_bound: u64, shift: u32) -> bool {
+    if shift >= 64 {
+        return false;
+    }
     heap_bound <= (u32::MAX as u64) << shift
 }
 
@@ -382,12 +403,7 @@ pub fn partial_compression_ok(heap_bound: u64, shift: u32) -> bool {
 // CEP:COST O(1) per operation.
 // CEP:ID: JIT-a216
 // CEP:EVIDENCE cargo test -p vortex-passes-memory
-pub fn heap_bitmap_ops(
-    bitmap: &mut [u64],
-    base: u64,
-    addr: u64,
-    action: BitmapOp,
-) -> Option<bool> {
+pub fn heap_bitmap_ops(bitmap: &mut [u64], base: u64, addr: u64, action: BitmapOp) -> Option<bool> {
     let offset = addr.checked_sub(base)?;
     let bit = offset / MARK_BITMAP_WORD_BITS;
     if bit >= bitmap.len() as u64 {
@@ -655,8 +671,8 @@ fn lock_decision(
     if s.contention < LOCK_ELISION_MAX_CONTENTION {
         return ConcurrentDecision::Elide;
     }
-    let adjacent = i > 0
-        && matches!(sites[i - 1].kind, ConcurrentKind::Lock { lock: prev } if prev == lock);
+    let adjacent =
+        i > 0 && matches!(sites[i - 1].kind, ConcurrentKind::Lock { lock: prev } if prev == lock);
     if adjacent && !s.aliased_cross_thread {
         ConcurrentDecision::Coarsen
     } else {

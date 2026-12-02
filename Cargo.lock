@@ -498,7 +498,6 @@ version = "0.1.0"
 dependencies = [
  "vortex-camt",
  "vortex-ir",
- "vortex-opt",
 ]
 
 [[package]]

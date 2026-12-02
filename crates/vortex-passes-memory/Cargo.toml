@@ -5,5 +5,7 @@ edition = "2021"
 
 [dependencies]
 "vortex-ir" = { path = "../vortex-ir" }
-"vortex-opt" = { path = "../vortex-opt" }
 "vortex-camt" = { path = "../vortex-camt" }
+
+[lints]
+workspace = true

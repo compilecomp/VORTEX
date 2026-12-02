@@ -296,26 +296,9 @@ pub fn jump_threading(graph: &mut Graph, min_benefit: usize) -> usize {
     }
     let mut threaded = 0usize;
     for (outer, inner, target, arm) in plan {
-        let from_slots = arm_slots(graph, inner, arm);
-        let to_slots = arm_slots(graph, outer, arm);
-        let to_proj = to_slots
-            .iter()
-            .filter_map(|(_, slots)| slots.first())
-            .and_then(|i| graph.node(outer).map(|n| n.ctrl.get(*i)).flatten())
-            .copied();
-        let to_proj = match to_slots
-            .iter()
-            .flat_map(|(_, slots)| slots.iter())
-            .next()
-            .and_then(|i| graph.node(outer).and_then(|n| n.ctrl.get(*i)).copied())
-        {
-            Some(p) => p,
-            None => continue,
-        };
-        let _ = from_slots;
-        let _ = to_proj;
         // Retarget: the target region's ctrl entries naming the inner If's
         // arm projection are replaced by the outer arm projection.
+        let to_proj = to_proj2(graph, outer, arm);
         let arms_inner = crate::cfgbase::projection_arms(graph, inner);
         let entries: Vec<NodeId> = match graph.node(target) {
             Some(n) => n
@@ -327,7 +310,7 @@ pub fn jump_threading(graph: &mut Graph, min_benefit: usize) -> usize {
             None => continue,
         };
         for e in entries {
-            rewire_ctrl(graph, target, e, to_proj2(graph, outer, arm));
+            rewire_ctrl(graph, target, e, to_proj);
         }
         threaded += 1;
     }

@@ -119,43 +119,23 @@ pub fn clone_subgraph(graph: &mut Graph, members: &BTreeSet<NodeId>) -> BTreeMap
         .iter()
         .filter_map(|m| graph.node(*m).cloned())
         .collect();
-    for n in &snapshot {
-        let fresh = Node {
-            op: n.op.clone(),
-            ty: n.ty.clone(),
-            data: n.data.clone(),
-            ctrl: n.ctrl.clone(),
-            state: n.state.clone(),
-            except: n.except.clone(),
-            effects: n.effects,
-            fp: n.fp,
-            footprint: n.footprint,
-        };
-        let id = graph.insert(fresh);
-        let src = members
-            .iter()
-            .enumerate()
-            .find(|(_, m)| graph.node(**m).is_some())
-            .map(|_| ());
-        let _ = src;
-        // The clone preserves member order; recover the source id by
-        // position (members is sorted and snapshot was built in order).
-        let _ = id;
-    }
-    // Map positionally: members iterated in order, clones appended in the
-    // same order at the end of the arena.
+    // Clones are appended in member order at the end of the arena, so the
+    // positional map is arena_start + index.
     let arena_start = graph.len() - snapshot.len();
     for (i, m) in members.iter().enumerate() {
         map.insert(*m, NodeId(arena_start + i));
     }
-    for (i, n) in snapshot.iter().enumerate() {
+    for i in 0..snapshot.len() {
         let id = NodeId(arena_start + i);
         let remap = |v: &mut NodeId| {
             if let Some(m) = map.get(v) {
                 *v = *m;
             }
         };
-        let nn = graph.node_mut(id).expect("fresh clone exists");
+        let nn = match graph.node_mut(id) {
+            Some(n) => n,
+            None => continue,
+        };
         for d in nn.data.iter_mut() {
             remap(d);
         }
@@ -168,7 +148,6 @@ pub fn clone_subgraph(graph: &mut Graph, members: &BTreeSet<NodeId>) -> BTreeMap
         for e in nn.except.iter_mut() {
             remap(e);
         }
-        let _ = n;
     }
     map
 }

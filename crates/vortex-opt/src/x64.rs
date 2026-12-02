@@ -155,6 +155,10 @@ pub enum Cond {
     Le = 14,
     /// Greater (signed >).
     G = 15,
+    /// Parity even (FP unordered guard): PF = 1.
+    P = 10,
+    /// Parity odd: PF = 0.
+    Np = 11,
 }
 
 /// Relocation kinds carried next to the emitted bytes.
@@ -688,6 +692,74 @@ impl Encoder {
             }
         }
         None
+    }
+
+    // ---- Additive low-level hooks for the FP extension (x64_fp.rs) ----
+
+    // CEP:WHAT Pushes one raw opcode byte.
+    // CEP:WHY FP encodings compose from prefix and opcode bytes.
+    // CEP:STATUS complete
+    // CEP:FAILURE Cannot fail.
+    // CEP:ASSUMES None.
+    // CEP:COST O(1).
+    // CEP:EVIDENCE cargo test -p vortex-opt --test fp_x64
+    pub(crate) fn push_byte(&mut self, b: u8) {
+        self.buf.push(b);
+    }
+
+    // CEP:WHAT Pushes a raw REX byte.
+    // CEP:WHY FP forms need REX with only extension bits set.
+    // CEP:STATUS complete
+    // CEP:FAILURE Cannot fail.
+    // CEP:ASSUMES None.
+    // CEP:COST O(1).
+    // CEP:EVIDENCE cargo test -p vortex-opt --test fp_x64
+    pub(crate) fn push_rex(&mut self, byte: u8) {
+        self.buf.push(byte);
+    }
+
+    // CEP:WHAT Emits a ModRM byte through the shared encoder.
+    // CEP:WHY FP forms share the integer ModRM construction.
+    // CEP:STATUS complete
+    // CEP:FAILURE Cannot fail.
+    // CEP:ASSUMES None.
+    // CEP:COST O(1).
+    // CEP:EVIDENCE cargo test -p vortex-opt --test fp_x64
+    pub(crate) fn modrm_pub(&mut self, mode: u8, reg: u8, rm: u8) {
+        self.modrm(mode, reg, rm);
+    }
+
+    // CEP:WHAT Emits an imm32 displacement through the shared encoder.
+    // CEP:WHY FP frame forms share the displacement emitter.
+    // CEP:STATUS complete
+    // CEP:FAILURE Cannot fail.
+    // CEP:ASSUMES None.
+    // CEP:COST O(1).
+    // CEP:EVIDENCE cargo test -p vortex-opt --test fp_x64
+    pub(crate) fn imm32_pub(&mut self, v: i32) {
+        self.imm32(v);
+    }
+
+    // CEP:WHAT Emits a relocation slot through the shared encoder.
+    // CEP:WHY FP rodata loads need RipRel32 slots.
+    // CEP:STATUS complete
+    // CEP:FAILURE Cannot fail.
+    // CEP:ASSUMES None.
+    // CEP:COST O(1).
+    // CEP:EVIDENCE cargo test -p vortex-opt --test fp_x64
+    pub(crate) fn rel32_slot_pub(&mut self, kind: RelocKind, sym: usize) {
+        self.rel32_slot(kind, sym);
+    }
+
+    // CEP:WHAT Emits a conditional REX through the shared encoder.
+    // CEP:WHY MOVZX materialization in FP compares needs REX.
+    // CEP:STATUS complete
+    // CEP:FAILURE Cannot fail.
+    // CEP:ASSUMES None.
+    // CEP:COST O(1).
+    // CEP:EVIDENCE cargo test -p vortex-opt --test fp_x64
+    pub(crate) fn rex_pub(&mut self, w: bool, r: bool, b: bool) {
+        self.rex(w, r, b);
     }
 }
 

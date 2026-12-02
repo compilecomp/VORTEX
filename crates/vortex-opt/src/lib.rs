@@ -24,6 +24,7 @@ pub mod sched;
 pub mod tmd;
 pub mod vector;
 pub mod x64;
+pub mod x64_fp;
 
 pub use dwarf::{emit_abbrev, emit_info, sleb, uleb, Abbrev, Die, LineHeader, LineProgram};
 pub use emit::{

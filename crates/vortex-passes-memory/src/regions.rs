@@ -16,13 +16,14 @@
 // CEP:EVIDENCE cargo test -p vortex-passes-memory
 //! Region classes, the Graph adapter, and the CAMT hook (design 6.3, 6.6, 6.8).
 
-use crate::alias::{andersen_may_alias, solve_andersen, Cell, Constraint, LocId, PointsToProgram, PtFacts};
+use crate::alias::{
+    andersen_may_alias, solve_andersen, Cell, Constraint, LocId, PointsToProgram, PtFacts,
+};
 use std::collections::{BTreeMap, BTreeSet};
 use vortex_ir::{Graph, NodeClass, NodeId, Op};
 
 /// Region-class cap of the representation bound (design 6.3, |R| <= 32).
 pub const MAX_REGIONS: u32 = 32;
-
 
 // ---------------------------------------------------------------------------
 // Region classes, the Graph adapter, and the CAMT hook (design 6.3, 6.6).
@@ -131,12 +132,8 @@ pub enum SiteKind {
 // CEP:COST O(n^2 / w) for the matrix over capped classes.
 // CEP:ID: JIT-a205
 // CEP:EVIDENCE cargo test -p vortex-passes-memory
-pub fn assign_program(
-    sites: &[ProgramSite],
-    pt: &PtFacts,
-    escape: &EscapeFacts,
-) -> RegionFacts {
-    let mut next: u32 = 2; // 0 = U, 1 = G_mem
+pub fn assign_program(sites: &[ProgramSite], pt: &PtFacts, escape: &EscapeFacts) -> RegionFacts {
+    let mut next: u32 = 2; // 0 = U, 1 = G_mem; saturating growth below
     let mut region_of_loc: BTreeMap<LocId, u32> = BTreeMap::new();
     let mut site_region: BTreeMap<u64, u32> = BTreeMap::new();
     let mut deferred: Vec<(u64, u32, Cell)> = Vec::new();
@@ -146,12 +143,9 @@ pub fn assign_program(
     // order (design 6.3 fresh-region discipline).
     for s in sites {
         if let SiteKind::Alloc { site } = s.kind {
-            if matches!(
-                escape.facts.get(&site),
-                Some(AllocEscape::NonEscaping)
-            ) {
+            if matches!(escape.facts.get(&site), Some(AllocEscape::NonEscaping)) {
                 alloc_region.insert(site, next);
-                next += 1;
+                next = next.saturating_add(1);
             }
         }
     }
@@ -162,16 +156,18 @@ pub fn assign_program(
             }
             SiteKind::Stack | SiteKind::Arg => {
                 let l = s.cell.0;
-                if !region_of_loc.contains_key(&l) {
-                    region_of_loc.insert(l, next);
-                    next += 1;
+                if let std::collections::btree_map::Entry::Vacant(e) = region_of_loc.entry(l) {
+                    e.insert(next);
+                    next = next.saturating_add(1);
                 }
                 site_region.insert(s.key, region_of_loc[&l]);
             }
             SiteKind::Alloc { site } => {
                 let region = match escape.facts.get(&site) {
                     Some(AllocEscape::NonEscaping) => alloc_region[&site],
-                    Some(AllocEscape::EscapesInto(l)) => escape_target(*l, &region_of_loc, &alloc_region),
+                    Some(AllocEscape::EscapesInto(l)) => {
+                        escape_target(*l, &region_of_loc, &alloc_region)
+                    }
                     _ => 0,
                 };
                 site_region.insert(s.key, region);
@@ -247,7 +243,11 @@ fn renumber_after_merge(facts: &mut RegionFacts, victim: u32) {
 /// Builds the symmetric MayAlias matrix: same region always aliases, U
 /// aliases with everything, distinct regions alias when any of their
 /// fresh cells may alias under the points-to facts (design 6.6).
-fn may_alias_matrix(facts: &RegionFacts, pt: &PtFacts, fresh: &[(u64, u32, Cell)]) -> Vec<Vec<bool>> {
+fn may_alias_matrix(
+    facts: &RegionFacts,
+    pt: &PtFacts,
+    fresh: &[(u64, u32, Cell)],
+) -> Vec<Vec<bool>> {
     let n = facts.num_regions as usize;
     let mut m = vec![vec![false; n]; n];
     for a in 0..n {
@@ -366,7 +366,10 @@ pub fn assign_graph(graph: &Graph, level: Level, escape: &EscapeFacts) -> GraphA
     let mut non_escaping: BTreeSet<NodeId> = BTreeSet::new();
     for (id, n) in graph.iter() {
         if n.op == Op::Allocate {
-            if matches!(escape.facts.get(&(id.0 as u32)), Some(AllocEscape::NonEscaping)) {
+            if matches!(
+                escape.facts.get(&(id.0 as u32)),
+                Some(AllocEscape::NonEscaping)
+            ) {
                 non_escaping.insert(id);
             }
             continue;
@@ -390,7 +393,9 @@ pub fn assign_graph(graph: &Graph, level: Level, escape: &EscapeFacts) -> GraphA
         sites.push(ProgramSite {
             key: id.0 as u64,
             cell: (loc, None),
-            kind: SiteKind::Alloc { site: base.0 as u32 },
+            kind: SiteKind::Alloc {
+                site: base.0 as u32,
+            },
         });
     }
     let pt = match level {

@@ -1,0 +1,197 @@
+{
+  "JIT-a200": {
+    "domain": "JIT",
+    "function": "solve_steensgaard",
+    "path": "crates/vortex-passes-memory/src/alias.rs"
+  },
+  "JIT-a201": {
+    "domain": "JIT",
+    "function": "solve_andersen",
+    "path": "crates/vortex-passes-memory/src/alias.rs"
+  },
+  "JIT-a202": {
+    "domain": "JIT",
+    "function": "andersen_may_alias",
+    "path": "crates/vortex-passes-memory/src/alias.rs"
+  },
+  "JIT-a203": {
+    "domain": "JIT",
+    "function": "flow_sensitive",
+    "path": "crates/vortex-passes-memory/src/alias.rs"
+  },
+  "JIT-a204": {
+    "domain": "JIT",
+    "function": "context_sensitive_summaries",
+    "path": "crates/vortex-passes-memory/src/alias.rs"
+  },
+  "JIT-a205": {
+    "domain": "JIT",
+    "function": "assign_program",
+    "path": "crates/vortex-passes-memory/src/regions.rs"
+  },
+  "JIT-a206": {
+    "domain": "JIT",
+    "function": "escape_facts_for_graph",
+    "path": "crates/vortex-passes-memory/src/regions.rs"
+  },
+  "JIT-a207": {
+    "domain": "JIT",
+    "function": "assign_graph",
+    "path": "crates/vortex-passes-memory/src/regions.rs"
+  },
+  "JIT-a208": {
+    "domain": "JIT",
+    "function": "publish_camt_facts",
+    "path": "crates/vortex-passes-memory/src/regions.rs"
+  },
+  "JIT-a209": {
+    "domain": "JIT",
+    "function": "write_barrier_elimination",
+    "path": "crates/vortex-passes-memory/src/gc_opt.rs"
+  },
+  "JIT-a210": {
+    "domain": "JIT",
+    "function": "card_table_opt",
+    "path": "crates/vortex-passes-memory/src/gc_opt.rs"
+  },
+  "JIT-a211": {
+    "domain": "JIT",
+    "function": "generational_tuning",
+    "path": "crates/vortex-passes-memory/src/gc_opt.rs"
+  },
+  "JIT-a212": {
+    "domain": "JIT",
+    "function": "region_lowering",
+    "path": "crates/vortex-passes-memory/src/gc_opt.rs"
+  },
+  "JIT-a213": {
+    "domain": "JIT",
+    "function": "lower_bump_alloc",
+    "path": "crates/vortex-passes-memory/src/gc_opt.rs"
+  },
+  "JIT-a214": {
+    "domain": "JIT",
+    "function": "slab_free_list_choice",
+    "path": "crates/vortex-passes-memory/src/gc_opt.rs"
+  },
+  "JIT-a215": {
+    "domain": "JIT",
+    "function": "compress_oop",
+    "path": "crates/vortex-passes-memory/src/gc_opt.rs"
+  },
+  "JIT-a216": {
+    "domain": "JIT",
+    "function": "heap_bitmap_ops",
+    "path": "crates/vortex-passes-memory/src/gc_opt.rs"
+  },
+  "JIT-a217": {
+    "domain": "JIT",
+    "function": "cycle_collection_roots",
+    "path": "crates/vortex-passes-memory/src/gc_opt.rs"
+  },
+  "JIT-a218": {
+    "domain": "JIT",
+    "function": "lower_tm_block",
+    "path": "crates/vortex-passes-memory/src/gc_opt.rs"
+  },
+  "JIT-a219": {
+    "domain": "JIT",
+    "function": "concurrency_pass",
+    "path": "crates/vortex-passes-memory/src/gc_opt.rs"
+  },
+  "JIT-a220": {
+    "domain": "JIT",
+    "function": "infer_alignment",
+    "path": "crates/vortex-passes-memory/src/mem_opt.rs"
+  },
+  "JIT-a221": {
+    "domain": "JIT",
+    "function": "store_to_load_forwarding",
+    "path": "crates/vortex-passes-memory/src/mem_opt.rs"
+  },
+  "JIT-a222": {
+    "domain": "JIT",
+    "function": "memory_coalescing",
+    "path": "crates/vortex-passes-memory/src/mem_opt.rs"
+  },
+  "JIT-a223": {
+    "domain": "JIT",
+    "function": "stack_slot_coloring",
+    "path": "crates/vortex-passes-memory/src/mem_opt.rs"
+  },
+  "JIT-a224": {
+    "domain": "JIT",
+    "function": "non_temporal_eligible",
+    "path": "crates/vortex-passes-memory/src/mem_opt.rs"
+  },
+  "JIT-a225": {
+    "domain": "JIT",
+    "function": "lower_zero_cost_abstraction",
+    "path": "crates/vortex-passes-memory/src/mem_opt.rs"
+  },
+  "JIT-a226": {
+    "domain": "JIT",
+    "function": "eliminate_allocation",
+    "path": "crates/vortex-passes-memory/src/mem_opt.rs"
+  },
+  "JIT-a227": {
+    "domain": "JIT",
+    "function": "object_inlining_plan",
+    "path": "crates/vortex-passes-memory/src/mem_opt.rs"
+  },
+  "JIT-a228": {
+    "domain": "JIT",
+    "function": "unboxing_plan",
+    "path": "crates/vortex-passes-memory/src/mem_opt.rs"
+  },
+  "JIT-a229": {
+    "domain": "JIT",
+    "function": "speculative_class_check",
+    "path": "crates/vortex-passes-memory/src/mem_opt.rs"
+  },
+  "JIT-a230": {
+    "domain": "JIT",
+    "function": "ic_update",
+    "path": "crates/vortex-passes-memory/src/jit_spec.rs"
+  },
+  "JIT-a231": {
+    "domain": "JIT",
+    "function": "speculative_inline",
+    "path": "crates/vortex-passes-memory/src/jit_spec.rs"
+  },
+  "JIT-a232": {
+    "domain": "JIT",
+    "function": "guarded_devirtualization",
+    "path": "crates/vortex-passes-memory/src/jit_spec.rs"
+  },
+  "JIT-a233": {
+    "domain": "JIT",
+    "function": "specialize_types",
+    "path": "crates/vortex-passes-memory/src/jit_spec.rs"
+  },
+  "JIT-a234": {
+    "domain": "JIT",
+    "function": "hidden_class_plan",
+    "path": "crates/vortex-passes-memory/src/jit_spec.rs"
+  },
+  "JIT-a235": {
+    "domain": "JIT",
+    "function": "trace_plan",
+    "path": "crates/vortex-passes-memory/src/jit_spec.rs"
+  },
+  "JIT-a236": {
+    "domain": "JIT",
+    "function": "slp_pack_plan",
+    "path": "crates/vortex-passes-memory/src/jit_spec.rs"
+  },
+  "JIT-a237": {
+    "domain": "JIT",
+    "function": "loop_vectorization_legality",
+    "path": "crates/vortex-passes-memory/src/jit_spec.rs"
+  },
+  "JIT-a238": {
+    "domain": "JIT",
+    "function": "parallel_legality_plan",
+    "path": "crates/vortex-passes-memory/src/jit_spec.rs"
+  }
+}

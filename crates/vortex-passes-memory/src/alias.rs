@@ -285,7 +285,7 @@ fn max_loc(program: &PointsToProgram) -> u32 {
 // CEP:ID: JIT-a201
 // CEP:EVIDENCE cargo test -p vortex-passes-memory
 pub fn solve_andersen(program: &PointsToProgram) -> PtFacts {
-    let n = max_loc(program) as usize + 1;
+    let _n = max_loc(program) as usize + 1;
     let mut pt: BTreeMap<Cell, BTreeSet<Cell>> = BTreeMap::new();
     // Seeds: Base and Incl over base cells fire once up front.
     for c in program.constraints() {
@@ -368,8 +368,10 @@ pub fn andersen_may_alias(facts: &PtFacts, a: Cell, b: Cell) -> bool {
     }
     let ra = reach_set(facts, a);
     let rb = reach_set(facts, b);
-    ra.iter()
-        .any(|x| rb.iter().any(|y| x.0 == y.0 && (x.1.is_none() || y.1.is_none() || x.1 == y.1)))
+    ra.iter().any(|x| {
+        rb.iter()
+            .any(|y| x.0 == y.0 && (x.1.is_none() || y.1.is_none() || x.1 == y.1))
+    })
 }
 
 /// The reachable cell set of one cell under the points-to edges.
@@ -418,20 +420,35 @@ pub fn flow_sensitive(base: &PtFacts, ops: &[FlowOp]) -> FlowFacts {
                 let s = flow_pts(&env, base, (src, None));
                 env.insert((dst, None), s);
             }
-            FlowOp::Load { dst, base: b, offset } => {
+            FlowOp::Load {
+                dst,
+                base: b,
+                offset,
+            } => {
                 let mut acc: BTreeSet<Cell> = BTreeSet::new();
                 for (l, _) in flow_pts(&env, base, (b, None)) {
                     acc.extend(flow_pts(&env, base, (l, offset)));
                 }
                 env.insert((dst, None), acc);
             }
-            FlowOp::Store { base: b, offset, rhs, definite } => {
+            FlowOp::Store {
+                base: b,
+                offset,
+                rhs,
+                definite,
+            } => {
                 let bases = flow_pts(&env, base, (b, None));
                 let rhs_set = flow_pts(&env, base, (rhs, None));
+                // A definite store over a singleton base is a strong
+                // update; every other shape (including a definite store
+                // over an ambiguous base) weakly extends all targets.
+                // The iterator match keeps the extraction panic-free.
                 if definite && bases.len() == 1 {
-                    let (l, boff) = *bases.iter().next().expect("singleton");
-                    let cell = (l, combine_offset(boff, offset));
-                    env.insert(cell, rhs_set);
+                    if let Some(&single) = bases.iter().next() {
+                        let (l, boff) = single;
+                        let cell = (l, combine_offset(boff, offset));
+                        env.insert(cell, rhs_set);
+                    }
                 } else {
                     for (l, boff) in bases {
                         let cell = (l, combine_offset(boff, offset));
@@ -457,11 +474,7 @@ fn combine_offset(base: Option<u32>, off: Option<u32>) -> Option<u32> {
 }
 
 /// Reads the points-to set of one cell under the flow overlay.
-fn flow_pts(
-    env: &BTreeMap<Cell, BTreeSet<Cell>>,
-    base: &PtFacts,
-    cell: Cell,
-) -> BTreeSet<Cell> {
+fn flow_pts(env: &BTreeMap<Cell, BTreeSet<Cell>>, base: &PtFacts, cell: Cell) -> BTreeSet<Cell> {
     if let Some(s) = env.get(&cell) {
         return s.clone();
     }
@@ -536,7 +549,7 @@ impl FlowFacts {
 fn sets_overlap(a: &BTreeSet<Cell>, b: &BTreeSet<Cell>) -> bool {
     for (la, oa) in a {
         for (lb, ob) in b {
-            if la == lb && (*oa).is_none() | (*ob).is_none() || (la == lb && oa == ob) {
+            if (la == lb && ((*oa).is_none() || (*ob).is_none())) || (la == lb && oa == ob) {
                 return true;
             }
         }
@@ -642,7 +655,7 @@ pub fn context_sensitive_summaries(nodes: &[CgNode]) -> BTreeMap<ContextKey, Mod
         actuals: actuals.iter().map(|l| l.0).collect(),
     };
     let mut changed = true;
-    let mut guard = nodes.len() * nodes.len() + 1;
+    let mut guard = nodes.len().saturating_mul(nodes.len()) + 1;
     while changed && guard > 0 {
         changed = false;
         guard -= 1;

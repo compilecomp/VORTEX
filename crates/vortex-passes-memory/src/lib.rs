@@ -42,19 +42,19 @@ pub mod regions;
 
 pub use alias::{
     andersen_may_alias, context_sensitive_summaries, flow_sensitive, modref_summaries,
-    solve_andersen, solve_steensgaard, steensgaard_may_alias, CallSite, Cell, CgNode,
-    Constraint, ContextKey, FlowFacts, FlowOp, LocId, ModRefSummary, PointsToProgram, PtFacts,
-    ANDERSEN_ROUNDS, CONTEXT_DEPTH, FORMAL_BASE,
+    solve_andersen, solve_steensgaard, steensgaard_may_alias, CallSite, Cell, CgNode, Constraint,
+    ContextKey, FlowFacts, FlowOp, LocId, ModRefSummary, PointsToProgram, PtFacts, ANDERSEN_ROUNDS,
+    CONTEXT_DEPTH, FORMAL_BASE,
 };
 pub use gc_opt::{
-    card_table_opt, coalesce_dirty_cards, concurrency_pass, cycle_collection_roots,
-    decompress_oop, compress_oop, generational_tuning, heap_bitmap_ops, lower_bump_alloc,
-    lower_tm_block, partial_compression_ok, region_lowering, slab_free_list_choice,
-    write_barrier_elimination, AllocPoolKind, BarrierDecision, BitmapOp, CardAction, CardSite,
-    ConcurrentDecision, ConcurrentKind, ConcurrentSite, GcGeneration, MemoryOrder, NurseryPlan,
-    NurseryStats, RefNode, RegionAllocSite, RegionLowering, TlabPlan, TlabState, TmBlock,
-    TmDecision, WriteBarrierSite, CARD_BYTES, HTM_CAPACITY_BYTES, LINE_BYTES,
-    LOCK_ELISION_MAX_CONTENTION, MARK_BITMAP_WORD_BITS, REF_CYCLE_THRESHOLD,
+    card_table_opt, coalesce_dirty_cards, compress_oop, concurrency_pass, cycle_collection_roots,
+    decompress_oop, generational_tuning, heap_bitmap_ops, lower_bump_alloc, lower_tm_block,
+    partial_compression_ok, region_lowering, slab_free_list_choice, write_barrier_elimination,
+    AllocPoolKind, BarrierDecision, BitmapOp, CardAction, CardSite, ConcurrentDecision,
+    ConcurrentKind, ConcurrentSite, GcGeneration, MemoryOrder, NurseryPlan, NurseryStats, RefNode,
+    RegionAllocSite, RegionLowering, TlabPlan, TlabState, TmBlock, TmDecision, WriteBarrierSite,
+    CARD_BYTES, HTM_CAPACITY_BYTES, LINE_BYTES, LOCK_ELISION_MAX_CONTENTION, MARK_BITMAP_WORD_BITS,
+    REF_CYCLE_THRESHOLD,
 };
 pub use jit_spec::{
     dependence_direction, guarded_devirtualization, hidden_class_plan, ic_state, ic_update,
@@ -68,9 +68,9 @@ pub use mem_opt::{
     allocation_eliminable, dictionary_lookup_plan, eliminate_allocation, field_hoistable,
     infer_alignment, lower_zero_cost_abstraction, memory_coalescing, non_temporal_eligible,
     object_inlining_plan, primitive_specialize, speculative_class_check, stack_slot_coloring,
-    store_to_load_forwarding, unboxing_plan, write_combining_plan, ColorPlan, CoalesceDecision,
-    CoalesceSite, FieldAccess, LookupOutcome, NtDecision, NtStore, SpecCheckDecision,
-    StackSlot, NT_MIN_BYTES, SLOT_REUSE_MIN_BYTES, SPEC_CLASS_MIN_FREQ,
+    store_to_load_forwarding, unboxing_plan, write_combining_plan, CoalesceDecision, CoalesceSite,
+    ColorPlan, FieldAccess, LookupOutcome, NtDecision, NtStore, SpecCheckDecision, StackSlot,
+    NT_MIN_BYTES, SLOT_REUSE_MIN_BYTES, SPEC_CLASS_MIN_FREQ,
 };
 pub use regions::{
     assign_graph, assign_program, escape_facts_for_graph, publish_camt_facts, AllocEscape,

@@ -108,7 +108,12 @@ pub enum SpecDecision {
 // CEP:COST O(1).
 // CEP:ID: JIT-a231
 // CEP:EVIDENCE cargo test -p vortex-passes-memory
-pub fn speculative_inline(receiver: u32, freq: f64, callee_nodes: u32, budget: u32) -> SpecDecision {
+pub fn speculative_inline(
+    receiver: u32,
+    freq: f64,
+    callee_nodes: u32,
+    budget: u32,
+) -> SpecDecision {
     if freq >= SPEC_FREQ_THRESHOLD && callee_nodes <= budget {
         SpecDecision::GuardedInline { receiver, freq }
     } else {
@@ -133,7 +138,10 @@ pub fn guarded_devirtualization(sites: &[(u32, f64)]) -> Vec<SpecDecision> {
         .iter()
         .map(|(c, f)| {
             if *f >= SPEC_FREQ_THRESHOLD {
-                SpecDecision::GuardedInline { receiver: *c, freq: *f }
+                SpecDecision::GuardedInline {
+                    receiver: *c,
+                    freq: *f,
+                }
             } else {
                 SpecDecision::Generic
             }
@@ -249,7 +257,11 @@ pub enum HandleKind {
 // CEP:ASSUMES Constant counts come from the SCCP results.
 // CEP:COST O(1).
 // CEP:EVIDENCE cargo test -p vortex-passes-memory
-pub fn method_handle_plan(constant_args: usize, total_args: usize, target_known: bool) -> HandleKind {
+pub fn method_handle_plan(
+    constant_args: usize,
+    total_args: usize,
+    target_known: bool,
+) -> HandleKind {
     if target_known && constant_args == total_args {
         HandleKind::DirectCall
     } else if constant_args > 0 || target_known {
@@ -318,7 +330,9 @@ pub fn slp_pack_plan(opcodes: &[u8], bases: &[u64]) -> Vec<Vec<usize>> {
     for i in 0..opcodes.len() {
         let packable = i > 0
             && opcodes[i] == opcodes[i - 1]
-            && bases.get(i).zip(bases.get(i - 1))
+            && bases
+                .get(i)
+                .zip(bases.get(i - 1))
                 .is_some_and(|(b, pb)| *b == *pb + 8);
         match (packable, groups.last_mut()) {
             (true, Some(last)) => last.push(i),
@@ -346,21 +360,38 @@ pub enum Direction {
 // CEP:WHAT Tests one affine access pair for a loop-carried dependence.
 // CEP:WHY Vectorization and parallelization legality key on it.
 // CEP:STATUS complete
-// CEP:FAILURE Cannot fail; non-integer distances report no dependence.
+// CEP:FAILURE Cannot fail; non-integer distances and any arithmetic
+//        overflow report no dependence (the conservative answer).
 // CEP:ASSUMES Single induction variable, constant strides.
 // CEP:COST O(1).
 // CEP:EVIDENCE cargo test -p vortex-passes-memory
 pub fn dependence_direction(sa: i64, oa: i64, sb: i64, ob: i64) -> Option<(i64, Direction)> {
-    let denom = sb - sa;
+    let denom = sb.checked_sub(sa)?;
+    let num = oa.checked_sub(ob)?;
     if denom == 0 {
-        return if oa == ob { Some((0, Direction::Equal)) } else { None };
+        return if oa == ob {
+            Some((0, Direction::Equal))
+        } else {
+            None
+        };
     }
-    let num = oa - ob;
-    if num % denom != 0 {
+    // i64::MIN % -1 overflows, so exclude it up front; the distance of
+    // that pair is not representable and the safe verdict is no proof.
+    if num == i64::MIN {
         return None;
     }
-    let d = num / denom;
-    let dir = if d > 0 { Direction::Flow } else if d < 0 { Direction::Anti } else { Direction::Equal };
+    let rem = num.checked_rem(denom)?;
+    if rem != 0 {
+        return None;
+    }
+    let d = num.checked_div(denom)?;
+    let dir = if d > 0 {
+        Direction::Flow
+    } else if d < 0 {
+        Direction::Anti
+    } else {
+        Direction::Equal
+    };
     Some((d, dir))
 }
 
@@ -395,7 +426,7 @@ pub fn loop_vectorization_legality(
     let carried = deps
         .iter()
         .any(|(d, dir)| *dir != Direction::Equal || *d != 0);
-    if !carried && unit_stride && lanes > 0 && trip_count % lanes as u64 == 0 {
+    if !carried && unit_stride && lanes > 0 && trip_count.is_multiple_of(lanes as u64) {
         VecLegality::Vectorize(lanes)
     } else {
         VecLegality::Scalar
@@ -517,7 +548,9 @@ pub enum VersionPlan {
 // CEP:EVIDENCE cargo test -p vortex-passes-memory
 pub fn multi_version_plan(alias_resolved: bool, align_known: bool) -> VersionPlan {
     if alias_resolved {
-        VersionPlan::VectorScalar { align_check: !align_known }
+        VersionPlan::VectorScalar {
+            align_check: !align_known,
+        }
     } else {
         VersionPlan::VectorScalar { align_check: true }
     }

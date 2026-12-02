@@ -303,6 +303,10 @@ fn expected_input_type(op: Op, _i: usize) -> Option<Type> {
         | Op::Eq
         | Op::Lt => Some(Type::Int64),
         Op::FAdd | Op::FSub | Op::FMul | Op::FDiv => Some(Type::Float64),
+        Op::FNeg | Op::FSqrt | Op::FAbs => Some(Type::Float64),
+        Op::FMin | Op::FMax | Op::FCmp(_) => Some(Type::Float64),
+        Op::F64ToF32 => Some(Type::Float64),
+        Op::F32ToF64 => Some(Type::Float32),
         Op::Not | Op::IntToFloat => Some(Type::Int64),
         Op::FloatToInt => Some(Type::Float64),
         // Remaining positions accept any producer type or are governed by

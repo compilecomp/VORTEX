@@ -83,6 +83,24 @@ pub enum Op {
     FMul,
     /// Float division.
     FDiv,
+    /// Float negation: exact sign flip preserving -0.0 and NaN payloads.
+    FNeg,
+    /// IEEE 754 square root (correctly rounded).
+    FSqrt,
+    /// Float absolute value: clears the sign bit, exact.
+    FAbs,
+    /// Float minimum. NaN and signed-zero propagation follows the target
+    /// lowering (SSE minsd), so this op never folds at compile time.
+    FMin,
+    /// Float maximum. NaN and signed-zero propagation follows the target
+    /// lowering (SSE maxsd), so this op never folds at compile time.
+    FMax,
+    /// Floating-point comparison with an explicit IEEE predicate.
+    FCmp(FpOrdering),
+    /// Narrow binary64 to binary32 (round to nearest even).
+    F64ToF32,
+    /// Widen binary32 to binary64; exact.
+    F32ToF64,
     /// Identity pass-through used by simplification passes.
     Identity,
     /// Tuple field extraction.
@@ -206,8 +224,62 @@ impl Op {
     // CEP:COST O(1).
     // CEP:EVIDENCE cargo test -p vortex-ir
     pub fn is_fp(self) -> bool {
-        matches!(self, Op::FAdd | Op::FSub | Op::FMul | Op::FDiv)
+        matches!(
+            self,
+            Op::FAdd
+                | Op::FSub
+                | Op::FMul
+                | Op::FDiv
+                | Op::FNeg
+                | Op::FSqrt
+                | Op::FAbs
+                | Op::FMin
+                | Op::FMax
+                | Op::FCmp(_)
+                | Op::F64ToF32
+                | Op::F32ToF64
+        )
     }
+
+    /// The IEEE comparison predicate of an `Op::FCmp` node, if any.
+    // CEP:WHAT Reads the FCmp payload.
+    // CEP:WHY Compare lowering and folding query the predicate.
+    // CEP:STATUS complete
+    // CEP:FAILURE None for non-compare opcodes.
+    // CEP:ASSUMES None.
+    // CEP:COST O(1).
+    // CEP:EVIDENCE cargo test -p vortex-ir
+    pub fn fp_ordering(self) -> Option<FpOrdering> {
+        match self {
+            Op::FCmp(o) => Some(o),
+            _ => None,
+        }
+    }
+}
+
+/// The IEEE 754 comparison predicate of an FCmp node. The six ordered
+/// predicates are false on unordered (NaN) operands; `Ne` is the source
+/// language inequality (true on unordered operands); `Ord` and `UnOrd`
+/// test the unordered flag directly. Every remaining IEEE predicate
+/// derives by negating one of these.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FpOrdering {
+    /// Ordered equal: false for NaN.
+    Eq,
+    /// Unordered or unequal: true for NaN.
+    Ne,
+    /// Ordered less than: false for NaN.
+    Lt,
+    /// Ordered less or equal: false for NaN.
+    Le,
+    /// Ordered greater than: false for NaN.
+    Gt,
+    /// Ordered greater or equal: false for NaN.
+    Ge,
+    /// Ordered: both operands are non-NaN.
+    Ord,
+    /// Unordered: at least one operand is NaN.
+    UnOrd,
 }
 
 /// One arena node: opcode, type, edges per kind, effect and FP sets, and

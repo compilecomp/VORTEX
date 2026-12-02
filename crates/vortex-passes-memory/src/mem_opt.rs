@@ -72,7 +72,10 @@ pub fn infer_alignment(graph: &Graph, addr: NodeId) -> u32 {
 
 /// The alignment of a node child, one byte when unknown.
 fn child_align(graph: &Graph, n: &vortex_ir::Node, i: usize) -> u32 {
-    n.data.get(i).map(|c| infer_alignment(graph, *c)).unwrap_or(1)
+    n.data
+        .get(i)
+        .map(|c| infer_alignment(graph, *c))
+        .unwrap_or(1)
 }
 
 /// The largest power of two dividing v, capped at 64.
@@ -80,7 +83,7 @@ fn pow2_floor(v: u64) -> u32 {
     if v == 0 {
         return 64;
     }
-    1u32 << (v & v.wrapping_neg()).trailing_zeros().min(6)
+    1u32 << v.isolate_lowest_one().trailing_zeros().min(6)
 }
 
 /// Catalogue item 175 (zero-cost abstraction lowering): collapses Identity
@@ -172,13 +175,17 @@ pub fn store_to_load_forwarding(graph: &mut Graph, _facts: &GraphAliasFacts) -> 
         }
         let users = graph.consumers(id);
         splice_state(graph, &users, id, prev.get(&(region, id.0)).copied());
-        let n = graph.node_mut(id).expect("node exists");
-        n.op = Op::Identity;
-        n.data = vec![value];
-        n.state.clear();
-        n.effects = vortex_ir::EffectSet::PURE;
-        n.footprint = 0;
-        promoted += 1;
+        // The node was read successfully at the top of this iteration and
+        // the arena never shrinks, so the rewrite below always fires; the
+        // match keeps the function free of panic paths (Law 6).
+        if let Some(n) = graph.node_mut(id) {
+            n.op = Op::Identity;
+            n.data = vec![value];
+            n.state.clear();
+            n.effects = vortex_ir::EffectSet::PURE;
+            n.footprint = 0;
+            promoted += 1;
+        }
     }
     promoted
 }
@@ -286,10 +293,13 @@ pub fn memory_coalescing(sites: &[CoalesceSite]) -> Vec<CoalesceDecision> {
         .windows(2)
         .map(|w| {
             let (a, b) = (w[0], w[1]);
-            let merged = a.width + b.width;
+            // Saturating arithmetic: a wrapped offset sum could equal a
+            // small `b.offset` and fabricate adjacency that does not
+            // exist, so saturation is the conservative choice.
+            let merged = a.width.saturating_add(b.width);
             let pow2 = merged.is_power_of_two() && merged <= 16;
             if a.base == b.base
-                && a.offset + a.width as u64 == b.offset
+                && a.offset.saturating_add(a.width as u64) == b.offset
                 && pow2
                 && a.alignment >= merged
             {
@@ -360,7 +370,11 @@ pub fn stack_slot_coloring(slots: &[StackSlot], partial: bool) -> ColorPlan {
     }
     let unit = slots.first().map(|s| s.size as u64).unwrap_or(0);
     let saved = (slots.len() as u64).saturating_sub(open.len() as u64) * unit;
-    let saved = if partial && saved < SLOT_REUSE_MIN_BYTES { 0 } else { saved };
+    let saved = if partial && saved < SLOT_REUSE_MIN_BYTES {
+        0
+    } else {
+        saved
+    };
     ColorPlan {
         colors,
         saved_bytes: saved,
@@ -402,9 +416,9 @@ pub enum NtDecision {
 // CEP:EVIDENCE cargo test -p vortex-passes-memory
 pub fn non_temporal_eligible(run: &[NtStore]) -> Vec<NtDecision> {
     let total: u64 = run.iter().map(|s| s.width as u64).sum();
-    let forward = run
-        .windows(2)
-        .all(|w| w[0].base == w[1].base && w[0].offset + w[0].width as u64 == w[1].offset);
+    let forward = run.windows(2).all(|w| {
+        w[0].base == w[1].base && w[0].offset.saturating_add(w[0].width as u64) == w[1].offset
+    });
     let fire = forward && total >= NT_MIN_BYTES && run.iter().all(|s| s.exceeds_cache);
     run.iter()
         .map(|_| {
@@ -457,15 +471,20 @@ pub fn eliminate_allocation(graph: &mut Graph, facts: &GraphAliasFacts, alloc: N
     if !allocation_eliminable(graph, facts, alloc) {
         return false;
     }
-    let prev = graph.node(alloc).and_then(|n| n.state.first().map(|(_, p)| *p));
+    let prev = graph
+        .node(alloc)
+        .and_then(|n| n.state.first().map(|(_, p)| *p));
     let users = graph.consumers(alloc);
     splice_state(graph, &users, alloc, prev);
-    let n = graph.node_mut(alloc).expect("node exists");
-    n.op = Op::ConstInt(0);
-    n.data.clear();
-    n.state.clear();
-    n.effects = vortex_ir::EffectSet::PURE;
-    n.footprint = 0;
+    // allocation_eliminable read the node above, so the rewrite always
+    // fires; the if-let keeps the function free of panic paths (Law 6).
+    if let Some(n) = graph.node_mut(alloc) {
+        n.op = Op::ConstInt(0);
+        n.data.clear();
+        n.state.clear();
+        n.effects = vortex_ir::EffectSet::PURE;
+        n.footprint = 0;
+    }
     true
 }
 
@@ -534,16 +553,27 @@ pub fn field_hoistable(base_in_loop: bool, loop_writes_region: bool) -> bool {
 // CEP:ASSUMES Widths and offsets are in bytes.
 // CEP:COST O(1).
 // CEP:EVIDENCE cargo test -p vortex-passes-memory
-pub fn write_combining_plan(a_offset: u64, a_width: u32, b_offset: u64, b_width: u32) -> Option<u32> {
-    let merged = a_width + b_width;
-    (a_offset + a_width as u64 == b_offset && merged.is_power_of_two() && merged <= 16)
+pub fn write_combining_plan(
+    a_offset: u64,
+    a_width: u32,
+    b_offset: u64,
+    b_width: u32,
+) -> Option<u32> {
+    let merged = a_width.saturating_add(b_width);
+    (a_offset.saturating_add(a_width as u64) == b_offset
+        && merged.is_power_of_two()
+        && merged <= 16)
         .then_some(merged)
 }
 
 /// Catalogue items 200 and 201 (unboxing, partial): a box is eliminable
 /// when the allocation is fed by exactly one primitive store and exactly
 /// one load consumes it; the plan returns the stored primitive as the
-/// load's replacement value.
+/// load's replacement value. Only data edges are value consumers: state
+/// edges hold the region chain threading through the effectful
+/// allocation (every later effect on the chain points at it) and must
+/// not veto the plan, matching the consumer classification of
+/// [`allocation_eliminable`].
 // CEP:WHAT Plans one box elimination.
 // CEP:WHY Wrapper allocation and unbox traffic vanish on the hot path.
 // CEP:STATUS complete
@@ -559,10 +589,10 @@ pub fn unboxing_plan(graph: &Graph, facts: &GraphAliasFacts, alloc: NodeId) -> O
     let mut stored: Option<NodeId> = None;
     let mut loads = 0usize;
     for (cid, slot) in graph.consumers(alloc) {
-        let n = graph.node(cid)?;
         if slot != vortex_ir::EdgeSlot::Data {
-            return None;
+            continue; // state/ctrl/except chain edges are not value consumers
         }
+        let n = graph.node(cid)?;
         match (n.op, n.data.first() == Some(&alloc)) {
             (Op::Store, true) => stored = n.data.get(1).copied(),
             (Op::Load, true) => loads += 1,
