@@ -201,7 +201,29 @@ impl Rewriter {
             .method(method)
             .map(|m| m.code.clone())
             .unwrap_or_default();
+        // Phase 1: collect EVERY branch target before any rule fires. The
+        // rewrite walk visits sites in code order, and rules consult the
+        // target set — a JUMP early in the method must see targets carried
+        // by branches LATER in the method, or the dead-code rule erases a
+        // live forward target (the mandelbrot corruption). One full decode
+        // pass up front makes the set order-independent.
         let mut targets: Vec<usize> = Vec::new();
+        {
+            let mut pos = 0;
+            while pos < code.len() {
+                let Ok((instr, size)) = Instr::decode(&code, pos) else {
+                    break;
+                };
+                if let Some(Operand::Label(l)) = instr
+                    .operands
+                    .iter()
+                    .find(|o| matches!(o, Operand::Label(_)))
+                {
+                    targets.push((pos as i64 + *l as i64).max(0) as usize);
+                }
+                pos += size;
+            }
+        }
         let mut main_patches: Vec<(usize, Vec<u8>)> = Vec::new();
         let mut super_patches: Vec<(usize, Vec<u8>)> = Vec::new();
         let mut pos = 0;
@@ -209,13 +231,6 @@ impl Rewriter {
             let Ok((instr, size)) = Instr::decode(&code, pos) else {
                 break;
             };
-            if let Some(Operand::Label(l)) = instr
-                .operands
-                .iter()
-                .find(|o| matches!(o, Operand::Label(_)))
-            {
-                targets.push((pos as i64 + *l as i64).max(0) as usize);
-            }
             let site = (method, pos);
             match instr.op {
                 UOp::Add => {
@@ -268,13 +283,17 @@ impl Rewriter {
                 UOp::Jump => {
                     // Dead code (rule 3): the instruction after JUMP is NOP.
                     let next = pos + size;
-                    if next < code.len()
-                        && !targets.contains(&next)
-                        && next != guard_pc
-                        && !self.done.contains(&(method, next))
-                    {
-                        main_patches.push((next, vec![UOp::Nop as u8]));
-                        self.done.insert((method, next));
+                    if let Ok((_dead, dsize)) = Instr::decode(&code, next) {
+                        if !targets.contains(&next)
+                            && next != guard_pc
+                            && !self.done.contains(&(method, next))
+                        {
+                            // NOP the whole dead instruction: a one-byte NOP
+                            // would leave the operand bytes behind, and the
+                            // linear decode then walks them as opcodes.
+                            main_patches.push((next, vec![UOp::Nop as u8; dsize]));
+                            self.done.insert((method, next));
+                        }
                     }
                 }
                 // Pattern 1: LOAD_LOCAL r, l; ADD_IMM r, r, c; STORE_LOCAL l, r.
@@ -292,7 +311,17 @@ impl Rewriter {
                 }
                 // Pattern 3: CMP rF, a, b, k; JUMP_IF_TRUE rF, label.
                 UOp::Cmp => {
-                    if let Some((bytes, total)) = self.try_cmp_branch(&code, pos, &targets) {
+                    if let Some((bytes, total, jump_target)) =
+                        self.try_cmp_branch(&code, pos, &targets)
+                    {
+                        // The fusion consumes the JUMP_IF_TRUE and the walk
+                        // skips to pos + total. The fused branch keeps the
+                        // same absolute target (the rebased label equals
+                        // the removed branch's), so the phase-1 collection
+                        // stays valid; record it anyway for this pass so
+                        // later rules in the same pass see the complete set
+                        // whether or not the fusion applies.
+                        targets.push(jump_target);
                         let spans_pc = guard_pc >= pos && guard_pc < pos + total;
                         let hot = interp.exec_count(method, pos) >= policy.super_after;
                         if hot && !spans_pc && !self.done.contains(&site) {
@@ -303,8 +332,9 @@ impl Rewriter {
                         continue;
                     }
                 }
-                // Other opcodes carry no single-site rewrite trigger.
-                _ => {}
+                // Other opcodes carry no single-site rewrite trigger:
+                // their rules fire only inside the shared patterns above.
+                _ => {} // no-op: opcode has no rewrite trigger
             }
             pos += size;
         }
@@ -443,12 +473,16 @@ impl Rewriter {
     //        shift equals the CMP encoded size.
     // CEP:COST O(1).
     // CEP:EVIDENCE cargo test -p vortex-t0
+    /// Returns the patch bytes, the consumed span, and the branch target
+    /// the removed JUMP_IF_TRUE carried (its own start plus its label),
+    /// so the caller can keep the target set complete when the walk
+    /// skips past the consumed instruction.
     fn try_cmp_branch(
         &self,
         code: &[u8],
         pos: usize,
         targets: &[usize],
-    ) -> Option<(Vec<u8>, usize)> {
+    ) -> Option<(Vec<u8>, usize, usize)> {
         let (i1, s1) = Instr::decode(code, pos).ok()?;
         let (i2, s2) = Instr::decode(code, pos + s1).ok()?;
         if i1.op != UOp::Cmp || i2.op != UOp::JumpIfTrue {
@@ -493,7 +527,11 @@ impl Rewriter {
         while bytes.len() < total {
             bytes.push(UOp::Nop as u8);
         }
-        Some((bytes, total))
+        // The target the removed JUMP_IF_TRUE carried, in the same
+        // start-relative form the walk's generic collection uses for an
+        // instruction at pos: (pos + label).
+        let jump_target = ((pos + s1) as i64 + label as i64).max(0) as usize;
+        Some((bytes, total, jump_target))
     }
 }
 

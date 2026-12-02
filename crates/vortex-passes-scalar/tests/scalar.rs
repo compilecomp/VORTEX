@@ -14,9 +14,6 @@
 // CEP:COST Test-only; runtime cost irrelevant.
 // CEP:EVIDENCE cargo test -p vortex-passes-scalar
 //! End-to-end tests for the scalar local pass families.
-use std::collections::BTreeSet;
-use vortex_ir::{Builder, EffectSet, FpSet, Graph, Node, NodeId, Op, Type};
-use vortex_passes_scalar::*;
 
 #![forbid(unsafe_code)]
 

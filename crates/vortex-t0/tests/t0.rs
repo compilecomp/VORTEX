@@ -482,6 +482,7 @@ fn recursive_fib_returns_through_frames() {
 // CEP:FAILURE A failing assertion aborts the test binary.
 // CEP:ASSUMES None.
 // CEP:COST O(1).
+// CEP:ID: JIT-a297
 // CEP:EVIDENCE cargo test -p vortex-t0
 #[test]
 fn discarded_call_returns_in_caller() {
@@ -643,6 +644,7 @@ fn burst_allocations_stay_bounded() {
 // CEP:FAILURE A failing assertion aborts the test binary.
 // CEP:ASSUMES None.
 // CEP:COST O(iterations).
+// CEP:ID: JIT-a298
 // CEP:EVIDENCE cargo test -p vortex-t0
 #[test]
 fn mandelbrot_escape_count_matches_reference() {
@@ -717,6 +719,7 @@ fn mandelbrot_escape_count_matches_reference() {
 // CEP:FAILURE A failing assertion aborts the test binary.
 // CEP:ASSUMES None.
 // CEP:COST O(runs).
+// CEP:ID: JIT-a299
 // CEP:EVIDENCE cargo test -p vortex-t0
 #[test]
 fn rewriter_pass_gate_is_sublinear_and_ab_works() {
@@ -724,7 +727,9 @@ fn rewriter_pass_gate_is_sublinear_and_ab_works() {
     // pass count: the gate, not |code|, decides when a pass runs.
     let mut src = String::new();
     for i in 0..20 {
-        src.push_str(&format!("LOAD_CONST r0, const0\nLOAD_CONST r1, const0\nADD r2, r0, r1\n"));
+        src.push_str(&format!(
+            "LOAD_CONST r0, const0\nLOAD_CONST r1, const0\nADD r2, r0, r1\n"
+        ));
         let _ = i;
     }
     src.push_str("RETURN r2\n");
