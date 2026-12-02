@@ -35,6 +35,6 @@ pub use pipeline::{
 pub use runtime_mech::{
     build_osr_map, check_bailout_totality, ic_step, osr_entries, osr_transfer, AdaptiveHooks,
     AdaptiveThresholds, BailoutError, CompileJob, CompileQueue, InterpFrame, JobPriority,
-    LazyAction, LazyPlan, LiveValue, LoopHeat, MappingError, OsrMap, OsrPoint, OptimizedFrame,
+    LazyAction, LazyPlan, LiveValue, LoopHeat, MappingError, OptimizedFrame, OsrMap, OsrPoint,
     PatchAction, PatchState, TierHint, TierTarget,
 };

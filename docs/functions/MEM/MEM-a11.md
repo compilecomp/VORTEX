@@ -7,7 +7,7 @@ Do not edit manually.
 
 # take_young_region (MEM-a11)
 
-Registered per the Rosetta Protocol (CEP&CC 68.2). Source: `crates/vortex-runtime/src/heap.rs`.
+Registered per the Rosetta Protocol (CEP&CC 68.2). Source: `crates/vortex-runtime/src/heap/mod.rs`.
 
 ## Tier 1: Beginner
 

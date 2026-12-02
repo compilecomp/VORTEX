@@ -341,7 +341,8 @@ pub fn fold_fp_constants(graph: &mut Graph) -> usize {
                 n.data.clear();
                 folded += 1;
             }
-            None => {}
+            // A missing fold result simply keeps the original node.
+            None => {} // no-op: fold produced nothing to apply
         }
     }
     folded

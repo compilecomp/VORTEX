@@ -42,7 +42,9 @@ fn run(args: &[String]) -> i32 {
         Some("subsystems") => cmd_subsystems(),
         Some("subsystem") => cmd_subsystem(args),
         _ => {
-            eprintln!("usage: vortex-cli catalogue|demo|assemble|run|optimize|subsystem|subsystems");
+            eprintln!(
+                "usage: vortex-cli catalogue|demo|assemble|run|optimize|subsystem|subsystems"
+            );
             2
         }
     }

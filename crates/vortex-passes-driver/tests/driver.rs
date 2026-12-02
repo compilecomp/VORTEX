@@ -22,8 +22,8 @@
 use vortex_passes_driver::{
     build_osr_map, catalogue, catalogue_name, check_bailout_totality, family_counts, format_row,
     ic_step, osr_entries, osr_transfer, status_counts, AdaptiveHooks, BailoutError, CompileQueue,
-    Driver, FAMILIES, InterpFrame, JobPriority, LazyAction, LazyPlan, LiveValue, LoopHeat,
-    MappingError, PatchAction, PatchState, ScalarFamily, Status, TierHint, TierTarget,
+    Driver, InterpFrame, JobPriority, LazyAction, LazyPlan, LiveValue, LoopHeat, MappingError,
+    PatchAction, PatchState, ScalarFamily, Status, TierHint, TierTarget, FAMILIES,
 };
 
 fn demo_frame() -> InterpFrame {
@@ -81,8 +81,8 @@ fn build_graph() -> vortex_ir::Graph {
 #[test]
 fn osr_map_total_and_transfer_preserves_values() {
     let frame = demo_frame();
-    let map = build_osr_map(frame.live_len(), 4, &[(0, 3), (1, 0), (2, 2), (3, 1)])
-        .expect("total map");
+    let map =
+        build_osr_map(frame.live_len(), 4, &[(0, 3), (1, 0), (2, 2), (3, 1)]).expect("total map");
     assert_eq!(map.slot_of(0), Some(3));
     assert_eq!(map.live_of_slot(3), Some(0));
     let out = osr_transfer(&frame, &map).expect("transfer");
@@ -123,11 +123,17 @@ fn osr_map_rejects_bad_mappings() {
     );
     assert!(matches!(
         build_osr_map(3, 4, &[(3, 0)]),
-        Err(MappingError::LocalOutOfRange { local: 3, live_len: 3 })
+        Err(MappingError::LocalOutOfRange {
+            local: 3,
+            live_len: 3
+        })
     ));
     assert!(matches!(
         build_osr_map(2, 2, &[(0, 0), (1, 2)]),
-        Err(MappingError::SlotOutOfRange { slot: 2, capacity: 2 })
+        Err(MappingError::SlotOutOfRange {
+            slot: 2,
+            capacity: 2
+        })
     ));
 }
 
@@ -146,10 +152,26 @@ fn osr_map_rejects_bad_mappings() {
 #[test]
 fn partial_osr_targets_hottest_loops_only() {
     let heat = vec![
-        LoopHeat { method: 2, header_pc: 10, iterations: 99 },
-        LoopHeat { method: 1, header_pc: 5, iterations: 100 },
-        LoopHeat { method: 3, header_pc: 7, iterations: 500 },
-        LoopHeat { method: 1, header_pc: 40, iterations: 101 },
+        LoopHeat {
+            method: 2,
+            header_pc: 10,
+            iterations: 99,
+        },
+        LoopHeat {
+            method: 1,
+            header_pc: 5,
+            iterations: 100,
+        },
+        LoopHeat {
+            method: 3,
+            header_pc: 7,
+            iterations: 500,
+        },
+        LoopHeat {
+            method: 1,
+            header_pc: 40,
+            iterations: 101,
+        },
     ];
     let entries = osr_entries(&heat, 100);
     assert_eq!(entries.len(), 3);
@@ -204,7 +226,10 @@ fn adaptive_hooks_hint_on_threshold_crossing() {
     let loop_hint = hooks.note(2, 0, 30, 100).expect("loop hint");
     assert!(matches!(
         loop_hint,
-        TierHint::Loop { method: 2, header_pc: 30 }
+        TierHint::Loop {
+            method: 2,
+            header_pc: 30
+        }
     ));
     assert_eq!(hooks.invocations(1), 1001);
     assert_eq!(hooks.loop_iterations(2, 30), 100);
@@ -323,7 +348,10 @@ fn bailout_totality_checks() {
     );
     assert!(matches!(
         check_bailout_totality(2, &[(5, 0), (1, 1)]),
-        Err(BailoutError::LocalOutOfRange { local: 5, live_len: 2 })
+        Err(BailoutError::LocalOutOfRange {
+            local: 5,
+            live_len: 2
+        })
     ));
 }
 
@@ -391,7 +419,9 @@ fn catalogue_status_map_matches_audit() {
             id
         );
     }
-    for id in [229u16, 232u16, 234u16, 236u16, 238u16, 239u16, 241u16, 242u16] {
+    for id in [
+        229u16, 232u16, 234u16, 236u16, 238u16, 239u16, 241u16, 242u16,
+    ] {
         assert_eq!(status_of(id), Status::Implemented);
     }
     for id in [233u16, 235u16, 237u16, 240u16] {
@@ -429,11 +459,20 @@ fn pipeline_stats_and_add_family_hook() {
     let names: Vec<&str> = report.stages.iter().map(|s| s.name).collect();
     assert_eq!(
         names,
-        vec!["fold_constants", "algebraic_simplify", "bitwise_identity", "dead_code_elim", "gvn"]
+        vec![
+            "fold_constants",
+            "algebraic_simplify",
+            "bitwise_identity",
+            "dead_code_elim",
+            "gvn"
+        ]
     );
     let ids: Vec<u16> = report.stages.iter().map(|s| s.catalog_id).collect();
     assert_eq!(ids, vec![1, 10, 22, 6, 25]);
-    assert_eq!(report.pass_stats(), vortex_opt::passes::run_pipeline(&mut build_graph()));
+    assert_eq!(
+        report.pass_stats(),
+        vortex_opt::passes::run_pipeline(&mut build_graph())
+    );
     assert!(report.total_rewrites() >= 2);
     assert!(report.total_micros() <= u64::MAX / 242);
     let mut custom = Driver::new();

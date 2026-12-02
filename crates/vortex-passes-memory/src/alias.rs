@@ -142,6 +142,15 @@ impl Uf {
         }
     }
 
+    /// Finds the set root with full path compression.
+    // CEP:WHAT Two-pass find: locate the root, then repath every node.
+    // CEP:WHY Union-find with compression keeps the alias graph nearly
+    //        flat, so later queries stay O(alpha).
+    // CEP:STATUS complete
+    // CEP:FAILURE Panics on out-of-range indices; callers own bounds.
+    // CEP:ASSUMES parent holds a valid forest.
+    // CEP:COST O(alpha(n)) amortized.
+    // CEP:EVIDENCE cargo test -p vortex-passes-memory
     fn find(&mut self, mut x: usize) -> usize {
         let mut root = x;
         while self.parent[root] != root {
@@ -155,6 +164,15 @@ impl Uf {
         root
     }
 
+    /// Unifies two nodes and cascades into their field terms.
+    // CEP:WHAT Merges two equivalence classes and their P/PP partners.
+    // CEP:WHY Steensgaard unification must cascade through field terms
+    //        or V-V and V-P merges silently lose alias edges.
+    // CEP:STATUS complete
+    // CEP:FAILURE Panics on out-of-range indices; callers own bounds.
+    // CEP:ASSUMES The cascade terminates: PP is terminal by construction.
+    // CEP:COST O(alpha(n)) amortized plus the cascade chain.
+    // CEP:EVIDENCE cargo test -p vortex-passes-memory
     fn unify(&mut self, x: usize, y: usize) {
         let rx = self.find(x);
         let ry = self.find(y);
@@ -175,7 +193,8 @@ impl Uf {
             (0, 1) => self.unify(px, hpy),
             (1, 0) => self.unify(hpx, py),
             (1, 1) => self.unify(hpx, hpy),
-            _ => {}
+            // (2, _) is the terminal double-deref class: no partner.
+            _ => {} // no-op: terminal depth class has no partner
         }
     }
 
@@ -298,7 +317,8 @@ pub fn solve_andersen(program: &PointsToProgram) -> PtFacts {
                 let d = pt.entry((dst, None)).or_default();
                 d.extend(s);
             }
-            _ => {}
+            // Unhandled location kinds carry no points-to edges.
+            _ => {} // no-op: kind has no points-to edges
         }
     }
     let mut truncated = false;
@@ -332,7 +352,8 @@ pub fn solve_andersen(program: &PointsToProgram) -> PtFacts {
                         changed |= dst.len() != before;
                     }
                 }
-                _ => {}
+                // Load/other constraints carry no points-to transfer here.
+                _ => {} // no-op: constraint class adds no edges
             }
         }
         if !changed {
@@ -375,6 +396,13 @@ pub fn andersen_may_alias(facts: &PtFacts, a: Cell, b: Cell) -> bool {
 }
 
 /// The reachable cell set of one cell under the points-to edges.
+// CEP:WHAT Worklist reachability over the points-to graph.
+// CEP:WHY Reach sets decide which stores a load can observe.
+// CEP:STATUS complete
+// CEP:FAILURE Returns the start cell alone when it has no out-edges.
+// CEP:ASSUMES PtFacts edges are well-formed cell references.
+// CEP:COST O(cells + edges).
+// CEP:EVIDENCE cargo test -p vortex-passes-memory
 fn reach_set(facts: &PtFacts, start: Cell) -> Vec<Cell> {
     let mut seen: BTreeSet<Cell> = BTreeSet::new();
     let mut work: Vec<Cell> = vec![start];
@@ -530,6 +558,15 @@ pub struct FlowFacts {
 impl FlowFacts {
     /// Whether two locations may alias at the given phase, consulting the
     /// overlay first and the base facts otherwise.
+    // CEP:WHAT Phase-sensitive alias query with flow-sensitive overlay.
+    // CEP:WHY Program points inside a phase have stronger facts than the
+    //        method-level base; ignoring the overlay loses strong updates.
+    // CEP:STATUS complete
+    // CEP:FAILURE Falls back to the Andersen base facts, never errors.
+    // CEP:ASSUMES Snapshots are indexed by phase; out-of-range phases
+    //        clamp to the last snapshot.
+    // CEP:COST O(1) lookups plus one set intersection.
+    // CEP:EVIDENCE cargo test -p vortex-passes-memory
     pub fn may_alias_at(&self, phase: usize, a: LocId, b: LocId) -> bool {
         let env = self.snapshots.get(phase.min(self.snapshots.len() - 1));
         let ca = (a, None);

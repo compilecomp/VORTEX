@@ -243,6 +243,13 @@ fn renumber_after_merge(facts: &mut RegionFacts, victim: u32) {
 /// Builds the symmetric MayAlias matrix: same region always aliases, U
 /// aliases with everything, distinct regions alias when any of their
 /// fresh cells may alias under the points-to facts (design 6.6).
+// CEP:WHAT Computes the region-level may-alias matrix.
+// CEP:WHY DSE and forwarding need a cheap O(1) region pair test.
+// CEP:STATUS complete
+// CEP:FAILURE Returns all-false only for an empty region set.
+// CEP:ASSUMES Fresh cells carry their region id and points-to facts.
+// CEP:COST O(regions^2 + fresh^2).
+// CEP:EVIDENCE cargo test -p vortex-passes-memory
 fn may_alias_matrix(
     facts: &RegionFacts,
     pt: &PtFacts,

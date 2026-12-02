@@ -23,6 +23,7 @@ use vortex_opt::x64_fp::{FpBin, FpConstPool, Xmm};
 // CEP:FAILURE A failed assert aborts the test binary.
 // CEP:ASSUMES Intel SDM prefix order: legacy prefixes, then REX, opcode.
 // CEP:COST O(1).
+// CEP:ID: JIT-a266
 // CEP:EVIDENCE cargo test -p vortex-opt --test fp_x64
 #[test]
 fn encoder_bytes() {
@@ -69,6 +70,7 @@ fn rex_and_single_forms() {
 // CEP:FAILURE A failed assert aborts the test binary.
 // CEP:ASSUMES RBP-based frame slots.
 // CEP:COST O(1).
+// CEP:ID: JIT-a267
 // CEP:EVIDENCE cargo test -p vortex-opt --test fp_x64
 #[test]
 fn memory_and_mask_forms() {
@@ -105,6 +107,7 @@ fn memory_and_mask_forms() {
 // CEP:FAILURE A failed assert aborts the test binary.
 // CEP:ASSUMES ucomisd flags live; AL/CL clobbered.
 // CEP:COST O(1).
+// CEP:ID: JIT-a268
 // CEP:EVIDENCE cargo test -p vortex-opt --test fp_x64; scripts/z3_opt_fp.py
 #[test]
 fn set_bool_composition() {
@@ -118,9 +121,7 @@ fn set_bool_composition() {
     // SETcc bytes must differ: a second SETcc into AL clobbers the bit.
     assert_eq!(
         &bytes[0..12],
-        &[
-            0x0F, 0x94, 0xC0, 0x0F, 0x9B, 0xC1, 0x22, 0xC1, 0x48, 0x0F, 0xB6, 0xC0
-        ]
+        &[0x0F, 0x94, 0xC0, 0x0F, 0x9B, 0xC1, 0x22, 0xC1, 0x48, 0x0F, 0xB6, 0xC0]
     );
     // Gt: seta al; movzx rax, al (7 bytes).
     assert_eq!(&bytes[12..19], &[0x0F, 0x97, 0xC0, 0x48, 0x0F, 0xB6, 0xC0]);
@@ -135,6 +136,7 @@ fn set_bool_composition() {
 // CEP:FAILURE A failed assert aborts the test binary.
 // CEP:ASSUMES Rel32 slots carry placeholder syms until resolution.
 // CEP:COST O(1).
+// CEP:ID: JIT-a269
 // CEP:EVIDENCE cargo test -p vortex-opt --test fp_x64
 #[test]
 fn jcc_forms_and_const_pool() {

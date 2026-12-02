@@ -12,7 +12,7 @@
 //! FP wave test suite: exactness-gated folding, SSE2 encode pins,
 //! pass arms, and end-to-end stencil bytes.
 
-use vortex_ir::{FpFlag, FpOrdering, FpSet, Op, fold_fp};
+use vortex_ir::{fold_fp, FpFlag, FpOrdering, FpSet, Op};
 
 /// The strict flag set with one relaxed bit, the fast-math rejection case.
 // CEP:WHAT Builds a relaxed FpSet.

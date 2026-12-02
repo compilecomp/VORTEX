@@ -195,7 +195,13 @@ impl AdaptiveHooks {
     // CEP:COST O(1) amortized.
     // CEP:ID: JIT-a247
     // CEP:EVIDENCE cargo test -p vortex-passes-driver
-    pub fn note(&mut self, method: u32, invocations: u64, loop_header: usize, iterations: u64) -> Option<TierHint> {
+    pub fn note(
+        &mut self,
+        method: u32,
+        invocations: u64,
+        loop_header: usize,
+        iterations: u64,
+    ) -> Option<TierHint> {
         let before_loops = *self.loops.entry((method, loop_header)).or_insert(0);
         let after_loops = before_loops.saturating_add(iterations);
         self.loops.insert((method, loop_header), after_loops);
@@ -236,10 +242,7 @@ impl AdaptiveHooks {
     // CEP:COST O(1).
     // CEP:EVIDENCE cargo test -p vortex-passes-driver
     pub fn loop_iterations(&self, method: u32, header_pc: usize) -> u64 {
-        self.loops
-            .get(&(method, header_pc))
-            .copied()
-            .unwrap_or(0)
+        self.loops.get(&(method, header_pc)).copied().unwrap_or(0)
     }
 }
 

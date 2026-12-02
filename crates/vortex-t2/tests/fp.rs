@@ -12,7 +12,7 @@
 //! FP wave test suite: exactness-gated folding, SSE2 encode pins,
 //! pass arms, and end-to-end stencil bytes.
 
-use vortex_ir::{Builder, EffectSet, FpFlag, FpOrdering, FpSet, Op, Type, verify};
+use vortex_ir::{verify, Builder, EffectSet, FpFlag, FpOrdering, FpSet, Op, Type};
 use vortex_t2::fold_fp_constants;
 
 /// Builds a graph with one FP op over two float constants.

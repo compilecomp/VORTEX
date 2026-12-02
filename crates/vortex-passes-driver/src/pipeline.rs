@@ -18,11 +18,11 @@
 
 use std::time::Instant;
 
+use vortex_ir::gvn;
 use vortex_ir::Graph;
 use vortex_opt::passes::{
     algebraic_simplify, bitwise_identity, dead_code_elim, fold_constants, PassStats,
 };
-use vortex_ir::gvn;
 
 /// Statistics of one pipeline stage.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -89,8 +89,7 @@ impl PipelineReport {
                 6 => stats.dead += s.rewrites,
                 // stages outside the scalar aggregate (GVN, families)
                 // intentionally contribute nothing to PassStats.
-                // no PassStats field for this stage (GVN and family stages)
-                _ => {}
+                _ => {} // no-op: no PassStats field for this stage
             }
         }
         stats

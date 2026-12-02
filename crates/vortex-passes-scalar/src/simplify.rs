@@ -270,6 +270,7 @@ pub fn bitwise_identity(graph: &mut Graph) -> usize {
 // CEP:FAILURE Skips when operand shapes do not match exactly.
 // CEP:ASSUMES The merged opcode accepts the surviving operands' types.
 // CEP:COST O(|N|).
+// CEP:ID: JIT-a293
 // CEP:EVIDENCE cargo test -p vortex-passes-scalar
 pub fn combine_pairs(graph: &mut Graph) -> usize {
     let mut applied = 0usize;

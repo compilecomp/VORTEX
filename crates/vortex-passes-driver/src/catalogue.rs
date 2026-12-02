@@ -291,7 +291,11 @@ pub fn catalogue() -> Vec<Item> {
         let family = FAMILIES[family_index(id)].0;
         let (status, owner, note) = match overrides.get(&id) {
             Some(ov) => (ov.status, ov.owner, ov.note),
-            None => (Status::InProgress, family_owner(family_index(id)), "pass-family wave in flight"),
+            None => (
+                Status::InProgress,
+                family_owner(family_index(id)),
+                "pass-family wave in flight",
+            ),
         };
         items.push(Item {
             id,
@@ -303,7 +307,10 @@ pub fn catalogue() -> Vec<Item> {
         });
     }
     if items.len() != 242 {
-        panic!("catalogue integrity: built {} items, expected 242", items.len());
+        panic!(
+            "catalogue integrity: built {} items, expected 242",
+            items.len()
+        );
     }
     for (i, it) in items.iter().enumerate() {
         if it.id as usize != i + 1 {
@@ -377,6 +384,11 @@ pub fn catalogue_name(i: usize) -> &'static str {
 pub fn format_row(item: &Item) -> String {
     format!(
         "{:>3}  {:<48} {:<42} {:<38} {:<14} {}",
-        item.id, item.name, item.family, item.owner, item.status.tag(), item.note
+        item.id,
+        item.name,
+        item.family,
+        item.owner,
+        item.status.tag(),
+        item.note
     )
 }

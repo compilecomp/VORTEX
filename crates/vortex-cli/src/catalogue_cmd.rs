@@ -51,7 +51,11 @@ fn render_summary(items: &[Item]) -> String {
     }
     out.push_str("\nCounts per family (total, then per status):\n\n");
     for (family, counts) in family_counts(items) {
-        out.push_str(&format!("- {}: {}\n", family, counts.values().sum::<usize>()));
+        out.push_str(&format!(
+            "- {}: {}\n",
+            family,
+            counts.values().sum::<usize>()
+        ));
     }
     out
 }
@@ -73,7 +77,12 @@ fn render_report(items: &[Item]) -> String {
     for it in items {
         out.push_str(&format!(
             "| {} | {} | {} | {} | {} | {} |\n",
-            it.id, it.name, it.family, it.owner, it.status.tag(), it.note
+            it.id,
+            it.name,
+            it.family,
+            it.owner,
+            it.status.tag(),
+            it.note
         ));
     }
     out.push('\n');

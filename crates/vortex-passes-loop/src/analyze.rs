@@ -18,7 +18,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
-use vortex_ir::{Graph, NodeClass, NodeId, Op, Type};
+use vortex_ir::{Graph, NodeClass, NodeId, Op};
 
 use crate::cfgbase::{arm_slots, drop_ctrl_slots, retire_block};
 
@@ -136,10 +136,7 @@ pub fn sparse_simple_const_prop(graph: &mut Graph) -> ConstStats {
             if class != NodeClass::Pure || seen.contains(&c) {
                 continue;
             }
-            let vals: Option<Vec<i64>> = inputs
-                .iter()
-                .map(|d| known.get(d).copied())
-                .collect();
+            let vals: Option<Vec<i64>> = inputs.iter().map(|d| known.get(d).copied()).collect();
             match (op, vals) {
                 (Op::Phi, Some(vs)) if vs.windows(2).all(|w| w[0] == w[1]) => {
                     let v = vs[0];
@@ -158,7 +155,8 @@ pub fn sparse_simple_const_prop(graph: &mut Graph) -> ConstStats {
                         work.push_back(c);
                     }
                 }
-                _ => {}
+                // Non-loop nodes carry no induction data.
+                _ => {} // no-op: node class has no loop record
             }
         }
         // Constant If conditions prune the dead arm.
@@ -364,12 +362,10 @@ fn condition_fact(graph: &Graph, cond: NodeId) -> Option<CorrFact> {
         return None;
     }
     let value = n.data[0];
-    let bound = graph
-        .node(n.data[1])
-        .and_then(|c| match c.op {
-            Op::ConstInt(v) => Some(v),
-            _ => None,
-        })?;
+    let bound = graph.node(n.data[1]).and_then(|c| match c.op {
+        Op::ConstInt(v) => Some(v),
+        _ => None,
+    })?;
     Some(CorrFact {
         value,
         bound,
@@ -516,7 +512,15 @@ pub fn propagate_ranges(graph: &mut Graph) -> BTreeMap<NodeId, Range> {
                 let others: Vec<(NodeId, NodeId)> = graph
                     .iter()
                     .filter(|(oid, on)| on.op == Op::If && *oid != id)
-                    .map(|(oid, _)| (oid, graph.node(oid).and_then(|n| n.data.first().copied()).unwrap_or(oid)))
+                    .map(|(oid, _)| {
+                        (
+                            oid,
+                            graph
+                                .node(oid)
+                                .and_then(|n| n.data.first().copied())
+                                .unwrap_or(oid),
+                        )
+                    })
                     .collect();
                 for (other, oc) in others {
                     let anchor = match graph.node(other).and_then(|n| n.ctrl.first().copied()) {

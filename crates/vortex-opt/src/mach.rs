@@ -287,6 +287,7 @@ impl MachineFunction {
 // CEP:FAILURE MachError::Unsupported for nodes outside the subset.
 // CEP:ASSUMES The subgraph is a dataflow tree in arena order.
 // CEP:COST O(|nodes|).
+// CEP:ID: JIT-a265
 // CEP:EVIDENCE cargo test -p vortex-opt
 pub fn select(
     graph: &Graph,

@@ -415,7 +415,8 @@ pub fn heap_bitmap_ops(bitmap: &mut [u64], base: u64, addr: u64, action: BitmapO
     match action {
         BitmapOp::Mark => *word |= mask,
         BitmapOp::Clear => *word &= !mask,
-        BitmapOp::Test => {}
+        // Test mutates nothing: the caller reads `was` as the answer.
+        BitmapOp::Test => {} // no-op: test-only bit probe
     }
     Some(was)
 }

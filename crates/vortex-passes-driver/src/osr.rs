@@ -258,9 +258,7 @@ pub fn osr_transfer(frame: &InterpFrame, map: &OsrMap) -> Result<OptimizedFrame,
     }
     let mut slots = vec![LiveValue::Undefined; map.capacity()];
     for i in 0..frame.live_len() {
-        let slot = map
-            .slot_of(i)
-            .ok_or(MappingError::Unmapped { local: i })? as usize;
+        let slot = map.slot_of(i).ok_or(MappingError::Unmapped { local: i })? as usize;
         let v = frame.live(i).ok_or(MappingError::LocalOutOfRange {
             local: i,
             live_len: frame.live_len(),
@@ -390,7 +388,10 @@ pub enum BailoutError {
 // CEP:COST O(entries + live_len).
 // CEP:ID: JIT-a249
 // CEP:EVIDENCE cargo test -p vortex-passes-driver
-pub fn check_bailout_totality(live_len: usize, entries: &[(usize, u32)]) -> Result<(), BailoutError> {
+pub fn check_bailout_totality(
+    live_len: usize,
+    entries: &[(usize, u32)],
+) -> Result<(), BailoutError> {
     let mut seen: Vec<Option<u32>> = vec![None; live_len];
     let mut slot_owner: HashMap<u32, usize> = HashMap::new();
     for &(local, slot) in entries {

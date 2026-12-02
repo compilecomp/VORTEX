@@ -8,7 +8,7 @@
 //        for every pass.
 // CEP:WHY Every owned catalogue item needs observable end-to-end
 //        evidence; these tests are the CEP:EVIDENCE for the crate.
-// CEP:CLASS CEP-1
+// CEP:CLASS CEP-2
 // CEP:STATUS complete
 // CEP:FAILURE A failing assertion aborts the test binary with the
 //        failing line; no panics are expected from pass code.
@@ -163,6 +163,7 @@ struct Loop {
 // CEP:FAILURE Panics on builder misuse.
 // CEP:ASSUMES Header ctrl order [pre, latch] matches phi input order.
 // CEP:COST O(1).
+// CEP:ID: JIT-a274
 // CEP:EVIDENCE cargo test -p vortex-passes-loop
 fn counted(bound: i64, iv0: i64) -> Loop {
     let mut b = Builder::new(1);
@@ -256,7 +257,11 @@ impl Loop {
     // CEP:ASSUMES The anchor block precedes the latch on the loop path.
     // CEP:COST O(1).
     // CEP:EVIDENCE cargo test -p vortex-passes-loop
-    fn interior(&mut self, anchor: NodeId, cond: NodeId) -> (NodeId, NodeId, NodeId, NodeId, NodeId) {
+    fn interior(
+        &mut self,
+        anchor: NodeId,
+        cond: NodeId,
+    ) -> (NodeId, NodeId, NodeId, NodeId, NodeId) {
         let body = ctrl(&mut self.b, Op::Region, vec![anchor]);
         let (iff2, pt, pf) = mint_if(&mut self.b, body, cond);
         let farm = ctrl(&mut self.b, Op::Region, vec![pf]);
@@ -297,6 +302,14 @@ fn add_load(l: &mut Loop, sph: NodeId, addr: NodeId) -> NodeId {
 
 // ---- loopbase scaffolding -------------------------------------------
 
+// CEP:WHAT Exercises: discover finds counted loop with preheader and iv.
+// CEP:WHY Every owned catalogue item needs observable end-to-end
+//        evidence; this assertion is part of that evidence.
+// CEP:STATUS complete
+// CEP:FAILURE A failing assertion aborts the test binary.
+// CEP:ASSUMES Builder inputs satisfy the verifier invariants.
+// CEP:COST O(8 builder/graph steps).
+// CEP:EVIDENCE cargo test -p vortex-passes-loop
 #[test]
 fn discover_finds_counted_loop_with_preheader_and_iv() {
     let mut l = counted(4, 0);
@@ -309,6 +322,15 @@ fn discover_finds_counted_loop_with_preheader_and_iv() {
     assert_eq!(ctx.induction_of(&g, l.header), Some(l.phi));
 }
 
+// CEP:WHAT Exercises: linear form composes adds muls and constants.
+// CEP:WHY Every owned catalogue item needs observable end-to-end
+//        evidence; this assertion is part of that evidence.
+// CEP:STATUS complete
+// CEP:FAILURE A failing assertion aborts the test binary.
+// CEP:ASSUMES Builder inputs satisfy the verifier invariants.
+// CEP:COST O(11 builder/graph steps).
+// CEP:ID: JIT-a275
+// CEP:EVIDENCE cargo test -p vortex-passes-loop
 #[test]
 fn linear_form_composes_adds_muls_and_constants() {
     let l = counted(4, 0);
@@ -318,19 +340,37 @@ fn linear_form_composes_adds_muls_and_constants() {
     assert_eq!((f_iv.coeff, f_iv.offset), (1, 0));
     let f_incr = linear_form(&g, l.incr, l.phi).expect("iv+1 is affine");
     assert_eq!((f_incr.coeff, f_incr.offset), (1, 1));
-    let one = g.iter().find(|(_, n)| n.op == Op::ConstInt(1)).map(|(id, _)| id).expect("one");
+    let one = g
+        .iter()
+        .find(|(_, n)| n.op == Op::ConstInt(1))
+        .map(|(id, _)| id)
+        .expect("one");
     let f_one = linear_form(&g, one, l.phi).expect("constant is affine");
     assert_eq!((f_one.coeff, f_one.offset), (0, 1));
     let f_cond = linear_form(&g, l.cond, l.phi);
     assert!(f_cond.is_none(), "comparisons are not affine");
 }
 
+// CEP:WHAT Exercises: dependence analysis reports flow distance one.
+// CEP:WHY Every owned catalogue item needs observable end-to-end
+//        evidence; this assertion is part of that evidence.
+// CEP:STATUS complete
+// CEP:FAILURE A failing assertion aborts the test binary.
+// CEP:ASSUMES Builder inputs satisfy the verifier invariants.
+// CEP:COST O(12 builder/graph steps).
+// CEP:ID: JIT-a276
+// CEP:EVIDENCE cargo test -p vortex-passes-loop
 #[test]
 fn dependence_analysis_reports_flow_distance_one() {
     let mut l = counted(4, 0);
     let sph = l.state_cycle();
     let addr_w = l.phi;
-    let one = l.b.graph.iter().find(|(_, n)| n.op == Op::ConstInt(1)).map(|(id, _)| id).expect("one");
+    let one =
+        l.b.graph
+            .iter()
+            .find(|(_, n)| n.op == Op::ConstInt(1))
+            .map(|(id, _)| id)
+            .expect("one");
     let addr_l = pure(&mut l.b, Op::IAdd, Type::Int64, vec![l.phi, one]);
     let val = pure(&mut l.b, Op::ConstInt(7), Type::Int64, vec![]);
     let st = add_store(&mut l, sph, addr_w, val);
@@ -338,14 +378,33 @@ fn dependence_analysis_reports_flow_distance_one() {
     let g = l.b.graph.clone();
     let ctx = LoopContext::discover(&g).expect("context");
     let deps = dependence_analysis(&g, &ctx, l.header);
-    assert!(deps.iter().any(|d| d.src == st && d.sink == ld && d.kind == vortex_passes_loop::loopbase::DepKind::Flow && d.distance == Some(1)),
-        "expected Flow dependence with distance 1, got {deps:?}");
+    assert!(
+        deps.iter().any(|d| d.src == st
+            && d.sink == ld
+            && d.kind == vortex_passes_loop::loopbase::DepKind::Flow
+            && d.distance == Some(1)),
+        "expected Flow dependence with distance 1, got {deps:?}"
+    );
 }
 
+// CEP:WHAT Exercises: recognize loops finds outside operand reduction.
+// CEP:WHY Every owned catalogue item needs observable end-to-end
+//        evidence; this assertion is part of that evidence.
+// CEP:STATUS complete
+// CEP:FAILURE A failing assertion aborts the test binary.
+// CEP:ASSUMES Builder inputs satisfy the verifier invariants.
+// CEP:COST O(11 builder/graph steps).
+// CEP:ID: JIT-a277
+// CEP:EVIDENCE cargo test -p vortex-passes-loop
 #[test]
 fn recognize_loops_finds_outside_operand_reduction() {
     let mut l = counted(4, 0);
-    let zero = l.b.graph.iter().find(|(_, n)| n.op == Op::ConstInt(0)).map(|(id, _)| id).expect("zero");
+    let zero =
+        l.b.graph
+            .iter()
+            .find(|(_, n)| n.op == Op::ConstInt(0))
+            .map(|(id, _)| id)
+            .expect("zero");
     let five = pure(&mut l.b, Op::ConstInt(5), Type::Int64, vec![]);
     let acc = l.b.insert(Node {
         op: Op::Phi,
@@ -373,6 +432,15 @@ fn recognize_loops_finds_outside_operand_reduction() {
 
 // ---- LICM (items 79 and 80, JIT-a142) --------------------------------
 
+// CEP:WHAT Exercises: licm hoists invariant load and dependent pure op.
+// CEP:WHY Every owned catalogue item needs observable end-to-end
+//        evidence; this assertion is part of that evidence.
+// CEP:STATUS complete
+// CEP:FAILURE A failing assertion aborts the test binary.
+// CEP:ASSUMES Builder inputs satisfy the verifier invariants.
+// CEP:COST O(16 builder/graph steps).
+// CEP:ID: JIT-a278
+// CEP:EVIDENCE cargo test -p vortex-passes-loop
 #[test]
 fn licm_hoists_invariant_load_and_dependent_pure_op() {
     let mut l = counted(4, 0);
@@ -392,10 +460,23 @@ fn licm_hoists_invariant_load_and_dependent_pure_op() {
     assert_eq!(ld_node.op, Op::Identity);
     let fresh = ld_node.data[0];
     let fresh_state = g.node(fresh).unwrap().state.clone();
-    assert_eq!(fresh_state, vec![(0, l.start)], "hoisted load leaves the state cycle");
+    assert_eq!(
+        fresh_state,
+        vec![(0, l.start)],
+        "hoisted load leaves the state cycle"
+    );
     assert_ne!(fresh_state.first().map(|s| s.1), Some(sph));
 }
 
+// CEP:WHAT Exercises: licm partial gate keeps loads when body writes.
+// CEP:WHY Every owned catalogue item needs observable end-to-end
+//        evidence; this assertion is part of that evidence.
+// CEP:STATUS complete
+// CEP:FAILURE A failing assertion aborts the test binary.
+// CEP:ASSUMES Builder inputs satisfy the verifier invariants.
+// CEP:COST O(12 builder/graph steps).
+// CEP:ID: JIT-a279
+// CEP:EVIDENCE cargo test -p vortex-passes-loop
 #[test]
 fn licm_partial_gate_keeps_loads_when_body_writes() {
     let mut l = counted(4, 0);
@@ -424,6 +505,14 @@ fn licm_partial_gate_keeps_loads_when_body_writes() {
     assert!(rep.invariant_ops >= 1, "pure invariant work still hoists");
 }
 
+// CEP:WHAT Exercises: licm errors on missing preheader and unknown header.
+// CEP:WHY Every owned catalogue item needs observable end-to-end
+//        evidence; this assertion is part of that evidence.
+// CEP:STATUS complete
+// CEP:FAILURE A failing assertion aborts the test binary.
+// CEP:ASSUMES Builder inputs satisfy the verifier invariants.
+// CEP:COST O(9 builder/graph steps).
+// CEP:EVIDENCE cargo test -p vortex-passes-loop
 #[test]
 fn licm_errors_on_missing_preheader_and_unknown_header() {
     // Two out-of-loop entries into the header: no unique preheader.
@@ -443,6 +532,15 @@ fn licm_errors_on_missing_preheader_and_unknown_header() {
 
 // ---- Unrolling (items 75 and 76, JIT-a143) ---------------------------
 
+// CEP:WHAT Exercises: unroll partial factor replicates body and advances backedge.
+// CEP:WHY Every owned catalogue item needs observable end-to-end
+//        evidence; this assertion is part of that evidence.
+// CEP:STATUS complete
+// CEP:FAILURE A failing assertion aborts the test binary.
+// CEP:ASSUMES Builder inputs satisfy the verifier invariants.
+// CEP:COST O(17 builder/graph steps).
+// CEP:ID: JIT-a280
+// CEP:EVIDENCE cargo test -p vortex-passes-loop
 #[test]
 fn unroll_partial_factor_replicates_body_and_advances_backedge() {
     let mut l = counted(4, 0);
@@ -455,7 +553,10 @@ fn unroll_partial_factor_replicates_body_and_advances_backedge() {
     assert_eq!((rep.factor, rep.full), (2, false));
     // One body copy: a cloned load reading iv+1.
     let g = &l.b.graph;
-    assert!(g.len() >= before + 5, "body clones, base add, stride const and new backedge add minted");
+    assert!(
+        g.len() >= before + 5,
+        "body clones, base add, stride const and new backedge add minted"
+    );
     let loads = g.iter().filter(|(_, n)| n.op == Op::Load).count();
     assert_eq!(loads, 2, "body replicated once");
     // The header phi's backedge input now advances by the group stride.
@@ -466,6 +567,14 @@ fn unroll_partial_factor_replicates_body_and_advances_backedge() {
     assert_eq!(k.op, Op::ConstInt(2), "backedge advances by the stride");
 }
 
+// CEP:WHAT Exercises: unroll full mode covers a constant trip count.
+// CEP:WHY Every owned catalogue item needs observable end-to-end
+//        evidence; this assertion is part of that evidence.
+// CEP:STATUS complete
+// CEP:FAILURE A failing assertion aborts the test binary.
+// CEP:ASSUMES Builder inputs satisfy the verifier invariants.
+// CEP:COST O(7 builder/graph steps).
+// CEP:EVIDENCE cargo test -p vortex-passes-loop
 #[test]
 fn unroll_full_mode_covers_a_constant_trip_count() {
     let mut l = counted(2, 0);
@@ -477,6 +586,15 @@ fn unroll_full_mode_covers_a_constant_trip_count() {
     assert_eq!(rep.factor, 2, "stride equals the trip count");
 }
 
+// CEP:WHAT Exercises: unroll rejects bad factors writers and escapes.
+// CEP:WHY Every owned catalogue item needs observable end-to-end
+//        evidence; this assertion is part of that evidence.
+// CEP:STATUS complete
+// CEP:FAILURE A failing assertion aborts the test binary.
+// CEP:ASSUMES Builder inputs satisfy the verifier invariants.
+// CEP:COST O(20 builder/graph steps).
+// CEP:ID: JIT-a281
+// CEP:EVIDENCE cargo test -p vortex-passes-loop
 #[test]
 fn unroll_rejects_bad_factors_writers_and_escapes() {
     let mut l = counted(4, 0);
@@ -519,6 +637,14 @@ fn unroll_rejects_bad_factors_writers_and_escapes() {
 
 // ---- Unswitching (items 77 and 78, JIT-a144) -------------------------
 
+// CEP:WHAT Exercises: unswitch prunes the dead arm of an invariant branch.
+// CEP:WHY Every owned catalogue item needs observable end-to-end
+//        evidence; this assertion is part of that evidence.
+// CEP:STATUS complete
+// CEP:FAILURE A failing assertion aborts the test binary.
+// CEP:ASSUMES Builder inputs satisfy the verifier invariants.
+// CEP:COST O(8 builder/graph steps).
+// CEP:EVIDENCE cargo test -p vortex-passes-loop
 #[test]
 fn unswitch_prunes_the_dead_arm_of_an_invariant_branch() {
     let mut l = counted(4, 0);
@@ -531,6 +657,14 @@ fn unswitch_prunes_the_dead_arm_of_an_invariant_branch() {
     assert_eq!(l.b.graph.node(l.latch).unwrap().ctrl, vec![iff2]);
 }
 
+// CEP:WHAT Exercises: unswitch selective stops after the first condition.
+// CEP:WHY Every owned catalogue item needs observable end-to-end
+//        evidence; this assertion is part of that evidence.
+// CEP:STATUS complete
+// CEP:FAILURE A failing assertion aborts the test binary.
+// CEP:ASSUMES Builder inputs satisfy the verifier invariants.
+// CEP:COST O(9 builder/graph steps).
+// CEP:EVIDENCE cargo test -p vortex-passes-loop
 #[test]
 fn unswitch_selective_stops_after_the_first_condition() {
     let mut l = counted(4, 0);
@@ -541,9 +675,21 @@ fn unswitch_selective_stops_after_the_first_condition() {
     let rep = unswitch(&mut l.b.graph, l.header, true).expect("unswitch");
     assert_eq!(rep.versioned_conditions, 1, "selective stops after one");
     assert_eq!(l.b.graph.node(farm2).unwrap().ctrl, vec![farm2]);
-    assert_ne!(l.b.graph.node(farm3).unwrap().ctrl, vec![farm3], "second branch untouched");
+    assert_ne!(
+        l.b.graph.node(farm3).unwrap().ctrl,
+        vec![farm3],
+        "second branch untouched"
+    );
 }
 
+// CEP:WHAT Exercises: unswitch errors without an invariant condition.
+// CEP:WHY Every owned catalogue item needs observable end-to-end
+//        evidence; this assertion is part of that evidence.
+// CEP:STATUS complete
+// CEP:FAILURE A failing assertion aborts the test binary.
+// CEP:ASSUMES Builder inputs satisfy the verifier invariants.
+// CEP:COST O(6 builder/graph steps).
+// CEP:EVIDENCE cargo test -p vortex-passes-loop
 #[test]
 fn unswitch_errors_without_an_invariant_condition() {
     let mut l = counted(4, 0);
@@ -556,6 +702,15 @@ fn unswitch_errors_without_an_invariant_condition() {
 
 // ---- IV simplification (item 81, JIT-a145) ---------------------------
 
+// CEP:WHAT Exercises: iv simplify reroutes a secondary induction phi.
+// CEP:WHY Every owned catalogue item needs observable end-to-end
+//        evidence; this assertion is part of that evidence.
+// CEP:STATUS complete
+// CEP:FAILURE A failing assertion aborts the test binary.
+// CEP:ASSUMES Builder inputs satisfy the verifier invariants.
+// CEP:COST O(23 builder/graph steps).
+// CEP:ID: JIT-a282
+// CEP:EVIDENCE cargo test -p vortex-passes-loop
 #[test]
 fn iv_simplify_reroutes_a_secondary_induction_phi() {
     let mut l = counted(4, 0);
@@ -581,7 +736,11 @@ fn iv_simplify_reroutes_a_secondary_induction_phi() {
     assert_eq!(rep.eliminated, 1);
     let g = &l.b.graph;
     let j_node = g.node(j).unwrap();
-    assert_eq!(j_node.op, Op::Identity, "secondary phi becomes a pass-through");
+    assert_eq!(
+        j_node.op,
+        Op::Identity,
+        "secondary phi becomes a pass-through"
+    );
     let expr = j_node.data[0];
     // expr = (j0 - c*iv0) + c*iv with iv0 = 0: offset 10, coeff 3.
     let expr_node = g.node(expr).unwrap();
@@ -597,6 +756,14 @@ fn iv_simplify_reroutes_a_secondary_induction_phi() {
     assert_eq!(g.node(use_j).unwrap().data[0], expr);
 }
 
+// CEP:WHAT Exercises: iv simplify skips nonconstant steps.
+// CEP:WHY Every owned catalogue item needs observable end-to-end
+//        evidence; this assertion is part of that evidence.
+// CEP:STATUS complete
+// CEP:FAILURE A failing assertion aborts the test binary.
+// CEP:ASSUMES Builder inputs satisfy the verifier invariants.
+// CEP:COST O(8 builder/graph steps).
+// CEP:EVIDENCE cargo test -p vortex-passes-loop
 #[test]
 fn iv_simplify_skips_nonconstant_steps() {
     let mut l = counted(4, 0);
@@ -623,6 +790,15 @@ fn iv_simplify_skips_nonconstant_steps() {
 
 // ---- Strength reduction (item 82, JIT-a146) --------------------------
 
+// CEP:WHAT Exercises: strength reduce replaces iv mul with a running accumulator.
+// CEP:WHY Every owned catalogue item needs observable end-to-end
+//        evidence; this assertion is part of that evidence.
+// CEP:STATUS complete
+// CEP:FAILURE A failing assertion aborts the test binary.
+// CEP:ASSUMES Builder inputs satisfy the verifier invariants.
+// CEP:COST O(22 builder/graph steps).
+// CEP:ID: JIT-a283
+// CEP:EVIDENCE cargo test -p vortex-passes-loop
 #[test]
 fn strength_reduce_replaces_iv_mul_with_a_running_accumulator() {
     let mut l = counted(4, 0);
@@ -662,6 +838,14 @@ fn strength_reduce_replaces_iv_mul_with_a_running_accumulator() {
     assert_eq!(g.node(ld).unwrap().data[0], acc);
 }
 
+// CEP:WHAT Exercises: strength reduce skips nonaffine multiplies.
+// CEP:WHY Every owned catalogue item needs observable end-to-end
+//        evidence; this assertion is part of that evidence.
+// CEP:STATUS complete
+// CEP:FAILURE A failing assertion aborts the test binary.
+// CEP:ASSUMES Builder inputs satisfy the verifier invariants.
+// CEP:COST O(9 builder/graph steps).
+// CEP:EVIDENCE cargo test -p vortex-passes-loop
 #[test]
 fn strength_reduce_skips_nonaffine_multiplies() {
     let mut l = counted(4, 0);
@@ -677,6 +861,14 @@ fn strength_reduce_skips_nonaffine_multiplies() {
 
 // ---- BCE (item 100, JIT-a147) ----------------------------------------
 
+// CEP:WHAT Exercises: bce prunes an interior check with decidable ranges.
+// CEP:WHY Every owned catalogue item needs observable end-to-end
+//        evidence; this assertion is part of that evidence.
+// CEP:STATUS complete
+// CEP:FAILURE A failing assertion aborts the test binary.
+// CEP:ASSUMES Builder inputs satisfy the verifier invariants.
+// CEP:COST O(10 builder/graph steps).
+// CEP:EVIDENCE cargo test -p vortex-passes-loop
 #[test]
 fn bce_prunes_an_interior_check_with_decidable_ranges() {
     let mut l = counted(4, 0);
@@ -688,13 +880,30 @@ fn bce_prunes_an_interior_check_with_decidable_ranges() {
     let (_body, _iff2, _pt, _pf, farm) = l.interior(l.iff, check);
     let rep = bce(&mut l.b.graph, l.header).expect("bce");
     assert_eq!(rep.eliminated, 1);
-    assert_eq!(l.b.graph.node(farm).unwrap().ctrl, vec![farm], "never-taken arm retired");
+    assert_eq!(
+        l.b.graph.node(farm).unwrap().ctrl,
+        vec![farm],
+        "never-taken arm retired"
+    );
 }
 
+// CEP:WHAT Exercises: bce errors when no interior check is decidable.
+// CEP:WHY Every owned catalogue item needs observable end-to-end
+//        evidence; this assertion is part of that evidence.
+// CEP:STATUS complete
+// CEP:FAILURE A failing assertion aborts the test binary.
+// CEP:ASSUMES Builder inputs satisfy the verifier invariants.
+// CEP:COST O(8 builder/graph steps).
+// CEP:EVIDENCE cargo test -p vortex-passes-loop
 #[test]
 fn bce_errors_when_no_interior_check_is_decidable() {
     let mut l = counted(4, 0);
-    let one = l.b.graph.iter().find(|(_, n)| n.op == Op::ConstInt(1)).map(|(id, _)| id).expect("one");
+    let one =
+        l.b.graph
+            .iter()
+            .find(|(_, n)| n.op == Op::ConstInt(1))
+            .map(|(id, _)| id)
+            .expect("one");
     let t = pure(&mut l.b, Op::IAdd, Type::Int64, vec![l.phi, one]);
     let nine = pure(&mut l.b, Op::ConstInt(9), Type::Int64, vec![]);
     let check = pure(&mut l.b, Op::Lt, Type::Bool, vec![t, nine]);
@@ -705,10 +914,24 @@ fn bce_errors_when_no_interior_check_is_decidable() {
 
 // ---- Loop predication (items 104 and 105, JIT-a148) ------------------
 
+// CEP:WHAT Exercises: predicate installs a preheader guard and prunes the check.
+// CEP:WHY Every owned catalogue item needs observable end-to-end
+//        evidence; this assertion is part of that evidence.
+// CEP:STATUS complete
+// CEP:FAILURE A failing assertion aborts the test binary.
+// CEP:ASSUMES Builder inputs satisfy the verifier invariants.
+// CEP:COST O(24 builder/graph steps).
+// CEP:ID: JIT-a284
+// CEP:EVIDENCE cargo test -p vortex-passes-loop
 #[test]
 fn predicate_installs_a_preheader_guard_and_prunes_the_check() {
     let mut l = counted(4, 0);
-    let one = l.b.graph.iter().find(|(_, n)| n.op == Op::ConstInt(1)).map(|(id, _)| id).expect("one");
+    let one =
+        l.b.graph
+            .iter()
+            .find(|(_, n)| n.op == Op::ConstInt(1))
+            .map(|(id, _)| id)
+            .expect("one");
     let t = pure(&mut l.b, Op::IAdd, Type::Int64, vec![l.phi, one]);
     let nine = pure(&mut l.b, Op::ConstInt(9), Type::Int64, vec![]);
     let check = pure(&mut l.b, Op::Lt, Type::Bool, vec![t, nine]);
@@ -738,8 +961,16 @@ fn predicate_installs_a_preheader_guard_and_prunes_the_check() {
         tproj,
         "header now hangs off the guard's true projection (lowest id)"
     );
-    assert_eq!(g.node(farm).unwrap().ctrl, vec![farm], "always-true check loses its dead arm");
-    assert_eq!(g.node(check_if).unwrap().op, Op::If, "the interior check remains but is dead");
+    assert_eq!(
+        g.node(farm).unwrap().ctrl,
+        vec![farm],
+        "always-true check loses its dead arm"
+    );
+    assert_eq!(
+        g.node(check_if).unwrap().op,
+        Op::If,
+        "the interior check remains but is dead"
+    );
 }
 
 #[test]

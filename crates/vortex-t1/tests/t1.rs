@@ -181,6 +181,7 @@ fn mandel_program() -> Program {
 // CEP:FAILURE Cannot fail.
 // CEP:ASSUMES None.
 // CEP:COST O(iterations).
+// CEP:ID: JIT-a300
 // CEP:EVIDENCE cargo test -p vortex-t1
 fn mandel_reference() -> i64 {
     const N_ITERS: i64 = 20;
@@ -218,6 +219,7 @@ fn mandel_reference() -> i64 {
 // CEP:FAILURE A failing assertion aborts the test binary.
 // CEP:ASSUMES None.
 // CEP:COST O(iterations).
+// CEP:ID: JIT-a301
 // CEP:EVIDENCE cargo test -p vortex-t1
 #[test]
 fn mandelbrot_fp_compares_match_on_t0_and_t1() {
@@ -238,9 +240,7 @@ fn mandelbrot_fp_compares_match_on_t0_and_t1() {
     let obj = plan_method(&p, 0).expect("plan");
     let mut ex = Executor::new();
     ex.install(vec![obj], p.constants.clone());
-    let t1_result = ex
-        .run(0, &[], &mut interp.heap)
-        .expect("t1 run");
+    let t1_result = ex.run(0, &[], &mut interp.heap).expect("t1 run");
     assert_eq!(t1_result.as_i64(), Some(expected), "t1 fp compares");
     assert_eq!(t0_result, t1_result);
 }

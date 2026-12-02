@@ -140,13 +140,17 @@ fn parse_program() -> Program {
     for k in 0..PARSE_WORDS {
         text.push_str(&format!("LOAD_CONST r4, const{}\n", 7 + k));
         for _ in 0..4 {
-            text.push_str("SHR r5, r4, r10\nAND r5, r5, r1\nSUB r5, r5, r2\n\
+            text.push_str(
+                "SHR r5, r4, r10\nAND r5, r5, r1\nSUB r5, r5, r2\n\
                            MUL r7, r7, r3\nADD r7, r7, r5\nAND r7, r7, r9\n\
-                           SHL r4, r4, r0\n");
+                           SHL r4, r4, r0\n",
+            );
         }
     }
-    text.push_str("ADD_IMM r6, r6, -1\nCMP r5, r6, r8, Gt\n\
-                   JUMP_IF_TRUE r5, .pass\nRETURN r7\n");
+    text.push_str(
+        "ADD_IMM r6, r6, -1\nCMP r5, r6, r8, Gt\n\
+                   JUMP_IF_TRUE r5, .pass\nRETURN r7\n",
+    );
     // const0 = passes, const1 = 8 (word left-shift after each digit),
     // const2 = 255 (byte mask), const3 = 10 (base, loaded into r3 for MUL),
     // const4 = 48 (ASCII zero, loaded into r2 for SUB), const5 = 0 (seed and
@@ -217,6 +221,14 @@ fn run_t0(p: &Program) -> Result<i64, String> {
 }
 
 /// Plans and runs a program on T1, reporting classification and traps.
+// CEP:WHAT Plans every T1-classified method and runs the program.
+// CEP:WHY The T1 column of the kernel matrix must reflect the real
+//        plan/execute path, not a modeled cost.
+// CEP:STATUS complete
+// CEP:FAILURE Returns Err with the planning or trap detail.
+// CEP:ASSUMES The program was classified by the tier coverage pass.
+// CEP:COST O(compiled methods + executed instructions).
+// CEP:EVIDENCE cargo run -p vortex-bench --bin vortex_kernel_bench
 fn run_t1(p: &Program) -> Result<i64, String> {
     let coverage = classify(p);
     let mut obj = Vec::new();
@@ -285,8 +297,10 @@ fn main() {
         for _ in 0..k {
             text.push_str("ALLOC r1, x4\n");
         }
-        text.push_str("LOAD_CONST r2, const0\nADD r3, r1, r2\nLOAD r4, r3, x1\n\
-                       RETURN r4\n");
+        text.push_str(
+            "LOAD_CONST r2, const0\nADD r3, r1, r2\nLOAD r4, r3, x1\n\
+                       RETURN r4\n",
+        );
         let mut p = Program::default();
         let mut m = Method::build("probe", 8, 0, 0).method;
         m.env_caps.push(CapReq::MemAlloc);
@@ -298,8 +312,10 @@ fn main() {
         }
         p.methods.push(m);
         p.constants = vec![Constant::Int(1)];
-        println!("heap_probe verify: {:?}",
-                 verify(&p).map(|_| "ok").map_err(|e| format!("{e:?}")));
+        println!(
+            "heap_probe verify: {:?}",
+            verify(&p).map(|_| "ok").map_err(|e| format!("{e:?}"))
+        );
         println!("heap_probe t0: {:?}", run_t0(&p).err());
         println!("heap_probe t1: {:?}", run_t1(&p).err());
         std::process::exit(0);
@@ -318,7 +334,10 @@ fn main() {
         }
         p.methods.push(m);
         p.constants = vec![Constant::Int(1)];
-        println!("array_probe verify: {:?}", verify(&p).map(|_| "ok").map_err(|e| format!("{e:?}")));
+        println!(
+            "array_probe verify: {:?}",
+            verify(&p).map(|_| "ok").map_err(|e| format!("{e:?}"))
+        );
         let interp_err = run_t0(&p).err();
         println!("array_probe t0: {:?}", interp_err);
         println!("array_probe t1: {:?}", run_t1(&p).err());

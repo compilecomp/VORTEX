@@ -1,11 +1,28 @@
-// Diagnostic 2 for the sum t0 InvalidEncoding { offset: 128 } trap.
-// Runs the sum program on T0 with the REWRITER ENABLED (the real A
-// condition), for a range of N trip counts, printing OK/TRAP per N.
-// On trap it dumps the interp's actual patched method bytes and the
-// decoded layout so the corrupting patch is visible.
+// CEP:FILE crates/vortex-bench/src/bin/sum_diag.rs
+// CEP:WHAT Diagnostic binary for the sum-loop InvalidEncoding trap: runs
+//        the exact trapping program on T0 with the rewriter enabled and,
+//        on trap, dumps the patched bytes and decoded layout.
+// CEP:WHY The trap only reproduces under the real condition (rewriter
+//        on, per-instruction guard PCs); a saved dump makes the
+//        corrupting patch visible without a debugger.
+// CEP:CLASS CEP-2
+// CEP:STATUS complete
+// CEP:FAILURE Prints the trap and the byte diff; the binary exits 0
+//        unless assembly or verification of the built-in program fails.
+// CEP:ASSUMES The built-in sum program verifies as written.
+// CEP:COST O(iterations) for the chosen trip count; O(code) per dump.
+// CEP:EVIDENCE cargo run -p vortex-bench --bin sum_diag
 use vortex_t0::{Interp, Outcome};
 use vortex_ugb::{assemble, verify, Constant, Instr, Method, Program};
 
+/// Builds the sum program with trip count n.
+// CEP:WHAT Assembles the historical trap reproduction program.
+// CEP:WHY The diagnosis must run the exact input that trapped.
+// CEP:STATUS complete
+// CEP:FAILURE Panics on assembly or verification errors.
+// CEP:ASSUMES Constants are [n+1, 1, 0].
+// CEP:COST O(code).
+// CEP:EVIDENCE cargo run -p vortex-bench --bin sum_diag
 fn sum_program(n: i64) -> Program {
     let mut p = Program::default();
     let mut main = Method::build("main", 8, 0, 0).method;
@@ -23,6 +40,15 @@ fn sum_program(n: i64) -> Program {
     p
 }
 
+/// Disassembles a method body line by line.
+// CEP:WHAT Decodes every instruction with position and size.
+// CEP:WHY Seeing the patched layout next to the byte diff identifies
+//        which rewrite corrupted the stream.
+// CEP:STATUS complete
+// CEP:FAILURE Prints DECODE ERROR at the first undecodable position.
+// CEP:ASSUMES None.
+// CEP:COST O(code).
+// CEP:EVIDENCE cargo run -p vortex-bench --bin sum_diag
 fn layout(code: &[u8]) {
     println!("  code len={}", code.len());
     let mut pos = 0;
@@ -30,7 +56,13 @@ fn layout(code: &[u8]) {
         match Instr::decode(code, pos) {
             Ok((instr, size)) => {
                 let ops: Vec<String> = instr.operands.iter().map(|o| format!("{o:?}")).collect();
-                println!("    {:4} {:16} size={:2} {}", pos, format!("{:?}", instr.op), size, ops.join(", "));
+                println!(
+                    "    {:4} {:16} size={:2} {}",
+                    pos,
+                    format!("{:?}", instr.op),
+                    size,
+                    ops.join(", ")
+                );
                 pos += size;
             }
             Err(e) => {
@@ -51,6 +83,16 @@ fn hexdump(code: &[u8]) {
     println!();
 }
 
+/// Runs the sum program once and reports OK or the trap dump.
+// CEP:WHAT One trip count through the enabled rewriter.
+// CEP:WHY OK/TRAP per N plus the byte diff on trap localizes the
+//        corrupting patch to a pass and a PC.
+// CEP:STATUS complete
+// CEP:FAILURE Never panics on traps; the trap is the report.
+// CEP:ASSUMES None.
+// CEP:ID: JIT-a302
+// CEP:COST O(iterations).
+// CEP:EVIDENCE cargo run -p vortex-bench --bin sum_diag
 fn run_once(n: i64, verbose_on_trap: bool) {
     let p = sum_program(n);
     let original = p.methods[0].code.clone();
@@ -71,8 +113,17 @@ fn run_once(n: i64, verbose_on_trap: bool) {
                 println!("  -- original bytes vs corrupted bytes --");
                 for (i, (a, b)) in original.iter().zip(code.iter()).enumerate() {
                     if a != b {
-                        print!("  byte {:3}: {:02x} -> {:02x}{}", i, a, b,
-                               if i < 35 { "  (!!! before .top loop head)" } else { "" });
+                        print!(
+                            "  byte {:3}: {:02x} -> {:02x}{}",
+                            i,
+                            a,
+                            b,
+                            if i < 35 {
+                                "  (!!! before .top loop head)"
+                            } else {
+                                ""
+                            }
+                        );
                         println!();
                     }
                 }
@@ -93,6 +144,15 @@ fn run_once(n: i64, verbose_on_trap: bool) {
     }
 }
 
+/// CLI entry: one explicit N or the default trip sweep.
+// CEP:WHAT Parses N and the dump flag, then drives run_once.
+// CEP:WHY The sweep across trip counts brackets the trap boundary.
+// CEP:STATUS complete
+// CEP:FAILURE Panics only on a non-numeric positional argument.
+// CEP:ASSUMES None.
+// CEP:ID: JIT-a303
+// CEP:COST O(sweep).
+// CEP:EVIDENCE cargo run -p vortex-bench --bin sum_diag
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let verbose = args.iter().any(|a| a == "dump");

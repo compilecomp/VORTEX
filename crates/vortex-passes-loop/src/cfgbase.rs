@@ -105,7 +105,10 @@ pub fn arm_of_entry(graph: &Graph, if_id: NodeId, entry: NodeId) -> Option<bool>
     if p.op != Op::Identity || p.ty != Type::Ctrl || p.ctrl.first() != Some(&if_id) {
         return Some(true);
     }
-    projection_arms(graph, if_id).get(&entry).copied().or(Some(true))
+    projection_arms(graph, if_id)
+        .get(&entry)
+        .copied()
+        .or(Some(true))
 }
 
 /// Catalogue CFG view: extracts blocks and successor lists from a graph.
@@ -321,9 +324,7 @@ pub fn dominators(cfg: &Cfg) -> Dominators {
 // CEP:COST O(E).
 // CEP:EVIDENCE cargo test -p vortex-passes-loop
 pub fn is_loop_header(cfg: &Cfg, doms: &Dominators, block: NodeId) -> bool {
-    cfg.succs
-        .get(&block)
-        .is_some()
+    cfg.succs.get(&block).is_some()
         && preds_of(cfg, block)
             .iter()
             .any(|(p, _)| doms.dominates(block, *p))
@@ -399,6 +400,7 @@ pub fn preheader_of(cfg: &Cfg, loop_: &Loop) -> Option<NodeId> {
 // CEP:FAILURE Cannot fail.
 // CEP:ASSUMES None.
 // CEP:COST O(B + E).
+// CEP:ID: JIT-a272
 // CEP:EVIDENCE cargo test -p vortex-passes-loop
 pub fn reverse_postorder(cfg: &Cfg) -> Vec<NodeId> {
     let mut seen: BTreeSet<NodeId> = BTreeSet::new();
@@ -570,9 +572,7 @@ pub fn retire_block(graph: &mut Graph, block: NodeId) -> bool {
     let phis: Vec<NodeId> = graph
         .iter()
         .filter(|(id, n)| {
-            *id != block
-                && matches!(n.op, Op::Phi | Op::StatePhi)
-                && n.ctrl.first() == Some(&block)
+            *id != block && matches!(n.op, Op::Phi | Op::StatePhi) && n.ctrl.first() == Some(&block)
         })
         .map(|(id, _)| id)
         .collect();

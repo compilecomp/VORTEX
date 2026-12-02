@@ -163,6 +163,7 @@ pub fn clone_subgraph(graph: &mut Graph, members: &BTreeSet<NodeId>) -> BTreeMap
 // CEP:FAILURE Values defined outside stay out of the set.
 // CEP:ASSUMES None.
 // CEP:COST O(N * E).
+// CEP:ID: JIT-a273
 // CEP:EVIDENCE cargo test -p vortex-passes-loop
 pub fn loop_members(graph: &Graph, ctx: &LoopContext, header: NodeId) -> BTreeSet<NodeId> {
     let loop_ = match ctx.loop_at(header) {
@@ -194,10 +195,7 @@ pub fn loop_members(graph: &Graph, ctx: &LoopContext, header: NodeId) -> BTreeSe
             if members.contains(&id) || n.op.class() == vortex_ir::NodeClass::Ctrl {
                 continue;
             }
-            let anchored = n
-                .state
-                .iter()
-                .any(|(_, s)| members.contains(s) && *s != id)
+            let anchored = n.state.iter().any(|(_, s)| members.contains(s) && *s != id)
                 || n.data.iter().any(|d| {
                     members.contains(d)
                         && graph
@@ -208,7 +206,9 @@ pub fn loop_members(graph: &Graph, ctx: &LoopContext, header: NodeId) -> BTreeSe
                 // keep out values whose only anchor is the header phi
                 // entry (defined outside the loop).
                 let outside_only = n.data.iter().all(|d| !members.contains(d))
-                    && n.state.iter().all(|(_, s)| !members.contains(s) || *s == id);
+                    && n.state
+                        .iter()
+                        .all(|(_, s)| !members.contains(s) || *s == id);
                 if !outside_only {
                     members.insert(id);
                     work.push(id);
@@ -337,11 +337,7 @@ pub struct Dependence {
 // CEP:COST O(pairs) with affine form lookups.
 // CEP:EVIDENCE cargo test -p vortex-passes-loop
 // CEP:ID: JIT-a140
-pub fn dependence_analysis(
-    graph: &Graph,
-    ctx: &LoopContext,
-    header: NodeId,
-) -> Vec<Dependence> {
+pub fn dependence_analysis(graph: &Graph, ctx: &LoopContext, header: NodeId) -> Vec<Dependence> {
     let mut out = Vec::new();
     let iv = match ctx.induction_of(graph, header) {
         Some(v) => v,
@@ -356,13 +352,13 @@ pub fn dependence_analysis(
         .collect();
     for (i, &a) in accesses.iter().enumerate() {
         for &b in accesses.iter().skip(i + 1) {
-            let (writer, reader, kind) = match (graph.node(a).map(|n| n.op), graph.node(b).map(|n| n.op))
-            {
-                (Some(Op::Store), Some(Op::Load)) => (a, b, DepKind::Flow),
-                (Some(Op::Load), Some(Op::Store)) => (a, b, DepKind::Anti),
-                (Some(Op::Store), Some(Op::Store)) => (a, b, DepKind::Output),
-                _ => continue,
-            };
+            let (writer, reader, kind) =
+                match (graph.node(a).map(|n| n.op), graph.node(b).map(|n| n.op)) {
+                    (Some(Op::Store), Some(Op::Load)) => (a, b, DepKind::Flow),
+                    (Some(Op::Load), Some(Op::Store)) => (a, b, DepKind::Anti),
+                    (Some(Op::Store), Some(Op::Store)) => (a, b, DepKind::Output),
+                    _ => continue,
+                };
             let wa = graph.node(writer).and_then(|n| n.data.first().copied());
             let ra = graph.node(reader).and_then(|n| n.data.first().copied());
             let (wf, rf) = match (wa, ra) {
@@ -419,7 +415,11 @@ pub enum LoopIdiom {
 // CEP:COST O(N * body).
 // CEP:EVIDENCE cargo test -p vortex-passes-loop
 // CEP:ID: JIT-a141
-pub fn recognize_loops(graph: &Graph, ctx: &LoopContext, header: NodeId) -> (Vec<Reduction>, Vec<LoopIdiom>) {
+pub fn recognize_loops(
+    graph: &Graph,
+    ctx: &LoopContext,
+    header: NodeId,
+) -> (Vec<Reduction>, Vec<LoopIdiom>) {
     let mut reductions = Vec::new();
     let members = loop_members(graph, ctx, header);
     for (id, n) in graph.iter() {
@@ -475,9 +475,9 @@ pub fn recognize_loops(graph: &Graph, ctx: &LoopContext, header: NodeId) -> (Vec
     if let Some(iv) = iv {
         if stores.len() == 1 && loads.is_empty() {
             let v = graph.node(stores[0]).and_then(|n| n.data.get(1).copied());
-            let is_const = v.and_then(|v| graph.node(v)).is_some_and(|vn| {
-                matches!(vn.op, Op::ConstInt(_))
-            });
+            let is_const = v
+                .and_then(|v| graph.node(v))
+                .is_some_and(|vn| matches!(vn.op, Op::ConstInt(_)));
             if is_const {
                 idioms.push(LoopIdiom::Memset);
             }

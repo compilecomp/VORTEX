@@ -141,6 +141,15 @@ impl Sse2 {
         }
     }
 
+    /// Emits the prefix, REX, opcode, ModRM, and immediate bytes.
+    // CEP:WHAT Writes the encoded FP instruction bytes to the encoder.
+    // CEP:WHY Prefix order (legacy before REX) is an Intel SDM 2.1
+    //        requirement; wrong order changes instruction meaning.
+    // CEP:STATUS complete
+    // CEP:FAILURE Panics via the encoder on overflow; shapes are fixed.
+    // CEP:ASSUMES The prefix selection pass already normalized 66/2E.
+    // CEP:COST O(1) per instruction.
+    // CEP:EVIDENCE cargo test -p vortex-opt --test fp_x64
     fn emit(self, e: &mut Encoder, single: bool, rex_r: bool, rex_b: bool) {
         let (p0, p1, op) = if single {
             self.single()

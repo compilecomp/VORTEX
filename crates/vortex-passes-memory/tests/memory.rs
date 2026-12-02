@@ -1,3 +1,19 @@
+// CEP:FILE crates/vortex-passes-memory/tests/memory.rs
+// CEP:WHAT End-to-end tests for the memory pass family: Steensgaard and
+//        Andersen alias analyses, flow-sensitive strong updates,
+//        store-to-load forwarding, allocation elimination, GC barriers,
+//        GC tuning, concurrency decisions, unboxing, inline caches, and
+//        trace/SLP/parallelism plans.
+// CEP:WHY Every owned catalogue item needs observable end-to-end
+//        evidence; these tests are the CEP:EVIDENCE for the crate.
+// CEP:CLASS CEP-2
+// CEP:STATUS complete
+// CEP:FAILURE A failing assertion aborts the test binary with the
+//        failing line; no panics are expected from pass code.
+// CEP:ASSUMES Fixtures satisfy the verifier invariants; arm order
+//        follows successor NodeId order.
+// CEP:COST Test-only; runtime cost irrelevant.
+// CEP:EVIDENCE cargo test -p vortex-passes-memory
 //! End-to-end tests for the memory/alias/speculation pass family.
 
 #![forbid(unsafe_code)]
@@ -6,6 +22,14 @@ use vortex_ir::{Builder, NodeId, Op, Type};
 use vortex_passes_memory::*;
 
 // ---- graph fixture: Start, two allocs, store, load on one region ----
+// CEP:WHAT Exercises: alloc store load.
+// CEP:WHY Every owned catalogue item needs observable end-to-end
+//        evidence; this assertion is part of that evidence.
+// CEP:STATUS complete
+// CEP:FAILURE A failing assertion aborts the test binary.
+// CEP:ASSUMES Builder inputs satisfy the verifier invariants.
+// CEP:COST O(6 builder/graph steps).
+// CEP:EVIDENCE cargo test -p vortex-passes-memory
 fn alloc_store_load() -> (Builder, NodeId, NodeId, NodeId, NodeId) {
     let mut b = Builder::new(2);
     b.start(vec![]);
@@ -22,6 +46,14 @@ fn alloc_store_load() -> (Builder, NodeId, NodeId, NodeId, NodeId) {
     (b, a, v, s, l)
 }
 
+// CEP:WHAT Exercises: steensgaard and andersen soundness basics.
+// CEP:WHY Every owned catalogue item needs observable end-to-end
+//        evidence; this assertion is part of that evidence.
+// CEP:STATUS complete
+// CEP:FAILURE A failing assertion aborts the test binary.
+// CEP:ASSUMES Builder inputs satisfy the verifier invariants.
+// CEP:COST O(10 builder/graph steps).
+// CEP:EVIDENCE cargo test -p vortex-passes-memory
 #[test]
 fn steensgaard_and_andersen_soundness_basics() {
     let mut p = PointsToProgram::new();
@@ -45,6 +77,14 @@ fn steensgaard_and_andersen_soundness_basics() {
     assert!(!andersen_may_alias(&an, (LocId(1), None), (LocId(4), None)));
 }
 
+// CEP:WHAT Exercises: andersen field sensitivity is precise and total.
+// CEP:WHY Every owned catalogue item needs observable end-to-end
+//        evidence; this assertion is part of that evidence.
+// CEP:STATUS complete
+// CEP:FAILURE A failing assertion aborts the test binary.
+// CEP:ASSUMES Builder inputs satisfy the verifier invariants.
+// CEP:COST O(9 builder/graph steps).
+// CEP:EVIDENCE cargo test -p vortex-passes-memory
 #[test]
 fn andersen_field_sensitivity_is_precise_and_total() {
     let mut p = PointsToProgram::new();
@@ -77,6 +117,14 @@ fn andersen_field_sensitivity_is_precise_and_total() {
     assert!(!f.truncated);
 }
 
+// CEP:WHAT Exercises: flow sensitive strong updates kill and revive aliases.
+// CEP:WHY Every owned catalogue item needs observable end-to-end
+//        evidence; this assertion is part of that evidence.
+// CEP:STATUS complete
+// CEP:FAILURE A failing assertion aborts the test binary.
+// CEP:ASSUMES Builder inputs satisfy the verifier invariants.
+// CEP:COST O(10 builder/graph steps).
+// CEP:EVIDENCE cargo test -p vortex-passes-memory
 #[test]
 fn flow_sensitive_strong_updates_kill_and_revive_aliases() {
     let mut p = PointsToProgram::new();
@@ -142,6 +190,14 @@ fn modref_projects_callee_effects_through_actuals() {
     assert!(sums[&1].mods.contains(&LocId(9)));
 }
 
+// CEP:WHAT Exercises: graph assign escape and camt hook.
+// CEP:WHY Every owned catalogue item needs observable end-to-end
+//        evidence; this assertion is part of that evidence.
+// CEP:STATUS complete
+// CEP:FAILURE A failing assertion aborts the test binary.
+// CEP:ASSUMES Builder inputs satisfy the verifier invariants.
+// CEP:COST O(9 builder/graph steps).
+// CEP:EVIDENCE cargo test -p vortex-passes-memory
 #[test]
 fn graph_assign_escape_and_camt_hook() {
     let (b, a, v, _s, _l) = alloc_store_load();
@@ -161,6 +217,14 @@ fn graph_assign_escape_and_camt_hook() {
     assert!(camt.may_alias_pairs.contains(&(0, 1)));
 }
 
+// CEP:WHAT Exercises: store to load forwarding promotes and splices.
+// CEP:WHY Every owned catalogue item needs observable end-to-end
+//        evidence; this assertion is part of that evidence.
+// CEP:STATUS complete
+// CEP:FAILURE A failing assertion aborts the test binary.
+// CEP:ASSUMES Builder inputs satisfy the verifier invariants.
+// CEP:COST O(9 builder/graph steps).
+// CEP:EVIDENCE cargo test -p vortex-passes-memory
 #[test]
 fn store_to_load_forwarding_promotes_and_splices() {
     let (mut b, _a, v, _s, l) = alloc_store_load();
@@ -174,6 +238,15 @@ fn store_to_load_forwarding_promotes_and_splices() {
     assert!(ln.state.is_empty());
 }
 
+// CEP:WHAT Exercises: allocation elimination and zero cost lowering.
+// CEP:WHY Every owned catalogue item needs observable end-to-end
+//        evidence; this assertion is part of that evidence.
+// CEP:STATUS complete
+// CEP:FAILURE A failing assertion aborts the test binary.
+// CEP:ASSUMES Builder inputs satisfy the verifier invariants.
+// CEP:COST O(18 builder/graph steps).
+// CEP:ID: JIT-a285
+// CEP:EVIDENCE cargo test -p vortex-passes-memory
 #[test]
 fn allocation_elimination_and_zero_cost_lowering() {
     let (b, a, _v, _s, _l) = alloc_store_load();
@@ -198,6 +271,15 @@ fn allocation_elimination_and_zero_cost_lowering() {
     assert_eq!(g2.node(add).map(|n| n.data.clone()), Some(vec![x, x]));
 }
 
+// CEP:WHAT Exercises: gc barrier cards bitmap and cycles.
+// CEP:WHY Every owned catalogue item needs observable end-to-end
+//        evidence; this assertion is part of that evidence.
+// CEP:STATUS complete
+// CEP:FAILURE A failing assertion aborts the test binary.
+// CEP:ASSUMES Builder inputs satisfy the verifier invariants.
+// CEP:COST O(15 builder/graph steps).
+// CEP:ID: JIT-a286
+// CEP:EVIDENCE cargo test -p vortex-passes-memory
 #[test]
 fn gc_barrier_cards_bitmap_and_cycles() {
     let sites = [
@@ -254,6 +336,15 @@ fn gc_barrier_cards_bitmap_and_cycles() {
     assert_eq!(roots, vec![0]);
 }
 
+// CEP:WHAT Exercises: gc tuning tlab regions oops tm.
+// CEP:WHY Every owned catalogue item needs observable end-to-end
+//        evidence; this assertion is part of that evidence.
+// CEP:STATUS complete
+// CEP:FAILURE A failing assertion aborts the test binary.
+// CEP:ASSUMES Builder inputs satisfy the verifier invariants.
+// CEP:COST O(13 builder/graph steps).
+// CEP:ID: JIT-a287
+// CEP:EVIDENCE cargo test -p vortex-passes-memory
 #[test]
 fn gc_tuning_tlab_regions_oops_tm() {
     let plan = generational_tuning(
@@ -301,6 +392,14 @@ fn gc_tuning_tlab_regions_oops_tm() {
     );
 }
 
+// CEP:WHAT Exercises: concurrency pass family decisions.
+// CEP:WHY Every owned catalogue item needs observable end-to-end
+//        evidence; this assertion is part of that evidence.
+// CEP:STATUS complete
+// CEP:FAILURE A failing assertion aborts the test binary.
+// CEP:ASSUMES Builder inputs satisfy the verifier invariants.
+// CEP:COST O(10 builder/graph steps).
+// CEP:EVIDENCE cargo test -p vortex-passes-memory
 #[test]
 fn concurrency_pass_family_decisions() {
     let sites = [
@@ -384,6 +483,15 @@ fn concurrency_pass_family_decisions() {
     assert_eq!(d[7], ConcurrentDecision::Keep);
 }
 
+// CEP:WHAT Exercises: mem opt decisions and alignment.
+// CEP:WHY Every owned catalogue item needs observable end-to-end
+//        evidence; this assertion is part of that evidence.
+// CEP:STATUS complete
+// CEP:FAILURE A failing assertion aborts the test binary.
+// CEP:ASSUMES Builder inputs satisfy the verifier invariants.
+// CEP:COST O(18 builder/graph steps).
+// CEP:ID: JIT-a288
+// CEP:EVIDENCE cargo test -p vortex-passes-memory
 #[test]
 fn mem_opt_decisions_and_alignment() {
     let mut b = Builder::new(1);
@@ -453,6 +561,15 @@ fn mem_opt_decisions_and_alignment() {
     assert_eq!(sc, SpecCheckDecision::Hoist(7, true));
 }
 
+// CEP:WHAT Exercises: unboxing and object inlining plans.
+// CEP:WHY Every owned catalogue item needs observable end-to-end
+//        evidence; this assertion is part of that evidence.
+// CEP:STATUS complete
+// CEP:FAILURE A failing assertion aborts the test binary.
+// CEP:ASSUMES Builder inputs satisfy the verifier invariants.
+// CEP:COST O(12 builder/graph steps).
+// CEP:ID: JIT-a289
+// CEP:EVIDENCE cargo test -p vortex-passes-memory
 #[test]
 fn unboxing_and_object_inlining_plans() {
     let mut b = Builder::new(2);
@@ -486,6 +603,15 @@ fn unboxing_and_object_inlining_plans() {
     let _ = ld;
 }
 
+// CEP:WHAT Exercises: unboxing plan ignores state chain edges.
+// CEP:WHY Every owned catalogue item needs observable end-to-end
+//        evidence; this assertion is part of that evidence.
+// CEP:STATUS complete
+// CEP:FAILURE A failing assertion aborts the test binary.
+// CEP:ASSUMES Builder inputs satisfy the verifier invariants.
+// CEP:COST O(22 builder/graph steps).
+// CEP:ID: JIT-a290
+// CEP:EVIDENCE cargo test -p vortex-passes-memory
 /// Regression for the unboxing consumer-classification bug: an effectful
 /// allocation is a region state-chain producer, so the next effect on the
 /// chain holds a State edge to it. State edges are chain edges, not value
@@ -551,6 +677,15 @@ fn unboxing_plan_ignores_state_chain_edges() {
     assert_eq!(unboxing_plan(&b2.graph, &facts2, box2), None);
 }
 
+// CEP:WHAT Exercises: jit ic states and speculation.
+// CEP:WHY Every owned catalogue item needs observable end-to-end
+//        evidence; this assertion is part of that evidence.
+// CEP:STATUS complete
+// CEP:FAILURE A failing assertion aborts the test binary.
+// CEP:ASSUMES Builder inputs satisfy the verifier invariants.
+// CEP:COST O(14 builder/graph steps).
+// CEP:ID: JIT-a291
+// CEP:EVIDENCE cargo test -p vortex-passes-memory
 #[test]
 fn jit_ic_states_and_speculation() {
     let (seen, k1) = ic_update(&[], 3);
@@ -571,6 +706,15 @@ fn jit_ic_states_and_speculation() {
     assert_eq!(method_handle_plan(2, 2, true), HandleKind::DirectCall);
 }
 
+// CEP:WHAT Exercises: jit traces slp and parallelism.
+// CEP:WHY Every owned catalogue item needs observable end-to-end
+//        evidence; this assertion is part of that evidence.
+// CEP:STATUS complete
+// CEP:FAILURE A failing assertion aborts the test binary.
+// CEP:ASSUMES Builder inputs satisfy the verifier invariants.
+// CEP:COST O(17 builder/graph steps).
+// CEP:ID: JIT-a292
+// CEP:EVIDENCE cargo test -p vortex-passes-memory
 #[test]
 fn jit_traces_slp_and_parallelism() {
     let traces = trace_plan(&[(0, 9_999), (1, 50_000), (2, 20_000)], 2);
@@ -610,6 +754,14 @@ fn jit_traces_slp_and_parallelism() {
     );
 }
 
+// CEP:WHAT Exercises: hidden classes and modref contexts.
+// CEP:WHY Every owned catalogue item needs observable end-to-end
+//        evidence; this assertion is part of that evidence.
+// CEP:STATUS complete
+// CEP:FAILURE A failing assertion aborts the test binary.
+// CEP:ASSUMES Builder inputs satisfy the verifier invariants.
+// CEP:COST O(8 builder/graph steps).
+// CEP:EVIDENCE cargo test -p vortex-passes-memory
 #[test]
 fn hidden_classes_and_modref_contexts() {
     let edges = [

@@ -203,6 +203,15 @@ fn prev_region_map(graph: &Graph) -> BTreeMap<(u32, usize), NodeId> {
 
 /// Walks the chain backward from the load to the nearest same-region
 /// store, requiring the same address expression and no intervening write.
+// CEP:WHAT Finds the forwarding source of a load along the prev chain.
+// CEP:WHY Store-to-load forwarding is only sound when the address
+//        expression matches and no other write intervenes.
+// CEP:STATUS complete
+// CEP:FAILURE None when the shape does not match; the caller keeps the
+//        load.
+// CEP:ASSUMES prev maps (region, node) to the dominating memory op.
+// CEP:COST O(chain length), bounded by graph size.
+// CEP:EVIDENCE cargo test -p vortex-passes-memory
 fn forward_source(
     graph: &Graph,
     prev: &BTreeMap<(u32, usize), NodeId>,
