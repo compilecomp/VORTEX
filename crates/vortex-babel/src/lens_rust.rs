@@ -181,7 +181,11 @@ impl<'s, T: VomView> VomHandle<'s, T> {
     // CEP:EVIDENCE cargo test -p vortex-babel
     pub fn get_ref(&self) -> VomResult<VomShared<'_, T>> {
         let frozen = self.vom.frozen_at(self.off)?;
-        let held = if frozen { false } else { self.vom.lock_shared(self.off)? };
+        let held = if frozen {
+            false
+        } else {
+            self.vom.lock_shared(self.off)?
+        };
         Ok(VomShared {
             vom: self.vom,
             off: self.off,

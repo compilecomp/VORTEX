@@ -1,10 +1,13 @@
 // CEP:FILE crates/vortex-chronon/src/machine.rs
-// CEP:WHAT The modeled chronon machine: an accumulator machine over NV-1
-//        values whose nondeterministic steps (environment loads, clock
-//        reads, RNG draws, fd reads and writes, allocations, heap stores,
-//        sync grants, GC triggers) run against the live host in record
-//        mode and against the virtual environment in replay mode, keeping
-//        an observable-outcome trace and a decision trace.
+// CEP:WHAT The modeled chronon machine execution core: an accumulator
+//        machine over NV-1 values whose nondeterministic steps
+//        (environment loads, clock reads, RNG draws, fd reads and writes,
+//        allocations, heap stores, sync grants, GC triggers) run against
+//        the live host in record mode and against the virtual environment
+//        in replay mode, keeping an observable-outcome trace and a
+//        decision trace; the boundary types live in outcome.rs and the
+//        replay-serving half (constructor, snapshots, rewind) lives in
+//        machine_replay.rs.
 // CEP:WHY Design 6.3/6.6/6.7: record mode queries the recorder plus the
 //        virtualization layer (capture), replay consumes the recorded
 //        values (serve) and re-enforces the recorded grant order; the
@@ -27,379 +30,46 @@ use std::collections::{BTreeMap, VecDeque};
 
 use vortex_nv1::Value;
 use vortex_runtime::heap::{Heap, Tlab};
-use vortex_runtime::trap::RtResult;
 
 use crate::event::{ClockDomain, EventKind, SourcePos, SyncEdge};
 use crate::log::{block_checksum, LogHeader};
 use crate::recorder::{RecordMode, Recorder};
-use crate::snapshot::QuiescenceSnapshot;
 use crate::undo::UndoLog;
 use crate::virtualize::{
-    clock_instance, le_word, rng_instance, Observed, Resource, UnseenNondeterminism,
-    VirtualEnvironment,
+    clock_instance, le_word, rng_instance, Observed, Resource, VirtualEnvironment,
 };
 
-/// Queue instance folding for environment queries: the key is folded into
-/// the instance so one env resource keeps one queue per queried key.
-// CEP:WHAT Folds (resource, env key) into one queue instance key.
-// CEP:WHY Design 6.7 binds coverage per resource; the key is part of the
-//        resource identity for queueing purposes, mirroring the clock,
-//        RNG, and FFI folders in virtualize.rs.
-// CEP:STATUS complete
-// CEP:FAILURE Cannot fail.
-// CEP:ASSUMES Keys are 32-bit ids.
-// CEP:COST O(1).
-// CEP:EVIDENCE cargo test -p vortex-chronon
-pub fn env_instance(resource: u32, key: u32) -> u64 {
-    (u64::from(resource) << 32) | u64::from(key)
-}
-
-/// One modeled machine step: the complete enumerated set of
-/// nondeterministic and runtime-decision operations the machine can run
-/// (design 6.3 recorder taxonomy, mapped one-to-one onto steps).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Step {
-    /// An environment query (E2 EnvQuery).
-    LoadEnv {
-        /// Environment resource id.
-        resource: u32,
-        /// Dictionary id of the queried key.
-        key: u32,
-    },
-    /// A virtualized clock read (E2 TimeRead).
-    ReadClock {
-        /// Clock resource id.
-        resource: u32,
-        /// Domain of the read.
-        domain: ClockDomain,
-    },
-    /// A draw from an RNG stream (E2 RngDraw).
-    DrawRng {
-        /// RNG resource id.
-        resource: u32,
-        /// Stream within the resource.
-        stream: u32,
-    },
-    /// A file read (E2 FdRead).
-    ReadFd {
-        /// File resource id.
-        resource: u32,
-    },
-    /// A guest-visible write, an ordered external effect (E2 FdWrite).
-    WriteFd {
-        /// File resource id.
-        resource: u32,
-        /// Bytes the guest writes.
-        data: Vec<u8>,
-    },
-    /// An allocation with identity-hash materialization (E2 identity).
-    Alloc {
-        /// Object size in words.
-        words: u32,
-    },
-    /// A heap store through the barrier-fed undo boundary (design 6.5).
-    Store {
-        /// Heap slot offset.
-        slot: usize,
-        /// Word to store.
-        word: u64,
-    },
-    /// A sync-point grant, re-enforced from the edge log at replay (E1).
-    SyncGrant {
-        /// Lock being granted.
-        lock: u32,
-        /// Thread the grant goes to (record side).
-        granted_to: u32,
-    },
-    /// A collector trigger decision (E3 GcTrigger).
-    GcTrigger {
-        /// Trigger cause code.
-        cause: u32,
-    },
-    /// End of the modeled program.
-    Halt,
-}
-
-/// The guest-observable trace of a run (design 6.2 Semantic postcondition).
-///
-/// Semantic replay compares traces with the Decision entries filtered out;
-/// Bit-Exact replay compares the full traces including them.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum ObservableOutcome {
-    /// A value the guest loaded: its word form and its byte form.
-    Observed {
-        /// Word form (little-endian fold of the bytes).
-        word: u64,
-        /// Byte form (environment value, fd content).
-        bytes: Vec<u8>,
-    },
-    /// A guest-visible external write, re-applied at replay.
-    GuestWrite {
-        /// File resource written to.
-        resource: u32,
-        /// Written bytes.
-        bytes: Vec<u8>,
-    },
-    /// A heap store observed at the undo boundary (design 6.5): the slot
-    /// and the written word, reported in both modes.
-    Stored {
-        /// Heap slot that received the word.
-        slot: usize,
-        /// Word written into the slot.
-        word: u64,
-    },
-    /// A sync grant taken; replay reports the recorded grant, not the
-    /// program's (design 6.6 grant-order re-enforcement).
-    Granted {
-        /// Lock that was granted.
-        lock: u32,
-        /// Thread the grant went to.
-        granted_to: u32,
-    },
-    /// A runtime-internal decision (Bit-Exact trace component): the event
-    /// kind tag plus one detail word.
-    Decision {
-        /// Stable event kind tag (see event.rs).
-        tag: u16,
-        /// Detail word (cause, object id, granted thread).
-        detail: u64,
-    },
-    /// The machine halted with the register-zero exit word.
-    Halted {
-        /// Exit word from register zero.
-        exit: u64,
-    },
-}
-
-impl ObservableOutcome {
-    /// The decision component of the outcome, if any (Bit-Exact trace).
-    // CEP:WHAT Extracts (tag, detail) from a Decision outcome.
-    // CEP:WHY The differential checker compares decision traces without
-    //        touching the observable rest of the trace.
-    // CEP:STATUS complete
-    // CEP:FAILURE Cannot fail.
-    // CEP:ASSUMES None.
-    // CEP:COST O(1).
-    // CEP:EVIDENCE cargo test -p vortex-chronon
-    pub fn decision(&self) -> Option<(u16, u64)> {
-        match self {
-            ObservableOutcome::Decision { tag, detail } => Some((*tag, *detail)),
-            _ => None,
-        }
-    }
-}
-
-/// The live environment a recording run observes (design 6.7 capture
-/// side): the host provides values the virtualization layer records.
-#[derive(Debug, Clone, Default)]
-pub struct HostValues {
-    env: BTreeMap<(u32, u32), VecDeque<Vec<u8>>>,
-    clocks: BTreeMap<(u32, ClockDomain), VecDeque<u64>>,
-    rng: BTreeMap<(u32, u32), VecDeque<u64>>,
-    fd: BTreeMap<u32, VecDeque<Vec<u8>>>,
-}
-
-impl HostValues {
-    /// Creates an empty host table.
-    // CEP:WHAT Creates an empty host value table.
-    // CEP:WHY Recording runs start from a clean host.
-    // CEP:STATUS complete
-    // CEP:FAILURE Cannot fail.
-    // CEP:ASSUMES None.
-    // CEP:COST O(1).
-    // CEP:EVIDENCE cargo test -p vortex-chronon
-    pub fn new() -> HostValues {
-        HostValues::default()
-    }
-
-    /// Queues one environment value for (resource, key).
-    // CEP:WHAT Appends one env value to the host table.
-    // CEP:WHY The modeled host serves env queries FIFO like a real
-    //        environment serves successive queries.
-    // CEP:STATUS complete
-    // CEP:FAILURE Cannot fail.
-    // CEP:ASSUMES None.
-    // CEP:COST O(1) amortized.
-    // CEP:EVIDENCE cargo test -p vortex-chronon
-    pub fn push_env(&mut self, resource: u32, key: u32, value: Vec<u8>) {
-        self.env
-            .entry((resource, key))
-            .or_default()
-            .push_back(value);
-    }
-
-    /// Queues one clock tick for (resource, domain).
-    // CEP:WHAT Appends one tick to the host table.
-    // CEP:WHY Each modeled read consumes one recorded tick.
-    // CEP:STATUS complete
-    // CEP:FAILURE Cannot fail.
-    // CEP:ASSUMES None.
-    // CEP:COST O(1) amortized.
-    // CEP:EVIDENCE cargo test -p vortex-chronon
-    pub fn push_clock(&mut self, resource: u32, domain: ClockDomain, ticks: u64) {
-        self.clocks
-            .entry((resource, domain))
-            .or_default()
-            .push_back(ticks);
-    }
-
-    /// Queues RNG draws for (resource, stream) in draw order.
-    // CEP:WHAT Appends draws to the host table.
-    // CEP:WHY The modeled host serves draws in stream order.
-    // CEP:STATUS complete
-    // CEP:FAILURE Cannot fail.
-    // CEP:ASSUMES None.
-    // CEP:COST O(1) amortized per draw.
-    // CEP:EVIDENCE cargo test -p vortex-chronon
-    pub fn push_rng(&mut self, resource: u32, stream: u32, values: &[u64]) {
-        let queue = self.rng.entry((resource, stream)).or_default();
-        queue.extend(values.iter().copied());
-    }
-
-    /// Queues one fd read result for the resource.
-    // CEP:WHAT Appends one read blob to the host table.
-    // CEP:WHY Each modeled read consumes one recorded blob.
-    // CEP:STATUS complete
-    // CEP:FAILURE Cannot fail.
-    // CEP:ASSUMES None.
-    // CEP:COST O(1) amortized.
-    // CEP:EVIDENCE cargo test -p vortex-chronon
-    pub fn push_fd(&mut self, resource: u32, data: Vec<u8>) {
-        self.fd.entry(resource).or_default().push_back(data);
-    }
-
-    fn take_env(&mut self, resource: u32, key: u32) -> Option<Vec<u8>> {
-        self.env
-            .get_mut(&(resource, key))
-            .and_then(VecDeque::pop_front)
-    }
-
-    fn take_clock(&mut self, resource: u32, domain: ClockDomain) -> Option<u64> {
-        self.clocks
-            .get_mut(&(resource, domain))
-            .and_then(VecDeque::pop_front)
-    }
-
-    fn take_rng(&mut self, resource: u32, stream: u32) -> Option<u64> {
-        self.rng
-            .get_mut(&(resource, stream))
-            .and_then(VecDeque::pop_front)
-    }
-
-    fn take_fd(&mut self, resource: u32) -> Option<Vec<u8>> {
-        self.fd.get_mut(&resource).and_then(VecDeque::pop_front)
-    }
-}
-
-/// Which side of the record/replay boundary the machine runs on.
-#[derive(Debug)]
-pub enum RunPhase {
-    /// Record: environment values come from the live host table and are
-    /// captured into the virtual environment and the log.
-    Record(HostValues),
-    /// Replay: environment values are served from the virtual environment
-    /// and grants from the recorded edge log.
-    Replay,
-}
-
-/// Machine failures (typed; recorder failure is deliberately absent).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum MachineError {
-    /// A heap trap from the runtime heap (bad reference, out of memory).
-    Heap(vortex_runtime::trap::Trap),
-    /// Replay consumed more of a resource than was recorded.
-    Unseen(UnseenNondeterminism),
-    /// Record mode queried the host for a value it does not carry.
-    MissingHost {
-        /// Resource the query targeted.
-        resource: u32,
-        /// Key, stream, or site folded slot within the resource.
-        slot: u32,
-    },
-    /// Replay needed a recorded grant and the edge queue was empty.
-    NoGrantRecorded,
-    /// A word failed NV-1 validation at the register boundary.
-    InvalidValue(u64),
-    /// Allocation could not be satisfied from the modeled heap.
-    OutOfWords,
-}
-
-impl core::fmt::Display for MachineError {
-    // CEP:WHAT Renders a machine failure for logs and error chains.
-    // CEP:WHY Operators need the failing step class without a debugger.
-    // CEP:STATUS complete
-    // CEP:FAILURE Writes to the formatter; cannot fail beyond it.
-    // CEP:ASSUMES Formatter accepts UTF-8 (Rust contract).
-    // CEP:COST O(fields).
-    // CEP:EVIDENCE cargo test -p vortex-chronon
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        match self {
-            MachineError::Heap(t) => write!(f, "heap trap: {t}"),
-            MachineError::Unseen(u) => write!(f, "unseen nondeterminism: {u}"),
-            MachineError::MissingHost { resource, slot } => {
-                write!(
-                    f,
-                    "host carries no value for resource {resource} slot {slot}"
-                )
-            }
-            MachineError::NoGrantRecorded => write!(f, "no recorded grant left to re-enforce"),
-            MachineError::InvalidValue(w) => write!(f, "word {w:#x} is not a valid NV-1 value"),
-            MachineError::OutOfWords => write!(f, "allocation exhausted the modeled heap"),
-        }
-    }
-}
-
-impl std::error::Error for MachineError {}
-
-impl From<vortex_runtime::trap::Trap> for MachineError {
-    // CEP:WHAT Converts a runtime Trap into MachineError.
-    // CEP:WHY Heap failures surface through one error type.
-    // CEP:STATUS complete
-    // CEP:FAILURE Cannot fail.
-    // CEP:ASSUMES None.
-    // CEP:COST O(1).
-    // CEP:EVIDENCE cargo test -p vortex-chronon
-    fn from(t: vortex_runtime::trap::Trap) -> MachineError {
-        MachineError::Heap(t)
-    }
-}
-
-impl From<UnseenNondeterminism> for MachineError {
-    // CEP:WHAT Converts an underrun into MachineError.
-    // CEP:WHY Loud underrun (design 6.7) surfaces through one error type.
-    // CEP:STATUS complete
-    // CEP:FAILURE Cannot fail.
-    // CEP:ASSUMES None.
-    // CEP:COST O(1).
-    // CEP:EVIDENCE cargo test -p vortex-chronon
-    fn from(u: UnseenNondeterminism) -> MachineError {
-        MachineError::Unseen(u)
-    }
-}
+// The boundary types live in outcome.rs; they keep their machine::* paths
+// through this re-export so callers stay on the stable surface.
+pub use crate::outcome::{
+    env_instance, HostValues, MachineError, ObservableOutcome, RunPhase, Step,
+};
 
 /// The modeled chronon machine (design 6.6): registers over NV-1 values,
 /// a modeled heap with the barrier-fed undo boundary, the virtual
 /// environment, the recorder (record mode), and the observable and
-/// decision traces.
+/// decision traces. Fields are crate-visible so the replay-serving half
+/// in machine_replay.rs can construct and rewind the same struct without
+/// duplicating it.
 pub struct Machine {
-    thread: u32,
-    phase: RunPhase,
-    env: VirtualEnvironment,
-    grants: VecDeque<SyncEdge>,
-    recorder: Option<Recorder>,
-    undo: UndoLog,
-    heap: Heap,
-    alloc_region: usize,
-    max_regions: usize,
-    region_size: usize,
-    tlab: Option<Tlab>,
-    alloc_count: u64,
-    regs: BTreeMap<u32, Value>,
-    pc: usize,
-    outcomes: Vec<ObservableOutcome>,
-    decisions: Vec<(u16, u64)>,
-    checkpoints: Vec<(usize, usize)>,
-    halted: bool,
+    pub(crate) thread: u32,
+    pub(crate) phase: RunPhase,
+    pub(crate) env: VirtualEnvironment,
+    pub(crate) grants: VecDeque<SyncEdge>,
+    pub(crate) recorder: Option<Recorder>,
+    pub(crate) undo: UndoLog,
+    pub(crate) heap: Heap,
+    pub(crate) alloc_region: usize,
+    pub(crate) max_regions: usize,
+    pub(crate) region_size: usize,
+    pub(crate) tlab: Option<Tlab>,
+    pub(crate) alloc_count: u64,
+    pub(crate) regs: BTreeMap<u32, Value>,
+    pub(crate) pc: usize,
+    pub(crate) outcomes: Vec<ObservableOutcome>,
+    pub(crate) decisions: Vec<(u16, u64)>,
+    pub(crate) checkpoints: Vec<(usize, usize)>,
+    pub(crate) halted: bool,
 }
 
 impl Machine {
@@ -444,49 +114,7 @@ impl Machine {
         }
     }
 
-    /// Creates a replay-mode machine (design 6.7 serve side): environment
-    /// values come from the virtual environment, grants from the recorded
-    /// edge log in order.
-    // CEP:WHAT Builds a replay machine over a prepared environment.
-    // CEP:WHY Replay consumes the log: the session rebuilds the
-    //        environment from decoded events and hands the edge log over.
-    // CEP:STATUS complete
-    // CEP:FAILURE Cannot fail.
-    // CEP:ASSUMES The environment was rebuilt from the log's decoded
-    //        events so queues match the record-time capture order.
-    // CEP:COST O(1).
-    // CEP:EVIDENCE cargo test -p vortex-chronon
-    pub fn new_replay(
-        thread: u32,
-        env: VirtualEnvironment,
-        grants: Vec<SyncEdge>,
-        heap: Heap,
-        max_regions: usize,
-    ) -> Machine {
-        let region_size = Self::model_region_size(&heap);
-        Machine {
-            thread,
-            phase: RunPhase::Replay,
-            env,
-            grants: grants.into(),
-            recorder: None,
-            undo: UndoLog::new(),
-            heap,
-            alloc_region: 0,
-            max_regions,
-            region_size,
-            tlab: None,
-            alloc_count: 0,
-            regs: BTreeMap::new(),
-            pc: 0,
-            outcomes: Vec::new(),
-            decisions: Vec::new(),
-            checkpoints: Vec::new(),
-            halted: false,
-        }
-    }
-
-    fn model_region_size(heap: &Heap) -> usize {
+    pub(crate) fn model_region_size(heap: &Heap) -> usize {
         heap.region_bounds(0).map(|(_, size)| size).unwrap_or(0)
     }
 
@@ -576,44 +204,6 @@ impl Machine {
         &self.checkpoints
     }
 
-    /// Current undo-log length.
-    // CEP:WHAT Reports the undo entry count.
-    // CEP:WHY Snapshots pin their undo length at capture.
-    // CEP:STATUS complete
-    // CEP:FAILURE Cannot fail.
-    // CEP:ASSUMES None.
-    // CEP:COST O(1).
-    // CEP:EVIDENCE cargo test -p vortex-chronon
-    pub fn undo_len(&self) -> usize {
-        self.undo.len()
-    }
-
-    /// Rewinds the undo log to `keep` entries, applying inverses in
-    /// reverse order (design 6.5 backward stepping).
-    // CEP:WHAT Applies undo inverses down to the requested length.
-    // CEP:WHY Backward stepping restores reference state without heap
-    //        re-execution.
-    // CEP:STATUS complete
-    // CEP:FAILURE Heap traps from inverse writes propagate.
-    // CEP:ASSUMES keep is at or below the current length.
-    // CEP:COST O(entries past keep).
-    // CEP:EVIDENCE cargo test -p vortex-chronon
-    pub fn rewind_undo(&mut self, keep: usize) -> RtResult<usize> {
-        self.undo.rewind_to(&mut self.heap, keep)
-    }
-
-    /// Reads a heap slot through the modeled heap (diagnostics and tests).
-    // CEP:WHAT Reads one heap slot.
-    // CEP:WHY Replay checks and tests verify restored heap words.
-    // CEP:STATUS complete
-    // CEP:FAILURE Heap trap for slots outside the arena.
-    // CEP:ASSUMES slot + 8 lies inside the arena.
-    // CEP:COST O(1).
-    // CEP:EVIDENCE cargo test -p vortex-chronon
-    pub fn read_heap_slot(&self, slot: usize) -> RtResult<u64> {
-        self.heap.read_slot(slot)
-    }
-
     /// The mutable recorder, present in record mode only.
     // CEP:WHAT Returns the recorder for the record-side driver.
     // CEP:WHY The facade records quiescence points and notes failures
@@ -641,91 +231,6 @@ impl Machine {
             recorder.finish();
         }
         self.recorder
-    }
-
-    /// Captures a quiescence snapshot of the machine: heap image and
-    /// region cursors from the heap, register file under the machine
-    /// thread (design 6.5 enumerated state; the caller may enrich the
-    /// snapshot with tier, IC, profile, monitor, and deopt state).
-    // CEP:WHAT Captures heap, cursors, and registers into a snapshot.
-    // CEP:WHY Design 6.5: snapshots only at quiescence points; the model
-    //        captures its live state when the driver parks it.
-    // CEP:STATUS complete
-    // CEP:FAILURE Cannot fail.
-    // CEP:ASSUMES Called between steps (all modeled threads parked).
-    // CEP:COST O(resident words + registers).
-    // CEP:EVIDENCE cargo test -p vortex-chronon
-    pub fn capture_snapshot(&self) -> QuiescenceSnapshot {
-        let mut snapshot = QuiescenceSnapshot::capture(&self.heap);
-        // The model carves the whole region into the TLAB at refill, so
-        // the region cursor covers buffer slack; the image keeps the
-        // words below the allocation bump pointer (the resident span).
-        if let Some(tlab) = self.tlab {
-            snapshot.heap_image.retain(|(slot, _)| *slot < tlab.top);
-        }
-        snapshot
-            .registers
-            .insert(self.thread, self.regs.values().copied().collect());
-        snapshot
-    }
-
-    /// Restores the full snapshot: heap image, allocation cursors, and the
-    /// register file (design 6.5 snapshot restore path).
-    // CEP:WHAT Restores heap image, cursors, and registers.
-    // CEP:WHY The coarse restore lands the machine exactly on the
-    //        snapshot state; backward stepping uses the finer undo path
-    //        for the heap and this restore for control state.
-    // CEP:STATUS complete
-    // CEP:FAILURE Heap write failures propagate.
-    // CEP:ASSUMES Region indices match the capture-time heap.
-    // CEP:COST O(image words + regions + registers).
-    // CEP:EVIDENCE cargo test -p vortex-chronon
-    pub fn restore_snapshot(&mut self, snapshot: &QuiescenceSnapshot) -> RtResult<()> {
-        snapshot.restore(&mut self.heap)?;
-        self.restore_control_from(snapshot);
-        Ok(())
-    }
-
-    /// Restores control state from a snapshot at quiescence granularity:
-    /// the register file and the region allocation cursors; the TLAB is
-    /// reset so the next allocation re-carves from the restored cursor.
-    // CEP:WHAT Restores registers, cursors, and resets the TLAB.
-    // CEP:WHY Design 6.5: execution state rewinds at snapshot granularity
-    //        while reference state rewinds through the undo log.
-    // CEP:STATUS complete
-    // CEP:FAILURE Cannot fail.
-    // CEP:ASSUMES The snapshot carries the machine thread's registers.
-    // CEP:COST O(registers + regions).
-    // CEP:EVIDENCE cargo test -p vortex-chronon
-    pub fn restore_control_from(&mut self, snapshot: &QuiescenceSnapshot) {
-        if let Some(words) = snapshot.registers.get(&self.thread) {
-            self.regs = words
-                .iter()
-                .enumerate()
-                .map(|(index, value)| (index as u32, *value))
-                .collect();
-        }
-        for (index, top) in &snapshot.region_tops {
-            self.heap.set_region_top(*index, *top);
-        }
-        self.tlab = None;
-    }
-
-    /// Discards the forward-run traces after a backward step: outcomes,
-    /// decisions, and the halt flag describe the abandoned forward path
-    /// (checkpoints are kept for further backward steps).
-    // CEP:WHAT Clears outcomes, decisions, and the halt flag.
-    // CEP:WHY Backward stepping rewinds for inspection; a later forward
-    //        re-run rebuilds the traces from the rewound state.
-    // CEP:STATUS complete
-    // CEP:FAILURE Cannot fail.
-    // CEP:ASSUMES Called by the backward-stepping path.
-    // CEP:COST O(1).
-    // CEP:EVIDENCE cargo test -p vortex-chronon
-    pub fn rewind_traces(&mut self) {
-        self.outcomes.clear();
-        self.decisions.clear();
-        self.halted = false;
     }
 
     /// Executes one step (design 6.6 step semantics): record mode queries
@@ -790,6 +295,19 @@ impl Machine {
         MachineError::MissingHost { resource, slot }
     }
 
+    /// Loads one environment value: record captures from the host, replay
+    /// serves the recorded bytes (design 6.7 environment coverage).
+    // CEP:WHAT Queries host or virtual environment and folds the value
+    //        into register zero plus the observable trace.
+    // CEP:WHY Design 6.7: the env resource is served FIFO per (resource,
+    //        key); capture mirrors serve with the same instance folding.
+    // CEP:STATUS complete
+    // CEP:FAILURE MachineError::MissingHost in record mode when the host
+    //        queue is empty; Unseen underrun in replay; InvalidValue when
+    //        the word fails NV-1 validation.
+    // CEP:ASSUMES env_instance folds the key into the resource identity.
+    // CEP:COST O(payload).
+    // CEP:EVIDENCE cargo test -p vortex-chronon
     fn step_load_env(
         &mut self,
         resource: u32,
@@ -838,6 +356,18 @@ impl Machine {
         }
     }
 
+    /// Reads one clock tick: record captures from the host, replay serves
+    /// the recorded ticks (design 6.7 clock domain).
+    // CEP:WHAT Queries host or virtual environment and stamps register
+    //        zero with the tick word.
+    // CEP:WHY Design 6.6: time reads return recorded values and advance
+    //        the virtual clock; the domain folds into the instance key.
+    // CEP:STATUS complete
+    // CEP:FAILURE MissingHost in record mode; Unseen underrun in replay;
+    //        InvalidValue at the register boundary.
+    // CEP:ASSUMES clock_instance folds the domain into the instance.
+    // CEP:COST O(1).
+    // CEP:EVIDENCE cargo test -p vortex-chronon
     fn step_read_clock(
         &mut self,
         resource: u32,
@@ -898,6 +428,18 @@ impl Machine {
         }
     }
 
+    /// Draws one RNG value: record captures from the host, replay serves
+    /// the recorded draw (design 6.7 per-stream state).
+    // CEP:WHAT Queries host or virtual environment and stamps register
+    //        zero with the drawn word.
+    // CEP:WHY Design 6.7: RNG coverage is per stream state, served FIFO;
+    //        an over-draw is loud unseen nondeterminism.
+    // CEP:STATUS complete
+    // CEP:FAILURE MissingHost in record mode; Unseen underrun in replay;
+    //        InvalidValue at the register boundary.
+    // CEP:ASSUMES rng_instance folds the stream into the instance.
+    // CEP:COST O(1).
+    // CEP:EVIDENCE cargo test -p vortex-chronon
     fn step_draw_rng(
         &mut self,
         resource: u32,
@@ -950,6 +492,18 @@ impl Machine {
         }
     }
 
+    /// Reads one file blob: record captures from the host, replay serves
+    /// the recorded bytes (design 6.7 per-resource shadow).
+    // CEP:WHAT Queries host or virtual environment and folds the blob
+    //        into register zero plus the observable trace.
+    // CEP:WHY Design 6.7: each fd object carries a recorded-state shadow
+    //        with a read cursor served FIFO.
+    // CEP:STATUS complete
+    // CEP:FAILURE MissingHost in record mode; Unseen underrun in replay;
+    //        InvalidValue at the register boundary.
+    // CEP:ASSUMES The fd instance key is the bare resource id.
+    // CEP:COST O(payload).
+    // CEP:EVIDENCE cargo test -p vortex-chronon
     fn step_read_fd(&mut self, resource: u32, pos: SourcePos) -> Result<(), MachineError> {
         let data = if self.recording() {
             let data = match self.host_fd(resource) {
@@ -1011,6 +565,23 @@ impl Machine {
         });
     }
 
+    /// Allocates through the TLAB path and materializes the identity
+    /// hash: record computes and captures it, replay serves the recorded
+    /// hash for the same allocation sequence number (design 6.3 E2
+    /// identity).
+    // CEP:WHAT Carves the allocation, derives or serves the hash, and
+    //        stamps the decision trace with the object id.
+    // CEP:WHY Design 6.3: the allocation sequence and identity-hash
+    //        materialization order are Bit-Exact prerequisites, so the
+    //        hash must match across modes for the same object id.
+    // CEP:STATUS complete
+    // CEP:FAILURE MachineError::Heap or OutOfWords from the allocation
+    //        path; Unseen underrun in replay when the recorded sequence
+    //        is exhausted.
+    // CEP:ASSUMES Allocation order is deterministic per run, so object
+    //        sequence numbers match across record and replay.
+    // CEP:COST O(1) amortized allocation plus O(payload) stamp.
+    // CEP:EVIDENCE cargo test -p vortex-chronon
     fn step_alloc(&mut self, words: u32, pos: SourcePos) -> Result<(), MachineError> {
         self.alloc_words(words)?;
         self.alloc_count += 1;
@@ -1051,6 +622,19 @@ impl Machine {
         Ok(())
     }
 
+    /// Takes a sync-point grant: record stamps the edge, replay re-enforces
+    /// the recorded grant over the program's own (design 6.6).
+    // CEP:WHAT Records the edge or pops the next recorded grant and
+    //        stamps the Granted outcome plus the decision entry.
+    // CEP:WHY Design 6.6: a thread whose next recorded grant is not its
+    //        own blocks on a replay semaphore; the model reports the
+    //        recorded grant so the traces stay comparable.
+    // CEP:STATUS complete
+    // CEP:FAILURE MachineError::NoGrantRecorded when replay needs a
+    //        recorded grant and the edge queue is empty (loud).
+    // CEP:ASSUMES Edges were recorded in global grant order.
+    // CEP:COST O(1).
+    // CEP:EVIDENCE cargo test -p vortex-chronon
     fn step_sync_grant(
         &mut self,
         lock: u32,
@@ -1077,6 +661,18 @@ impl Machine {
         Ok(())
     }
 
+    /// Stamps a collector trigger decision with the live-word count
+    /// (design 6.6 Bit-Exact decision recording).
+    // CEP:WHAT Records the trigger event and stamps the decision trace
+    //        with the cause.
+    // CEP:WHY Design 6.6: Bit-Exact replay forces collections at the
+    //        recorded triggers, so the trigger decision is logged.
+    // CEP:STATUS complete
+    // CEP:FAILURE Cannot fail; a recorder failure is absorbed here by
+    //        contract (recording stops, the guest continues).
+    // CEP:ASSUMES Region bounds are readable through the modeled heap.
+    // CEP:COST O(regions) for the live-word payload.
+    // CEP:EVIDENCE cargo test -p vortex-chronon
     fn step_gc_trigger(&mut self, cause: u32, pos: SourcePos) {
         let heap_used_words = self.heap_used_words();
         if self.recording() {
@@ -1176,198 +772,5 @@ impl Machine {
             }
             Err(err) => Err(MachineError::Heap(err)),
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::log::LogHeader;
-    use vortex_runtime::heap::{Heap, HeapConfig};
-
-    fn machine_heap() -> (Heap, usize) {
-        let config = HeapConfig::default();
-        let max = config.max_regions;
-        (Heap::new(config), max)
-    }
-
-    fn record_machine() -> Machine {
-        let (heap, max) = machine_heap();
-        let mut host = HostValues::new();
-        host.push_env(1, 2, 7u64.to_le_bytes().to_vec());
-        host.push_clock(3, ClockDomain::Wall, 1_000);
-        host.push_rng(4, 5, &[41, 42]);
-        Machine::new_record(
-            RecordMode::Semantic,
-            LogHeader::default(),
-            1,
-            host,
-            heap,
-            max,
-        )
-    }
-
-    /// Record-mode steps query the host, stamp events, capture into the
-    /// environment, and accumulate the observable trace.
-    #[test]
-    fn record_steps_produce_events_and_outcomes() {
-        let mut machine = record_machine();
-        let pos = SourcePos { function: 1, pc: 0 };
-        machine
-            .step(
-                &Step::LoadEnv {
-                    resource: 1,
-                    key: 2,
-                },
-                pos,
-            )
-            .expect("env step");
-        machine
-            .step(
-                &Step::ReadClock {
-                    resource: 3,
-                    domain: ClockDomain::Wall,
-                },
-                pos,
-            )
-            .expect("clock step");
-        machine
-            .step(
-                &Step::DrawRng {
-                    resource: 4,
-                    stream: 5,
-                },
-                pos,
-            )
-            .expect("rng step");
-        machine.step(&Step::Halt, pos).expect("halt");
-        assert!(machine.is_halted());
-        assert_eq!(machine.pc(), 4);
-        let recorder = machine.into_recorder().expect("recorder");
-        let events = recorder.log().events().expect("events");
-        assert_eq!(events.len(), 3);
-        assert_eq!(events[0].seq, 1);
-        assert_eq!(
-            events[0].kind,
-            EventKind::EnvQuery {
-                resource: 1,
-                key: 2,
-                value: 7u64.to_le_bytes().to_vec()
-            }
-        );
-    }
-
-    /// Replay-mode steps serve recorded values and re-enforce the
-    /// recorded grant order instead of the program's grant.
-    #[test]
-    fn replay_steps_serve_recorded_values() {
-        let (heap, max) = machine_heap();
-        let mut env = VirtualEnvironment::new();
-        env.capture(
-            Resource::Env,
-            env_instance(1, 2),
-            Observed::Bytes(7u64.to_le_bytes().to_vec()),
-        );
-        env.capture(
-            Resource::Clock,
-            clock_instance(3, ClockDomain::Wall),
-            Observed::Word(1_000),
-        );
-        env.capture(Resource::Rng, rng_instance(4, 5), Observed::Word(41));
-        env.capture(Resource::Fd, 6, Observed::Bytes(b"abc".to_vec()));
-        let grants = vec![SyncEdge {
-            thread: 1,
-            seq: 1,
-            lock: 9,
-            granted_to: 2,
-        }];
-        let mut machine = Machine::new_replay(1, env, grants, heap, max);
-        let pos = SourcePos { function: 1, pc: 0 };
-        machine
-            .step(
-                &Step::LoadEnv {
-                    resource: 1,
-                    key: 2,
-                },
-                pos,
-            )
-            .expect("env");
-        machine
-            .step(
-                &Step::DrawRng {
-                    resource: 4,
-                    stream: 5,
-                },
-                pos,
-            )
-            .expect("rng");
-        machine
-            .step(&Step::ReadFd { resource: 6 }, pos)
-            .expect("fd");
-        machine
-            .step(
-                &Step::SyncGrant {
-                    lock: 9,
-                    granted_to: 8,
-                },
-                pos,
-            )
-            .expect("grant");
-        assert_eq!(
-            machine.outcomes()[0],
-            ObservableOutcome::Observed {
-                word: 7,
-                bytes: 7u64.to_le_bytes().to_vec()
-            }
-        );
-        assert_eq!(
-            machine.outcomes()[3],
-            ObservableOutcome::Granted {
-                lock: 9,
-                granted_to: 2
-            }
-        );
-        let err = machine
-            .step(
-                &Step::DrawRng {
-                    resource: 4,
-                    stream: 5,
-                },
-                pos,
-            )
-            .expect_err("the single recorded draw was consumed");
-        assert_eq!(
-            err,
-            MachineError::Unseen(UnseenNondeterminism {
-                resource: Resource::Rng
-            })
-        );
-    }
-
-    /// Heap stores flow through the undo boundary, allocations
-    /// materialize recorded identity hashes, and a rewind restores the
-    /// pre-write word.
-    #[test]
-    fn store_alloc_and_undo_boundary() {
-        let mut machine = record_machine();
-        let pos = SourcePos { function: 1, pc: 0 };
-        let slot = vortex_runtime::heap::ARENA_BASE_RESERVE;
-        machine.step(&Step::Alloc { words: 4 }, pos).expect("alloc");
-        machine
-            .step(&Step::Store { slot, word: 1_234 }, pos)
-            .expect("store");
-        assert_eq!(machine.undo_len(), 1);
-        assert_eq!(machine.decisions().len(), 1);
-        machine
-            .step(&Step::Store { slot, word: 5_678 }, pos)
-            .expect("store 2");
-        assert_eq!(machine.read_heap_slot(slot).expect("read"), 5_678);
-        let applied = machine.rewind_undo(1).expect("rewind");
-        assert_eq!(applied, 1);
-        assert_eq!(machine.undo_len(), 1);
-        assert_eq!(machine.read_heap_slot(slot).expect("read"), 1_234);
-        let snapshot = machine.capture_snapshot();
-        assert!(snapshot.registers.contains_key(&1));
-        assert_eq!(snapshot.heap_words(), 4);
     }
 }

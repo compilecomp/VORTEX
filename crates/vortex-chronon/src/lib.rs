@@ -27,19 +27,25 @@
 // CEP:EVIDENCE cargo test -p vortex-chronon
 //! VORTEX chronon: deterministic execution replay (design 6).
 //!
-//! The modules map onto the design sections: event and log carry the
-//! record format (6.3, 6.4), recorder and virtualize carry the capture
-//! path (6.3, 6.7), undo and snapshot carry time travel (6.5), and
-//! machine and replay carry the replay engine with its two mode
-//! contracts (6.2, 6.6). The facade below runs the record side of the
+//! The modules map onto the design sections: event and event_codec carry
+//! the taxonomy and wire codec, log and log_block carry the record
+//! format and its container (6.3, 6.4), recorder and virtualize carry the
+//! capture path (6.3, 6.7), undo and snapshot carry time travel (6.5),
+//! outcome carries the machine boundary types, and machine plus
+//! machine_replay carry the replay engine with its two mode contracts
+//! (6.2, 6.6). The facade below runs the record side of the
 //! replay-differential harness (6.9).
 
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
 pub mod event;
+pub mod event_codec;
 pub mod log;
+pub mod log_block;
 pub mod machine;
+pub mod machine_replay;
+pub mod outcome;
 pub mod recorder;
 pub mod replay;
 pub mod snapshot;

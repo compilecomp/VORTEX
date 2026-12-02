@@ -92,7 +92,12 @@ impl VomError {
     // CEP:ASSUMES None.
     // CEP:COST O(chain).
     // CEP:EVIDENCE cargo test -p vortex-babel
-    pub fn raise(language: LangId, kind: KindId, payload: Option<VomRef>, chain: Vec<u64>) -> VomError {
+    pub fn raise(
+        language: LangId,
+        kind: KindId,
+        payload: Option<VomRef>,
+        chain: Vec<u64>,
+    ) -> VomError {
         VomError {
             language,
             kind,
@@ -124,7 +129,7 @@ impl VomError {
     // CEP:COST O(chain).
     // CEP:EVIDENCE cargo test -p vortex-babel
     pub fn python(kind: KindId, payload: Option<VomRef>, chain: Vec<u64>) -> VomError {
-        debug_assert!(kind >= KIND_PY_BASE && kind < KIND_JS_BASE);
+        debug_assert!((KIND_PY_BASE..KIND_JS_BASE).contains(&kind));
         VomError::raise(LangId::Python, kind, payload, chain)
     }
 

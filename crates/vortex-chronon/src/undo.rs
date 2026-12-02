@@ -205,6 +205,14 @@ mod tests {
 
     /// record_write appends the pre-write word and applies the write; the
     /// barrier boundary observes PreWrite before the value lands.
+    // CEP:WHAT Records two writes and checks entries plus barrier order.
+    // CEP:WHY Design 6.5: the pre-write word must be appended before the
+    //        write lands so the inverse is always applicable.
+    // CEP:STATUS complete
+    // CEP:FAILURE A failed assert aborts the test binary.
+    // CEP:ASSUMES Region 0 starts at an aligned slot.
+    // CEP:COST O(1).
+    // CEP:EVIDENCE cargo test -p vortex-chronon
     #[test]
     fn record_write_captures_pre_word() {
         let mut heap = small_heap();
@@ -233,6 +241,16 @@ mod tests {
 
     /// rewind_to restores pre-write words in reverse order and truncates
     /// the log to the requested length.
+    // CEP:WHAT Rewinds three writes to one entry and checks the restored
+    //        word and the trailing Rewind boundary event.
+    // CEP:WHY Design 6.5: inverses apply in reverse order, so the last
+    //        write is undone first and the surviving entry stays intact.
+    // CEP:STATUS complete
+    // CEP:FAILURE A failed assert aborts the test binary.
+    // CEP:ASSUMES Region 0 starts at an aligned slot.
+    // CEP:COST O(entries past keep).
+    // CEP:EVIDENCE cargo test -p vortex-chronon
+    // CEP:ID: CHRONON-a36
     #[test]
     fn rewind_applies_inverses_in_reverse_order() {
         let mut heap = small_heap();
@@ -254,6 +272,14 @@ mod tests {
 
     /// Unaligned slots are refused at the barrier boundary and rewinding
     /// below the current length is a no-op.
+    // CEP:WHAT Refuses an unaligned slot and no-ops a long rewind.
+    // CEP:WHY The barrier boundary must not append garbage, and a rewind
+    //        below zero entries must not underflow the log.
+    // CEP:STATUS complete
+    // CEP:FAILURE A failed assert aborts the test binary.
+    // CEP:ASSUMES None.
+    // CEP:COST O(1).
+    // CEP:EVIDENCE cargo test -p vortex-chronon
     #[test]
     fn unaligned_slot_refused_and_noop_rewind() {
         let mut heap = small_heap();

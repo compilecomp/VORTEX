@@ -183,5 +183,15 @@
     "domain": "BABEL",
     "function": "stamp_object",
     "path": "crates/vortex-babel/tests/babel.rs"
+  },
+  "BABEL-a39": {
+    "domain": "BABEL",
+    "function": "strings::wtf8_to_utf16",
+    "path": "crates/vortex-babel/src/strings.rs"
+  },
+  "BABEL-a40": {
+    "domain": "BABEL",
+    "function": "Vom::string_bytes",
+    "path": "crates/vortex-babel/src/vom.rs"
   }
 }

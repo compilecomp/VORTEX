@@ -99,7 +99,11 @@ impl PropertyTable {
     //        token to its object's current offset.
     // CEP:COST O(|entries|).
     // CEP:EVIDENCE cargo test -p vortex-babel
-    pub(crate) fn prune(&mut self, survivors: &HashMap<u64, u64>, lookup: &dyn Fn(u64) -> Option<u64>) {
+    pub(crate) fn prune(
+        &mut self,
+        survivors: &HashMap<u64, u64>,
+        lookup: &dyn Fn(u64) -> Option<u64>,
+    ) {
         let dead: Vec<u64> = self
             .entries
             .keys()

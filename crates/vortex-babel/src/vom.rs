@@ -19,7 +19,9 @@
 //! VOM object model (design 6.3): descriptors, allocation, field slots,
 //! per-lens key stores, small-int cache, and the Python None singleton.
 
-use crate::error::{VomError, VomResult, KIND_BAD_REFERENCE, KIND_FROZEN_WRITE, KIND_OUT_OF_MEMORY};
+use crate::error::{
+    VomError, VomResult, KIND_BAD_REFERENCE, KIND_FROZEN_WRITE, KIND_OUT_OF_MEMORY,
+};
 use crate::exposure::ExposureTable;
 use crate::identity::IdentityTable;
 use crate::keystore::PropertyTable;
@@ -27,10 +29,10 @@ use crate::lens_js::{InlineCache, Shape};
 use crate::monitor::{acquire_exclusive, acquire_shared, release_monitor, FatMonitor};
 use crate::roots::{FinalizerRegistry, ForeignRootTable, WeakEntry};
 use crate::strings::{STR_FLAG_ASCII, STR_FLAG_LONE_SURROGATES, STR_FLAG_UTF16_REPRESENTABLE};
-use vortex_nv1::Value;
-use vortex_runtime::heap::{Heap, Tlab, HEADER_SIZE};
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
+use vortex_nv1::Value;
+use vortex_runtime::heap::{Heap, Tlab, HEADER_SIZE};
 
 /// VOM reference: an NV-1 value word in the heap-reference category.
 pub type VomRef = Value;
@@ -244,13 +246,22 @@ impl Vom {
         layout_version: u32,
     ) -> DescriptorId {
         let mut descs = self.descriptors.borrow_mut();
-        if let Some(i) = descs
-            .iter()
-            .position(|d| *d == TypeDescriptor { lang, kind, lang_flags, layout_version })
-        {
+        if let Some(i) = descs.iter().position(|d| {
+            *d == TypeDescriptor {
+                lang,
+                kind,
+                lang_flags,
+                layout_version,
+            }
+        }) {
             return i as DescriptorId;
         }
-        descs.push(TypeDescriptor { lang, kind, lang_flags, layout_version });
+        descs.push(TypeDescriptor {
+            lang,
+            kind,
+            lang_flags,
+            layout_version,
+        });
         (descs.len() - 1) as DescriptorId
     }
 
@@ -318,7 +329,12 @@ impl Vom {
     // CEP:COST O(1) amortized.
     // CEP:EVIDENCE cargo test -p vortex-babel
     fn raw_alloc(&self, size: usize) -> VomResult<u64> {
-        if let Some(off) = self.tlab.borrow_mut().as_mut().and_then(|t| t.try_allocate(size)) {
+        if let Some(off) = self
+            .tlab
+            .borrow_mut()
+            .as_mut()
+            .and_then(|t| t.try_allocate(size))
+        {
             return Ok(off as u64);
         }
         let region = self
@@ -433,6 +449,7 @@ impl Vom {
     // CEP:ASSUMES None.
     // CEP:COST O(words).
     // CEP:EVIDENCE cargo test -p vortex-babel
+    // CEP:ID: BABEL-a40
     pub fn string_bytes(&self, r: VomRef) -> VomResult<(Vec<u8>, u32)> {
         let desc = self.descriptor_of(r)?;
         if desc.kind != ObjKind::StringObj {
@@ -463,7 +480,7 @@ impl Vom {
             }
         }
         let _ = size;
-        Ok((bytes, flags as u32))
+        Ok((bytes, flags))
     }
 
     /// Reads one field slot of an object (dynamic-lens read path; no lock;

@@ -847,47 +847,47 @@
   "CAMT-a31": {
     "domain": "CAMT",
     "function": "neg_unproven_widening_refused",
-    "path": "crates/vortex-camt/tests/camt.rs"
+    "path": "crates/vortex-camt/tests/camt_negatives.rs"
   },
   "CAMT-a32": {
     "domain": "CAMT",
     "function": "neg_interior_mask_without_fault_suppress_refused",
-    "path": "crates/vortex-camt/tests/camt.rs"
+    "path": "crates/vortex-camt/tests/camt_negatives.rs"
   },
   "CAMT-a33": {
     "domain": "CAMT",
     "function": "neg_reference_elements_refused",
-    "path": "crates/vortex-camt/tests/camt.rs"
+    "path": "crates/vortex-camt/tests/camt_negatives.rs"
   },
   "CAMT-a34": {
     "domain": "CAMT",
     "function": "neg_pinned_memory_refused",
-    "path": "crates/vortex-camt/tests/camt.rs"
+    "path": "crates/vortex-camt/tests/camt_negatives.rs"
   },
   "CAMT-a35": {
     "domain": "CAMT",
     "function": "neg_unsafe_reorder_refused",
-    "path": "crates/vortex-camt/tests/camt.rs"
+    "path": "crates/vortex-camt/tests/camt_negatives.rs"
   },
   "CAMT-a36": {
     "domain": "CAMT",
     "function": "neg_budget_overrun_disables",
-    "path": "crates/vortex-camt/tests/camt.rs"
+    "path": "crates/vortex-camt/tests/camt_negatives.rs"
   },
   "CAMT-a37": {
     "domain": "CAMT",
     "function": "neg_pinned_layout_never_transformed",
-    "path": "crates/vortex-camt/tests/camt.rs"
+    "path": "crates/vortex-camt/tests/camt_negatives.rs"
   },
   "CAMT-a38": {
     "domain": "CAMT",
     "function": "run_camt_pipeline_aggregates",
-    "path": "crates/vortex-camt/tests/camt.rs"
+    "path": "crates/vortex-camt/tests/camt_pipeline.rs"
   },
   "CAMT-a39": {
     "domain": "CAMT",
     "function": "dslo_transformations_static_contract",
-    "path": "crates/vortex-camt/tests/camt.rs"
+    "path": "crates/vortex-camt/tests/camt_pipeline.rs"
   },
   "DUALIS-a01": {
     "domain": "DUALIS",
@@ -1432,22 +1432,22 @@
   "PHOENIX-a17": {
     "domain": "PHOENIX",
     "function": "negative_drain_refusal_and_serialization",
-    "path": "crates/vortex-phoenix/tests/phoenix.rs"
+    "path": "crates/vortex-phoenix/tests/phoenix_negative.rs"
   },
   "PHOENIX-a18": {
     "domain": "PHOENIX",
     "function": "negative_static_validation_aborts",
-    "path": "crates/vortex-phoenix/tests/phoenix.rs"
+    "path": "crates/vortex-phoenix/tests/phoenix_negative.rs"
   },
   "PHOENIX-a19": {
     "domain": "PHOENIX",
     "function": "negative_stub_emission_refusals",
-    "path": "crates/vortex-phoenix/tests/phoenix.rs"
+    "path": "crates/vortex-phoenix/tests/phoenix_negative.rs"
   },
   "PHOENIX-a20": {
     "domain": "PHOENIX",
     "function": "negative_certificate_mismatch_refuses_reentry",
-    "path": "crates/vortex-phoenix/tests/phoenix.rs"
+    "path": "crates/vortex-phoenix/tests/phoenix_negative.rs"
   },
   "PHOENIX-a21": {
     "domain": "PHOENIX",
@@ -1643,5 +1643,815 @@
     "domain": "IR",
     "function": "violations_reject",
     "path": "crates/vortex-ugb/src/redefine.rs"
+  },
+  "AEGIS-a28": {
+    "domain": "AEGIS",
+    "function": "candidates_exclude_non_builtin_and_tainted",
+    "path": "crates/vortex-aegis/src/checks.rs"
+  },
+  "AEGIS-a29": {
+    "domain": "AEGIS",
+    "function": "apply_speculative",
+    "path": "crates/vortex-aegis/src/eliminate.rs"
+  },
+  "AEGIS-a30": {
+    "domain": "AEGIS",
+    "function": "rederive_capability",
+    "path": "crates/vortex-aegis/src/ledger.rs"
+  },
+  "AEGIS-a31": {
+    "domain": "AEGIS",
+    "function": "ledger_text_and_scope",
+    "path": "crates/vortex-aegis/src/ledger.rs"
+  },
+  "AEGIS-a32": {
+    "domain": "AEGIS",
+    "function": "proven_bounds",
+    "path": "crates/vortex-aegis/src/solve.rs"
+  },
+  "BABEL-a01": {
+    "domain": "BABEL",
+    "function": "Vom::new",
+    "path": "crates/vortex-babel/src/vom.rs"
+  },
+  "BABEL-a02": {
+    "domain": "BABEL",
+    "function": "Vom::intern_descriptor",
+    "path": "crates/vortex-babel/src/vom.rs"
+  },
+  "BABEL-a03": {
+    "domain": "BABEL",
+    "function": "Vom::alloc_object",
+    "path": "crates/vortex-babel/src/vom.rs"
+  },
+  "BABEL-a04": {
+    "domain": "BABEL",
+    "function": "Vom::alloc_string",
+    "path": "crates/vortex-babel/src/vom.rs"
+  },
+  "BABEL-a05": {
+    "domain": "BABEL",
+    "function": "inv1_header_neutrality_side_tables",
+    "path": "crates/vortex-babel/tests/babel.rs"
+  },
+  "BABEL-a06": {
+    "domain": "BABEL",
+    "function": "Vom::set_field",
+    "path": "crates/vortex-babel/src/vom.rs"
+  },
+  "BABEL-a07": {
+    "domain": "BABEL",
+    "function": "IdentityTable::identity_of",
+    "path": "crates/vortex-babel/src/identity.rs"
+  },
+  "BABEL-a08": {
+    "domain": "BABEL",
+    "function": "monitor::acquire_shared",
+    "path": "crates/vortex-babel/src/monitor.rs"
+  },
+  "BABEL-a09": {
+    "domain": "BABEL",
+    "function": "monitor::acquire_exclusive",
+    "path": "crates/vortex-babel/src/monitor.rs"
+  },
+  "BABEL-a10": {
+    "domain": "BABEL",
+    "function": "monitor::release_monitor",
+    "path": "crates/vortex-babel/src/monitor.rs"
+  },
+  "BABEL-a11": {
+    "domain": "BABEL",
+    "function": "strings::wtf8_from_utf16",
+    "path": "crates/vortex-babel/src/strings.rs"
+  },
+  "BABEL-a12": {
+    "domain": "BABEL",
+    "function": "Vom::expose",
+    "path": "crates/vortex-babel/src/exposure.rs"
+  },
+  "BABEL-a13": {
+    "domain": "BABEL",
+    "function": "Vom::cross",
+    "path": "crates/vortex-babel/src/exposure.rs"
+  },
+  "BABEL-a14": {
+    "domain": "BABEL",
+    "function": "Vom::revoke_exposure",
+    "path": "crates/vortex-babel/src/exposure.rs"
+  },
+  "BABEL-a15": {
+    "domain": "BABEL",
+    "function": "ForeignRootTable::register",
+    "path": "crates/vortex-babel/src/roots.rs"
+  },
+  "BABEL-a16": {
+    "domain": "BABEL",
+    "function": "Vom::weak_ref",
+    "path": "crates/vortex-babel/src/roots.rs"
+  },
+  "BABEL-a17": {
+    "domain": "BABEL",
+    "function": "Vom::weak_get",
+    "path": "crates/vortex-babel/src/roots.rs"
+  },
+  "BABEL-a18": {
+    "domain": "BABEL",
+    "function": "FinalizerRegistry::run_dead",
+    "path": "crates/vortex-babel/src/roots.rs"
+  },
+  "BABEL-a19": {
+    "domain": "BABEL",
+    "function": "Vom::collect",
+    "path": "crates/vortex-babel/src/roots.rs"
+  },
+  "BABEL-a20": {
+    "domain": "BABEL",
+    "function": "Vom::add_context",
+    "path": "crates/vortex-babel/src/calls.rs"
+  },
+  "BABEL-a21": {
+    "domain": "BABEL",
+    "function": "Vom::interop_call",
+    "path": "crates/vortex-babel/src/calls.rs"
+  },
+  "BABEL-a22": {
+    "domain": "BABEL",
+    "function": "PyLens::py_int",
+    "path": "crates/vortex-babel/src/lens_python.rs"
+  },
+  "BABEL-a23": {
+    "domain": "BABEL",
+    "function": "PyLens::dict_set",
+    "path": "crates/vortex-babel/src/lens_python.rs"
+  },
+  "BABEL-a24": {
+    "domain": "BABEL",
+    "function": "PyIter::next",
+    "path": "crates/vortex-babel/src/lens_python.rs"
+  },
+  "BABEL-a25": {
+    "domain": "BABEL",
+    "function": "PyLens::getattr",
+    "path": "crates/vortex-babel/src/lens_python.rs"
+  },
+  "BABEL-a27": {
+    "domain": "BABEL",
+    "function": "JsLens::define_shape",
+    "path": "crates/vortex-babel/src/lens_js.rs"
+  },
+  "BABEL-a28": {
+    "domain": "BABEL",
+    "function": "JsLens::get_prop",
+    "path": "crates/vortex-babel/src/lens_js.rs"
+  },
+  "BABEL-a29": {
+    "domain": "BABEL",
+    "function": "JsLens::set_prop",
+    "path": "crates/vortex-babel/src/lens_js.rs"
+  },
+  "BABEL-a30": {
+    "domain": "BABEL",
+    "function": "JsLens::js_number",
+    "path": "crates/vortex-babel/src/lens_js.rs"
+  },
+  "BABEL-a31": {
+    "domain": "BABEL",
+    "function": "inv2_lens_fidelity_python_and_js",
+    "path": "crates/vortex-babel/tests/babel.rs"
+  },
+  "BABEL-a32": {
+    "domain": "BABEL",
+    "function": "inv3_crossing_gating_capabilities",
+    "path": "crates/vortex-babel/tests/babel.rs"
+  },
+  "BABEL-a33": {
+    "domain": "BABEL",
+    "function": "inv4_rooting_totality_and_weak_finalizer",
+    "path": "crates/vortex-babel/tests/babel.rs"
+  },
+  "BABEL-a34": {
+    "domain": "BABEL",
+    "function": "inv5_token_identity_across_evacuation",
+    "path": "crates/vortex-babel/tests/babel.rs"
+  },
+  "BABEL-a35": {
+    "domain": "BABEL",
+    "function": "inv6_error_unification",
+    "path": "crates/vortex-babel/tests/babel.rs"
+  },
+  "BABEL-a36": {
+    "domain": "BABEL",
+    "function": "negative_frozen_write_and_monitor_contention",
+    "path": "crates/vortex-babel/tests/babel.rs"
+  },
+  "BABEL-a37": {
+    "domain": "BABEL",
+    "function": "negative_bad_refs_iteration_and_js_exhaustion",
+    "path": "crates/vortex-babel/tests/babel.rs"
+  },
+  "BABEL-a38": {
+    "domain": "BABEL",
+    "function": "stamp_object",
+    "path": "crates/vortex-babel/tests/babel.rs"
+  },
+  "CHRONON-a01": {
+    "domain": "CHRONON",
+    "function": "encode_event",
+    "path": "crates/vortex-chronon/src/event_codec.rs"
+  },
+  "CHRONON-a02": {
+    "domain": "CHRONON",
+    "function": "decode_event",
+    "path": "crates/vortex-chronon/src/event_codec.rs"
+  },
+  "CHRONON-a03": {
+    "domain": "CHRONON",
+    "function": "intern",
+    "path": "crates/vortex-chronon/src/log.rs"
+  },
+  "CHRONON-a04": {
+    "domain": "CHRONON",
+    "function": "append_event",
+    "path": "crates/vortex-chronon/src/log.rs"
+  },
+  "CHRONON-a05": {
+    "domain": "CHRONON",
+    "function": "finish",
+    "path": "crates/vortex-chronon/src/log.rs"
+  },
+  "CHRONON-a06": {
+    "domain": "CHRONON",
+    "function": "from_bytes",
+    "path": "crates/vortex-chronon/src/log_block.rs"
+  },
+  "CHRONON-a07": {
+    "domain": "CHRONON",
+    "function": "events",
+    "path": "crates/vortex-chronon/src/log.rs"
+  },
+  "CHRONON-a08": {
+    "domain": "CHRONON",
+    "function": "record_event",
+    "path": "crates/vortex-chronon/src/recorder.rs"
+  },
+  "CHRONON-a09": {
+    "domain": "CHRONON",
+    "function": "record_sync_edge",
+    "path": "crates/vortex-chronon/src/recorder.rs"
+  },
+  "CHRONON-a10": {
+    "domain": "CHRONON",
+    "function": "note_failure",
+    "path": "crates/vortex-chronon/src/recorder.rs"
+  },
+  "CHRONON-a11": {
+    "domain": "CHRONON",
+    "function": "capture",
+    "path": "crates/vortex-chronon/src/virtualize.rs"
+  },
+  "CHRONON-a12": {
+    "domain": "CHRONON",
+    "function": "serve",
+    "path": "crates/vortex-chronon/src/virtualize.rs"
+  },
+  "CHRONON-a13": {
+    "domain": "CHRONON",
+    "function": "build_environment",
+    "path": "crates/vortex-chronon/src/replay.rs"
+  },
+  "CHRONON-a14": {
+    "domain": "CHRONON",
+    "function": "new",
+    "path": "crates/vortex-chronon/src/replay.rs"
+  },
+  "CHRONON-a15": {
+    "domain": "CHRONON",
+    "function": "run_forward",
+    "path": "crates/vortex-chronon/src/replay.rs"
+  },
+  "CHRONON-a16": {
+    "domain": "CHRONON",
+    "function": "step_backward",
+    "path": "crates/vortex-chronon/src/replay.rs"
+  },
+  "CHRONON-a17": {
+    "domain": "CHRONON",
+    "function": "differential_check",
+    "path": "crates/vortex-chronon/src/replay.rs"
+  },
+  "CHRONON-a18": {
+    "domain": "CHRONON",
+    "function": "record_run",
+    "path": "crates/vortex-chronon/src/lib.rs"
+  },
+  "CHRONON-a19": {
+    "domain": "CHRONON",
+    "function": "record_then_forward_replay_both_modes",
+    "path": "crates/vortex-chronon/tests/chronon.rs"
+  },
+  "CHRONON-a20": {
+    "domain": "CHRONON",
+    "function": "step_backward_lands_on_earlier_snapshot",
+    "path": "crates/vortex-chronon/tests/chronon.rs"
+  },
+  "CHRONON-a21": {
+    "domain": "CHRONON",
+    "function": "log_negatives_bad_magic_and_corrupt_block",
+    "path": "crates/vortex-chronon/tests/chronon.rs"
+  },
+  "CHRONON-a22": {
+    "domain": "CHRONON",
+    "function": "unknown_kind_tag_refused",
+    "path": "crates/vortex-chronon/tests/chronon.rs"
+  },
+  "CHRONON-a23": {
+    "domain": "CHRONON",
+    "function": "truncated_log_refused_by_session",
+    "path": "crates/vortex-chronon/tests/chronon.rs"
+  },
+  "CHRONON-a24": {
+    "domain": "CHRONON",
+    "function": "unseen_nondeterminism_stops_replay",
+    "path": "crates/vortex-chronon/tests/chronon.rs"
+  },
+  "CHRONON-a25": {
+    "domain": "CHRONON",
+    "function": "step",
+    "path": "crates/vortex-chronon/src/machine.rs"
+  },
+  "DICE-a01": {
+    "domain": "DICE",
+    "function": "opcode_key",
+    "path": "crates/vortex-dice/src/model.rs"
+  },
+  "DICE-a02": {
+    "domain": "DICE",
+    "function": "build",
+    "path": "crates/vortex-dice/src/model.rs"
+  },
+  "DICE-a03": {
+    "domain": "DICE",
+    "function": "visible_nodes",
+    "path": "crates/vortex-dice/src/version.rs"
+  },
+  "DICE-a04": {
+    "domain": "DICE",
+    "function": "persist",
+    "path": "crates/vortex-dice/src/version.rs"
+  },
+  "DICE-a05": {
+    "domain": "DICE",
+    "function": "intern_pure",
+    "path": "crates/vortex-dice/src/store.rs"
+  },
+  "DICE-a06": {
+    "domain": "DICE",
+    "function": "intern_identity",
+    "path": "crates/vortex-dice/src/store.rs"
+  },
+  "DICE-a07": {
+    "domain": "DICE",
+    "function": "kill",
+    "path": "crates/vortex-dice/src/store.rs"
+  },
+  "DICE-a08": {
+    "domain": "DICE",
+    "function": "apply_reparse",
+    "path": "crates/vortex-dice/src/store.rs"
+  },
+  "DICE-a09": {
+    "domain": "DICE",
+    "function": "respine",
+    "path": "crates/vortex-dice/src/version.rs"
+  },
+  "DICE-a10": {
+    "domain": "DICE",
+    "function": "commit_version",
+    "path": "crates/vortex-dice/src/version.rs"
+  },
+  "DICE-a11": {
+    "domain": "DICE",
+    "function": "phoenix_release",
+    "path": "crates/vortex-dice/src/version.rs"
+  },
+  "DICE-a12": {
+    "domain": "DICE",
+    "function": "prune",
+    "path": "crates/vortex-dice/src/version.rs"
+  },
+  "DICE-a13": {
+    "domain": "DICE",
+    "function": "note_edges",
+    "path": "crates/vortex-dice/src/store.rs"
+  },
+  "DICE-a14": {
+    "domain": "DICE",
+    "function": "compute",
+    "path": "crates/vortex-dice/src/delta.rs"
+  },
+  "DICE-a15": {
+    "domain": "DICE",
+    "function": "compute_node_delta",
+    "path": "crates/vortex-dice/src/delta.rs"
+  },
+  "DICE-a16": {
+    "domain": "DICE",
+    "function": "engage",
+    "path": "crates/vortex-dice/src/gate.rs"
+  },
+  "DICE-a17": {
+    "domain": "DICE",
+    "function": "at_event_time",
+    "path": "crates/vortex-dice/src/gate.rs"
+  },
+  "DICE-a18": {
+    "domain": "DICE",
+    "function": "type_key_into",
+    "path": "crates/vortex-dice/src/model.rs"
+  },
+  "DICE-a19": {
+    "domain": "DICE",
+    "function": "rewire_identity_data",
+    "path": "crates/vortex-dice/src/store.rs"
+  },
+  "DICE-a20": {
+    "domain": "DICE",
+    "function": "register_pass",
+    "path": "crates/vortex-dice/src/depgraph.rs"
+  },
+  "DICE-a21": {
+    "domain": "DICE",
+    "function": "audit_totality",
+    "path": "crates/vortex-dice/src/depgraph.rs"
+  },
+  "DICE-a22": {
+    "domain": "DICE",
+    "function": "register_query",
+    "path": "crates/vortex-dice/src/depgraph.rs"
+  },
+  "DICE-a23": {
+    "domain": "DICE",
+    "function": "run_full",
+    "path": "crates/vortex-dice/src/depgraph.rs"
+  },
+  "DICE-a24": {
+    "domain": "DICE",
+    "function": "reopt",
+    "path": "crates/vortex-dice/src/depgraph.rs"
+  },
+  "DICE-a25": {
+    "domain": "DICE",
+    "function": "compute_red_set",
+    "path": "crates/vortex-dice/src/depgraph.rs"
+  },
+  "DICE-a26": {
+    "domain": "DICE",
+    "function": "topo_order",
+    "path": "crates/vortex-dice/src/depgraph.rs"
+  },
+  "DICE-a27": {
+    "domain": "DICE",
+    "function": "versioned_inputs",
+    "path": "crates/vortex-dice/src/depgraph.rs"
+  },
+  "DICE-a28": {
+    "domain": "DICE",
+    "function": "derive_full",
+    "path": "crates/vortex-dice/src/gvn_inc.rs"
+  },
+  "DICE-a29": {
+    "domain": "DICE",
+    "function": "revalidate_users",
+    "path": "crates/vortex-dice/src/gvn_inc.rs"
+  },
+  "DICE-a30": {
+    "domain": "DICE",
+    "function": "rederive_phi_classes",
+    "path": "crates/vortex-dice/src/gvn_inc.rs"
+  },
+  "DICE-a31": {
+    "domain": "DICE",
+    "function": "sweep_red_loops",
+    "path": "crates/vortex-dice/src/licm_inc.rs"
+  },
+  "DICE-a32": {
+    "domain": "DICE",
+    "function": "rederive_loop",
+    "path": "crates/vortex-dice/src/licm_inc.rs"
+  },
+  "DICE-a33": {
+    "domain": "DICE",
+    "function": "digest_subtree_eval",
+    "path": "crates/vortex-dice/src/differential.rs"
+  },
+  "DICE-a34": {
+    "domain": "DICE",
+    "function": "project_visible",
+    "path": "crates/vortex-dice/src/differential.rs"
+  },
+  "DICE-a35": {
+    "domain": "DICE",
+    "function": "fingerprint",
+    "path": "crates/vortex-dice/src/differential.rs"
+  },
+  "DICE-a36": {
+    "domain": "DICE",
+    "function": "oracle_gvn_digest",
+    "path": "crates/vortex-dice/src/differential.rs"
+  },
+  "DICE-a37": {
+    "domain": "DICE",
+    "function": "build_scenario_graph",
+    "path": "crates/vortex-dice/src/differential.rs"
+  },
+  "DICE-a38": {
+    "domain": "DICE",
+    "function": "run_differential",
+    "path": "crates/vortex-dice/src/differential.rs"
+  },
+  "DICE-a39": {
+    "domain": "DICE",
+    "function": "run_scenario",
+    "path": "crates/vortex-dice/src/differential.rs"
+  },
+  "DICE-a40": {
+    "domain": "DICE",
+    "function": "persist_function",
+    "path": "crates/vortex-dice/src/lib.rs"
+  },
+  "DICE-a41": {
+    "domain": "DICE",
+    "function": "apply_redefinition",
+    "path": "crates/vortex-dice/src/lib.rs"
+  },
+  "DICE-a42": {
+    "domain": "DICE",
+    "function": "inv1_differential_equivalence",
+    "path": "crates/vortex-dice/tests/dice.rs"
+  },
+  "DICE-a43": {
+    "domain": "DICE",
+    "function": "inv2_tracked_read_reuse_green",
+    "path": "crates/vortex-dice/tests/dice.rs"
+  },
+  "DICE-a44": {
+    "domain": "DICE",
+    "function": "inv2_poisoned_read_negative",
+    "path": "crates/vortex-dice/tests/dice.rs"
+  },
+  "DICE-a45": {
+    "domain": "DICE",
+    "function": "inv3_sharing_bound",
+    "path": "crates/vortex-dice/tests/dice.rs"
+  },
+  "DICE-a46": {
+    "domain": "DICE",
+    "function": "inv4_pinning_and_prune_blocked",
+    "path": "crates/vortex-dice/tests/dice.rs"
+  },
+  "DICE-a47": {
+    "domain": "DICE",
+    "function": "inv5_delta_totality_and_mismatch",
+    "path": "crates/vortex-dice/tests/dice.rs"
+  },
+  "DICE-a48": {
+    "domain": "DICE",
+    "function": "inv6_overhead_cap",
+    "path": "crates/vortex-dice/tests/dice.rs"
+  },
+  "DICE-a49": {
+    "domain": "DICE",
+    "function": "inv7_session_determinism",
+    "path": "crates/vortex-dice/tests/dice.rs"
+  },
+  "DICE-a50": {
+    "domain": "DICE",
+    "function": "persist_validation_and_unanchored_refusal",
+    "path": "crates/vortex-dice/tests/dice.rs"
+  },
+  "DICE-a51": {
+    "domain": "DICE",
+    "function": "respine_identity_self_map_refresh",
+    "path": "crates/vortex-dice/tests/dice.rs"
+  },
+  "DICE-a52": {
+    "domain": "DICE",
+    "function": "registry_licm_gvn_fact_derivation",
+    "path": "crates/vortex-dice/tests/dice.rs"
+  },
+  "DICE-a53": {
+    "domain": "DICE",
+    "function": "query_digests",
+    "path": "crates/vortex-dice/src/differential.rs"
+  },
+  "BABEL-a39": {
+    "domain": "BABEL",
+    "function": "strings::wtf8_to_utf16",
+    "path": "crates/vortex-babel/src/strings.rs"
+  },
+  "BABEL-a40": {
+    "domain": "BABEL",
+    "function": "Vom::string_bytes",
+    "path": "crates/vortex-babel/src/vom.rs"
+  },
+  "CHRONON-a26": {
+    "domain": "CHRONON",
+    "function": "decode_kind",
+    "path": "crates/vortex-chronon/src/event_codec.rs"
+  },
+  "CHRONON-a27": {
+    "domain": "CHRONON",
+    "function": "to_bytes",
+    "path": "crates/vortex-chronon/src/log_block.rs"
+  },
+  "CHRONON-a28": {
+    "domain": "CHRONON",
+    "function": "append_and_decode_round_trip",
+    "path": "crates/vortex-chronon/src/log.rs"
+  },
+  "CHRONON-a29": {
+    "domain": "CHRONON",
+    "function": "failure_markings_follow_mode",
+    "path": "crates/vortex-chronon/src/log.rs"
+  },
+  "CHRONON-a30": {
+    "domain": "CHRONON",
+    "function": "record_steps_produce_events_and_outcomes",
+    "path": "crates/vortex-chronon/src/machine_replay.rs"
+  },
+  "CHRONON-a31": {
+    "domain": "CHRONON",
+    "function": "replay_steps_serve_recorded_values",
+    "path": "crates/vortex-chronon/src/machine_replay.rs"
+  },
+  "CHRONON-a32": {
+    "domain": "CHRONON",
+    "function": "store_alloc_and_undo_boundary",
+    "path": "crates/vortex-chronon/src/machine_replay.rs"
+  },
+  "CHRONON-a33": {
+    "domain": "CHRONON",
+    "function": "stamps_and_failure_semantics",
+    "path": "crates/vortex-chronon/src/recorder.rs"
+  },
+  "CHRONON-a34": {
+    "domain": "CHRONON",
+    "function": "capture_and_restore_round_trip",
+    "path": "crates/vortex-chronon/src/snapshot.rs"
+  },
+  "CHRONON-a35": {
+    "domain": "CHRONON",
+    "function": "enumerated_state_is_carried",
+    "path": "crates/vortex-chronon/src/snapshot.rs"
+  },
+  "CHRONON-a36": {
+    "domain": "CHRONON",
+    "function": "rewind_applies_inverses_in_reverse_order",
+    "path": "crates/vortex-chronon/src/undo.rs"
+  },
+  "CHRONON-a37": {
+    "domain": "CHRONON",
+    "function": "capture_serve_round_trip_and_underrun",
+    "path": "crates/vortex-chronon/src/virtualize.rs"
+  },
+  "CS-a17": {
+    "domain": "CS",
+    "function": "run",
+    "path": "crates/vortex-cli/src/main.rs"
+  },
+  "CS-a18": {
+    "domain": "CS",
+    "function": "cmd_subsystem",
+    "path": "crates/vortex-cli/src/main.rs"
+  },
+  "CS-a19": {
+    "domain": "CS",
+    "function": "run_all",
+    "path": "crates/vortex-cli/src/subsystems/mod.rs"
+  },
+  "CS-a20": {
+    "domain": "CS",
+    "function": "chain_graph",
+    "path": "crates/vortex-cli/src/subsystems/dice.rs"
+  },
+  "CS-a21": {
+    "domain": "CS",
+    "function": "exercise",
+    "path": "crates/vortex-cli/src/subsystems/dice.rs"
+  },
+  "CS-a22": {
+    "domain": "CS",
+    "function": "exercise",
+    "path": "crates/vortex-cli/src/subsystems/camt.rs"
+  },
+  "CS-a23": {
+    "domain": "CS",
+    "function": "exercise",
+    "path": "crates/vortex-cli/src/subsystems/dualis.rs"
+  },
+  "CS-a24": {
+    "domain": "CS",
+    "function": "exercise",
+    "path": "crates/vortex-cli/src/subsystems/kernelis.rs"
+  },
+  "CS-a25": {
+    "domain": "CS",
+    "function": "exercise",
+    "path": "crates/vortex-cli/src/subsystems/aegis.rs"
+  },
+  "CS-a26": {
+    "domain": "CS",
+    "function": "exercise",
+    "path": "crates/vortex-cli/src/subsystems/chronon.rs"
+  },
+  "CS-a27": {
+    "domain": "CS",
+    "function": "exercise",
+    "path": "crates/vortex-cli/src/subsystems/babel.rs"
+  },
+  "CS-a28": {
+    "domain": "CS",
+    "function": "exercise",
+    "path": "crates/vortex-cli/src/subsystems/phoenix.rs"
+  },
+  "CS-a29": {
+    "domain": "CS",
+    "function": "dice_derived_diff",
+    "path": "crates/vortex-cli/src/subsystems/phoenix.rs"
+  },
+  "BENCH-a01": {
+    "domain": "BENCH",
+    "function": "print_table",
+    "path": "crates/vortex-bench/src/main.rs"
+  },
+  "BENCH-a02": {
+    "domain": "BENCH",
+    "function": "main",
+    "path": "crates/vortex-bench/src/main.rs"
+  },
+  "BENCH-a03": {
+    "domain": "BENCH",
+    "function": "run",
+    "path": "crates/vortex-bench/src/t1.rs"
+  },
+  "BENCH-a04": {
+    "domain": "BENCH",
+    "function": "synth_graph",
+    "path": "crates/vortex-bench/src/opt.rs"
+  },
+  "BENCH-a05": {
+    "domain": "BENCH",
+    "function": "run",
+    "path": "crates/vortex-bench/src/chronon.rs"
+  },
+  "BENCH-a06": {
+    "domain": "BENCH",
+    "function": "run",
+    "path": "crates/vortex-bench/src/babel.rs"
+  },
+  "BENCH-a07": {
+    "domain": "BENCH",
+    "function": "bench_graph",
+    "path": "crates/vortex-bench/src/dice.rs"
+  },
+  "BENCH-a08": {
+    "domain": "BENCH",
+    "function": "prepared_session",
+    "path": "crates/vortex-bench/src/dice.rs"
+  },
+  "BENCH-a09": {
+    "domain": "BENCH",
+    "function": "run",
+    "path": "crates/vortex-bench/src/dice.rs"
+  },
+  "BENCH-a10": {
+    "domain": "BENCH",
+    "function": "run",
+    "path": "crates/vortex-bench/src/phoenix.rs"
+  },
+  "BENCH-a11": {
+    "domain": "BENCH",
+    "function": "run",
+    "path": "crates/vortex-bench/src/dualis.rs"
+  },
+  "BENCH-a12": {
+    "domain": "BENCH",
+    "function": "run",
+    "path": "crates/vortex-bench/src/t0.rs"
+  },
+  "BENCH-a13": {
+    "domain": "BENCH",
+    "function": "run",
+    "path": "crates/vortex-bench/src/opt.rs"
+  },
+  "BENCH-a14": {
+    "domain": "BENCH",
+    "function": "run",
+    "path": "crates/vortex-bench/src/camt.rs"
+  },
+  "BENCH-a15": {
+    "domain": "BENCH",
+    "function": "run",
+    "path": "crates/vortex-bench/src/kernelis.rs"
   }
 }

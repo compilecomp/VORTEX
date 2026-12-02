@@ -22,6 +22,7 @@ members = [
     "crates/vortex-chronon",
     "crates/vortex-babel",
     "crates/vortex-phoenix",
+    "crates/vortex-bench",
 ]
 
 [workspace.package]

@@ -159,7 +159,11 @@ pub fn release_monitor(heap: &mut Heap, fat: &mut HashMap<u64, FatMonitor>, off:
     match word & LOCK_MODE_MASK {
         MODE_SHARED => {
             let c = shared_count(word);
-            let next = if c <= 1 { MODE_UNLOCKED } else { MODE_SHARED | ((c - 1) << SHARED_SHIFT) };
+            let next = if c <= 1 {
+                MODE_UNLOCKED
+            } else {
+                MODE_SHARED | ((c - 1) << SHARED_SHIFT)
+            };
             let _ = set_mark(heap, off, next);
         }
         MODE_EXCLUSIVE => {
@@ -180,6 +184,8 @@ pub fn release_monitor(heap: &mut Heap, fat: &mut HashMap<u64, FatMonitor>, off:
         }
         // UNLOCKED: nothing outstanding, so release is a no-op. The arm is
         // empty because the thin unlocked state has no hold to retire.
-        _ => {}
+        _ => {
+            // Thin unlocked state: no mark or hold to retire.
+        }
     }
 }

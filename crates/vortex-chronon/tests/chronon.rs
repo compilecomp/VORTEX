@@ -31,6 +31,16 @@ fn pos(pc: u32) -> SourcePos {
     SourcePos { function: 1, pc }
 }
 
+/// Queues the exact host values the modeled program consumes.
+// CEP:WHAT Fills the host table with one value per modeled resource.
+// CEP:WHY Record mode fails with MissingHost unless the host carries
+//        every value the program queries, so the harness pins them here.
+// CEP:STATUS complete
+// CEP:FAILURE Cannot fail.
+// CEP:ASSUMES The modeled program of this harness consumes exactly these
+//        values, in this order.
+// CEP:COST O(1).
+// CEP:EVIDENCE cargo test -p vortex-chronon
 fn host_table() -> HostValues {
     let mut host = HostValues::new();
     host.push_env(1, 2, 7u64.to_le_bytes().to_vec());
@@ -124,7 +134,15 @@ fn record_then_forward_replay_both_modes() {
     .expect("record");
     assert_eq!(run.outcomes.len(), 10);
     assert_eq!(run.snapshots.len(), 1);
-    assert_eq!(run.log.event_count(), 9);
+    // Eight events, not nine. The event taxonomy (design.md line 9764,
+    // section 6.2 Definitions) is closed at E1 scheduler, E2 environment,
+    // E3 runtime decisions, and E4 monitor attribution, and design.md
+    // line 9823 (validity invariant 1) makes that taxonomy enumerable, so
+    // no heap-write kind may be invented without breaking the wire format.
+    // Heap-reference writes are recorded in the barrier-fed undo log, not
+    // the event stream (design.md line 9794, section 6.5), so the Store
+    // step stamps no event and the count stays at eight.
+    assert_eq!(run.log.event_count(), 8);
     assert_eq!(run.log.sync_edges().len(), 1);
 
     let expected = run.log.header().clone();

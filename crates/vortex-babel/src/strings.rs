@@ -141,6 +141,7 @@ pub fn wtf8_from_utf16(units: &[u16]) -> (Vec<u8>, u32) {
 // CEP:ASSUMES None.
 // CEP:COST O(bytes).
 // CEP:EVIDENCE cargo test -p vortex-babel
+// CEP:ID: BABEL-a39
 pub fn wtf8_to_utf16(bytes: &[u8]) -> Option<Vec<u16>> {
     let mut units = Vec::with_capacity(bytes.len());
     let mut i = 0usize;
@@ -163,7 +164,10 @@ pub fn wtf8_to_utf16(bytes: &[u8]) -> Option<Vec<u16>> {
             if c1 & 0xC0 != 0x80 || c2 & 0xC0 != 0x80 {
                 return None;
             }
-            (((b as u32 & 0x0F) << 12) | ((c1 as u32 & 0x3F) << 6) | (c2 as u32 & 0x3F), 3)
+            (
+                ((b as u32 & 0x0F) << 12) | ((c1 as u32 & 0x3F) << 6) | (c2 as u32 & 0x3F),
+                3,
+            )
         } else if b < 0xF5 {
             let c1 = bytes.get(i + 1).copied()?;
             let c2 = bytes.get(i + 2).copied()?;

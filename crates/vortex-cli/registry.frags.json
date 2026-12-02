@@ -1,0 +1,82 @@
+{
+  "CS-a01": {
+    "domain": "CS",
+    "function": "build_demo_program",
+    "path": "crates/vortex-cli/src/main.rs"
+  },
+  "CS-a02": {
+    "domain": "CS",
+    "function": "demo",
+    "path": "crates/vortex-cli/src/main.rs"
+  },
+  "CS-a03": {
+    "domain": "CS",
+    "function": "cmd_optimize",
+    "path": "crates/vortex-cli/src/main.rs"
+  },
+  "CS-a17": {
+    "domain": "CS",
+    "function": "run",
+    "path": "crates/vortex-cli/src/main.rs"
+  },
+  "CS-a18": {
+    "domain": "CS",
+    "function": "cmd_subsystem",
+    "path": "crates/vortex-cli/src/main.rs"
+  },
+  "CS-a19": {
+    "domain": "CS",
+    "function": "run_all",
+    "path": "crates/vortex-cli/src/subsystems/mod.rs"
+  },
+  "CS-a20": {
+    "domain": "CS",
+    "function": "chain_graph",
+    "path": "crates/vortex-cli/src/subsystems/dice.rs"
+  },
+  "CS-a21": {
+    "domain": "CS",
+    "function": "exercise",
+    "path": "crates/vortex-cli/src/subsystems/dice.rs"
+  },
+  "CS-a22": {
+    "domain": "CS",
+    "function": "exercise",
+    "path": "crates/vortex-cli/src/subsystems/camt.rs"
+  },
+  "CS-a23": {
+    "domain": "CS",
+    "function": "exercise",
+    "path": "crates/vortex-cli/src/subsystems/dualis.rs"
+  },
+  "CS-a24": {
+    "domain": "CS",
+    "function": "exercise",
+    "path": "crates/vortex-cli/src/subsystems/kernelis.rs"
+  },
+  "CS-a25": {
+    "domain": "CS",
+    "function": "exercise",
+    "path": "crates/vortex-cli/src/subsystems/aegis.rs"
+  },
+  "CS-a26": {
+    "domain": "CS",
+    "function": "exercise",
+    "path": "crates/vortex-cli/src/subsystems/chronon.rs"
+  },
+  "CS-a27": {
+    "domain": "CS",
+    "function": "exercise",
+    "path": "crates/vortex-cli/src/subsystems/babel.rs"
+  },
+  "CS-a28": {
+    "domain": "CS",
+    "function": "exercise",
+    "path": "crates/vortex-cli/src/subsystems/phoenix.rs"
+  },
+  "CS-a29": {
+    "domain": "CS",
+    "function": "dice_derived_diff",
+    "path": "crates/vortex-cli/src/subsystems/phoenix.rs"
+  }
+}

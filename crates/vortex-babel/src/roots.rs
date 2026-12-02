@@ -478,9 +478,9 @@ impl Vom {
         let mut slots: Vec<RootSlot> = Vec::new();
         let mut raws: Vec<u64> = Vec::new();
         let push_root = |slots: &mut Vec<RootSlot>,
-                             raws: &mut Vec<u64>,
-                             slot: RootSlot,
-                             r: VomRef|
+                         raws: &mut Vec<u64>,
+                         slot: RootSlot,
+                         r: VomRef|
          -> VomResult<()> {
             let off = self.offset_of(r)?;
             slots.push(slot);
@@ -499,7 +499,12 @@ impl Vom {
         scopes.sort_by_key(|(k, _)| *k);
         for (scope, refs) in scopes {
             for (i, r) in refs.iter().enumerate() {
-                push_root(&mut slots, &mut raws, RootSlot::ScopeRoot { scope, idx: i }, *r)?;
+                push_root(
+                    &mut slots,
+                    &mut raws,
+                    RootSlot::ScopeRoot { scope, idx: i },
+                    *r,
+                )?;
             }
         }
         if let Some(n) = *self.none_obj.borrow() {
@@ -543,18 +548,38 @@ impl Vom {
             let Some(state) = state else { continue };
             for (i, (k, v)) in state.py_attrs.iter().enumerate() {
                 if let PyKey::Ref(r) = k {
-                    push_root(&mut slots, &mut raws, RootSlot::PyAttrKey { token, idx: i }, *r)?;
+                    push_root(
+                        &mut slots,
+                        &mut raws,
+                        RootSlot::PyAttrKey { token, idx: i },
+                        *r,
+                    )?;
                 }
                 if v.as_heap_ref().is_some() {
-                    push_root(&mut slots, &mut raws, RootSlot::PyAttrVal { token, idx: i }, *v)?;
+                    push_root(
+                        &mut slots,
+                        &mut raws,
+                        RootSlot::PyAttrVal { token, idx: i },
+                        *v,
+                    )?;
                 }
             }
             for (i, (k, v)) in state.js_props.iter().enumerate() {
                 if let JsKey::Str(r) = k {
-                    push_root(&mut slots, &mut raws, RootSlot::JsPropKey { token, idx: i }, *r)?;
+                    push_root(
+                        &mut slots,
+                        &mut raws,
+                        RootSlot::JsPropKey { token, idx: i },
+                        *r,
+                    )?;
                 }
                 if v.as_heap_ref().is_some() {
-                    push_root(&mut slots, &mut raws, RootSlot::JsPropVal { token, idx: i }, *v)?;
+                    push_root(
+                        &mut slots,
+                        &mut raws,
+                        RootSlot::JsPropVal { token, idx: i },
+                        *v,
+                    )?;
                 }
             }
             for (i, (k, v)) in state.getattr_fallbacks.iter().enumerate() {
@@ -612,22 +637,46 @@ impl Vom {
                     }
                 }
                 RootSlot::PyAttrKey { token, idx } => {
-                    if let Some(state) = self.props.borrow_mut().entry_mut(token).py_attrs.get_mut(idx) {
+                    if let Some(state) = self
+                        .props
+                        .borrow_mut()
+                        .entry_mut(token)
+                        .py_attrs
+                        .get_mut(idx)
+                    {
                         state.0 = PyKey::Ref(new_ref);
                     }
                 }
                 RootSlot::PyAttrVal { token, idx } => {
-                    if let Some(state) = self.props.borrow_mut().entry_mut(token).py_attrs.get_mut(idx) {
+                    if let Some(state) = self
+                        .props
+                        .borrow_mut()
+                        .entry_mut(token)
+                        .py_attrs
+                        .get_mut(idx)
+                    {
                         state.1 = new_ref;
                     }
                 }
                 RootSlot::JsPropKey { token, idx } => {
-                    if let Some(state) = self.props.borrow_mut().entry_mut(token).js_props.get_mut(idx) {
+                    if let Some(state) = self
+                        .props
+                        .borrow_mut()
+                        .entry_mut(token)
+                        .js_props
+                        .get_mut(idx)
+                    {
                         state.0 = JsKey::Str(new_ref);
                     }
                 }
                 RootSlot::JsPropVal { token, idx } => {
-                    if let Some(state) = self.props.borrow_mut().entry_mut(token).js_props.get_mut(idx) {
+                    if let Some(state) = self
+                        .props
+                        .borrow_mut()
+                        .entry_mut(token)
+                        .js_props
+                        .get_mut(idx)
+                    {
                         state.1 = new_ref;
                     }
                 }
@@ -655,7 +704,9 @@ impl Vom {
                 }
                 // Foreign slots update through the trace callback's retrace
                 // pass below; the reconciliation hands it the move map.
-                RootSlot::Foreign => {}
+                RootSlot::Foreign => {
+                    // Handed to the retrace pass below.
+                }
             }
         }
         self.foreign.borrow_mut().retrace_all(&moved_map);
@@ -677,7 +728,12 @@ impl Vom {
         self.props.borrow_mut().prune(&survivor_map, &lookup);
         let mut weak_cleared = 0usize;
         for entry in self.weak.borrow_mut().iter_mut() {
-            if !entry.cleared && self.idents.borrow().offset_of_word(entry.token.bits()).is_none()
+            if !entry.cleared
+                && self
+                    .idents
+                    .borrow()
+                    .offset_of_word(entry.token.bits())
+                    .is_none()
             {
                 entry.cleared = true;
                 weak_cleared += 1;

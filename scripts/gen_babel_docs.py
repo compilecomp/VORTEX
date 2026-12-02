@@ -239,6 +239,18 @@ ROWS = [
      "sizes are usize with runtime-checked stamping.",
      "no wrapping arithmetic documented.",
      "none; failures are expects."),
+    ("BABEL-a39", "strings::wtf8_to_utf16", SRC + "strings.rs",
+     "None for malformed WTF-8 input",
+     "input bytes use the WTF-8 superset encoding.",
+     "O(bytes); output is a u16 unit vector.",
+     "surrogate pairs decode from the four-byte WTF-8 form.",
+     "none."),
+    ("BABEL-a40", "Vom::string_bytes", SRC + "vom.rs",
+     "KIND_BAD_REFERENCE for non-string words",
+     "the string descriptor is interned and frozen at allocation.",
+     "O(words); returns canonical bytes with header flags.",
+     "reads payload slots below the object size header.",
+     "cargo test -p vortex-babel."),
 ]
 
 HEADER = """<!-- GENERATED FILE

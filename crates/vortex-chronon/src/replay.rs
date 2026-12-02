@@ -265,8 +265,13 @@ pub fn build_environment(events: &[Event]) -> VirtualEnvironment {
             EventKind::IdentityHash { object, hash, .. } => {
                 env.capture(Resource::Identity, *object, Observed::Word(*hash));
             }
-            // Families the modeled machine does not serve need no queue.
-            _ => {}
+            _ => {
+                // Intentional no-op: the scheduler, external-effect,
+                // capture-invalidate, FFI boundary, and decision families
+                // build no serve queue because the modeled machine
+                // consumes only the five queued resource classes captured
+                // above; nothing else is replayed from the environment.
+            }
         }
     }
     env
@@ -394,6 +399,18 @@ impl ReplaySession {
         }
     }
 
+    /// Validates the pinned header fields replay depends on (design 6.4).
+    // CEP:WHAT Compares format version, event schema, TMD feature set,
+    //        guest hash, and world mode against the replay expectations.
+    // CEP:WHY Design 6.7: replay refuses mismatched feature sets and
+    //        world modes because tier decisions differ between them, so
+    //        every pinned field is checked before the first step.
+    // CEP:STATUS complete
+    // CEP:FAILURE ReplayError::HeaderMismatch for the first differing
+    //        scalar field, ReplayError::WorldModeMismatch for the mode.
+    // CEP:ASSUMES Both headers describe the same log format version.
+    // CEP:COST O(1).
+    // CEP:EVIDENCE cargo test -p vortex-chronon
     fn check_header(found: &LogHeader, expected: &LogHeader) -> Result<(), ReplayError> {
         if found.format_version != expected.format_version {
             return Err(ReplayError::HeaderMismatch {
@@ -635,6 +652,15 @@ mod tests {
 
     /// The environment rebuild inverts the record-time capture with the
     /// same instance folding, in record order.
+    // CEP:WHAT Rebuilds an environment from events and serves them back.
+    // CEP:WHY The rebuild must invert the record-time capture in record
+    //        order with the same instance folding, or replay would serve
+    //        divergent values.
+    // CEP:STATUS complete
+    // CEP:FAILURE A failed assert aborts the test binary.
+    // CEP:ASSUMES None.
+    // CEP:COST O(events).
+    // CEP:EVIDENCE cargo test -p vortex-chronon
     #[test]
     fn environment_rebuild_matches_capture_order() {
         let events = vec![

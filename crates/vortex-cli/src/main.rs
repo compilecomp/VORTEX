@@ -1,6 +1,7 @@
 // CEP:FILE crates/vortex-cli/src/main.rs
 // CEP:WHAT The VORTEX driver: demo (end-to-end tier walkthrough),
-//        assemble, verify, run, optimize, and tiers subcommands.
+//        assemble, verify, run, optimize, and tiers subcommands, plus
+//        the Part IV subsystem exercises (subsystem, subsystems).
 // CEP:WHY CI requires `vortex-cli -- demo`; operators drive the engine
 //        through this binary.
 // CEP:CLASS CEP-2
@@ -14,6 +15,8 @@
 use vortex_nv1::Value;
 use vortex_ugb::{assemble, verify, CapReq, Constant, Method, Program};
 
+mod subsystems;
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let code = run(&args);
@@ -26,6 +29,7 @@ fn main() {
 // CEP:FAILURE Unknown commands exit 2.
 // CEP:ASSUMES None.
 // CEP:COST O(command).
+// CEP:ID: CS-a17
 // CEP:EVIDENCE cargo run -p vortex-cli -- demo
 fn run(args: &[String]) -> i32 {
     match args.first().map(|s| s.as_str()) {
@@ -33,9 +37,64 @@ fn run(args: &[String]) -> i32 {
         Some("assemble") => cmd_assemble(args),
         Some("run") => cmd_run(args),
         Some("optimize") => cmd_optimize(args),
+        Some("subsystems") => cmd_subsystems(),
+        Some("subsystem") => cmd_subsystem(args),
         _ => {
-            eprintln!("usage: vortex-cli demo|assemble|run|optimize");
+            eprintln!("usage: vortex-cli demo|assemble|run|optimize|subsystem|subsystems");
             2
+        }
+    }
+}
+
+// CEP:WHAT Prints the wired Part IV subsystem list with one status line
+//        per crate.
+// CEP:WHY Operators check reachability without running eight exercises.
+// CEP:STATUS complete
+// CEP:FAILURE Cannot fail; the list is static and every entry is wired.
+// CEP:ASSUMES None.
+// CEP:COST O(1).
+// CEP:EVIDENCE cargo run -p vortex-cli -- subsystems
+fn cmd_subsystems() -> i32 {
+    println!("wired Part IV subsystems (vortex subsystem <name>):");
+    for s in subsystems::Subsystem::ALL {
+        println!("  {:<9} {:<14} {}", s.name(), s.crate_name(), s.status());
+    }
+    println!("run every exercise in sequence: vortex-cli subsystem all");
+    0
+}
+
+// CEP:WHAT Runs one subsystem exercise, or every exercise in sequence for
+//        the target name `all`, and maps the outcome to an exit code.
+// CEP:WHY Each Part IV crate must be demonstrable end to end through the
+//        driver, and the batch mode must fail loudly on any exercise.
+// CEP:STATUS complete
+// CEP:FAILURE Unknown names exit 2, a failed exercise exits 1, and the
+//        all-runner exits 1 when any exercise fails.
+// CEP:ASSUMES args[1] names a subsystem or the literal `all`.
+// CEP:COST O(selected exercise), O(all exercises) for `all`.
+// CEP:ID: CS-a18
+// CEP:EVIDENCE cargo run -p vortex-cli -- subsystem all
+fn cmd_subsystem(args: &[String]) -> i32 {
+    let Some(name) = args.get(1).map(|s| s.as_str()) else {
+        eprintln!("subsystem <dice|camt|dualis|kernelis|aegis|chronon|babel|phoenix|all>");
+        return 2;
+    };
+    if name == "all" {
+        return subsystems::run_all();
+    }
+    let Some(target) = subsystems::Subsystem::parse(name) else {
+        eprintln!("unknown subsystem {name}, see `subsystems` for the wired list");
+        return 2;
+    };
+    println!("== subsystem {} ==", target.name());
+    match subsystems::dispatch(target) {
+        Ok(summary) => {
+            println!("{summary}");
+            0
+        }
+        Err(reason) => {
+            eprintln!("subsystem {} failed: {reason}", target.name());
+            1
         }
     }
 }

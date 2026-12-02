@@ -361,6 +361,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "vortex-bench"
+version = "0.1.0"
+dependencies = [
+ "vortex-babel",
+ "vortex-camt",
+ "vortex-chronon",
+ "vortex-dice",
+ "vortex-dualis",
+ "vortex-ir",
+ "vortex-kernelis",
+ "vortex-nv1",
+ "vortex-opt",
+ "vortex-phoenix",
+ "vortex-runtime",
+ "vortex-t0",
+ "vortex-t1",
+ "vortex-tier",
+ "vortex-ugb",
+]
+
+[[package]]
 name = "vortex-camt"
 version = "0.1.0"
 dependencies = [
@@ -379,12 +400,21 @@ dependencies = [
 name = "vortex-cli"
 version = "0.1.0"
 dependencies = [
+ "vortex-aegis",
+ "vortex-babel",
+ "vortex-camt",
+ "vortex-chronon",
+ "vortex-dice",
+ "vortex-dualis",
  "vortex-ir",
+ "vortex-kernelis",
  "vortex-nv1",
  "vortex-opt",
+ "vortex-phoenix",
  "vortex-runtime",
  "vortex-t0",
  "vortex-t1",
+ "vortex-t2",
  "vortex-t4",
  "vortex-tier",
  "vortex-ugb",

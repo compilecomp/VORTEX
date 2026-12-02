@@ -7,7 +7,7 @@ Do not edit manually.
 
 # decode_event (CHRONON-a02)
 
-Registered per the Rosetta Protocol (CEP&CC 68.2). Source: `crates/vortex-chronon/src/event.rs`.
+Registered per the Rosetta Protocol (CEP&CC 68.2). Source: `crates/vortex-chronon/src/event_codec.rs`.
 
 ## Tier 1: Beginner
 

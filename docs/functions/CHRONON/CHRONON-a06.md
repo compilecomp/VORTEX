@@ -7,7 +7,7 @@ Do not edit manually.
 
 # from_bytes (CHRONON-a06)
 
-Registered per the Rosetta Protocol (CEP&CC 68.2). Source: `crates/vortex-chronon/src/log.rs`.
+Registered per the Rosetta Protocol (CEP&CC 68.2). Source: `crates/vortex-chronon/src/log_block.rs`.
 
 ## Tier 1: Beginner
 

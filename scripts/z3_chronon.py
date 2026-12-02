@@ -157,7 +157,8 @@ def c2_undo_log(s):
             written = wval[i]
             s.add(fwd[i + 1][c] == z3.If(wcell[i] == c, written, same))
         # the barrier appends the pre-write value to the undo log
-        s.add(undo[i] == fwd[i][wcell[i]])
+        s.add(z3.Or(*[z3.And(wcell[i] == c, undo[i] == fwd[i][c])
+                      for c in range(C)]))
     bwd = [[z3.Int(f"bwd_{i}_{c}") for c in range(C)] for i in range(W + 1)]
     for c in range(C):
         s.add(bwd[0][c] == fwd[W][c])  # start from the post-segment state

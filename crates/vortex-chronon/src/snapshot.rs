@@ -146,6 +146,15 @@ mod tests {
 
     /// Capture reads every used word and restore puts the exact image and
     /// cursors back after divergence.
+    // CEP:WHAT Captures, diverges, restores, and verifies the image.
+    // CEP:WHY Design 6.5: backward stepping must land exactly on the
+    //        captured state, including the region allocation cursors.
+    // CEP:STATUS complete
+    // CEP:FAILURE A failed assert aborts the test binary.
+    // CEP:ASSUMES Region 0 has room for four used slots at the top.
+    // CEP:COST O(image words).
+    // CEP:EVIDENCE cargo test -p vortex-chronon
+    // CEP:ID: CHRONON-a34
     #[test]
     fn capture_and_restore_round_trip() {
         let mut heap = small_heap();
@@ -169,6 +178,15 @@ mod tests {
     }
 
     /// The enumerated non-heap state carries through the snapshot as data.
+    // CEP:WHAT Stamps every enumerated state field and reads it back.
+    // CEP:WHY Revision note 4: a missing piece of state made replay
+    //        diverge; each enumerated field must carry through as data.
+    // CEP:STATUS complete
+    // CEP:FAILURE A failed assert aborts the test binary.
+    // CEP:ASSUMES None.
+    // CEP:COST O(fields).
+    // CEP:EVIDENCE cargo test -p vortex-chronon
+    // CEP:ID: CHRONON-a35
     #[test]
     fn enumerated_state_is_carried() {
         let mut snapshot = QuiescenceSnapshot::capture(&small_heap());

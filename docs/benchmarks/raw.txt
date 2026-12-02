@@ -1,0 +1,21 @@
+VORTEX subsystem benchmarks (release profile)
+method: fixed deterministic workloads; warmup runs first; median wall time over timed samples; value = checksum of workload results
+machine: containerized Linux; absolute numbers are indicative
+
+bench                     warmup samples  iters    median_ns     ns/iter          ops/sec  value / note
+t0/interp_arith                3      15      4    145882496    36470624               27           0x16800 fixed 512-add straight-line program per execution
+t1/emit_stencils               3      15      4         2516         629          1589825             0x1e0 compiled methods: [0], fallbacks: 0
+t1/exec_loop                   3      15      4       367739       91935            10877           0x3bfc4 copy-and-patch execution of the same loop program
+opt/scalar_pipeline            2      11      2      3099200     1549600              645            0xfc66 nodes: 901, folded: 512, algebraic: 0, dead: 889
+chronon/record                 3      15      4        44740       11185            89405             0x438 events: 8, undo entries at snapshot: 0, sync edges: 1
+chronon/forward_replay         3      15      4        43612       10903            91718             0x258 semantic forward replay of the recorded log
+chronon/step_backward          3      15      4        43152       10788            92696              0xf0 forward replay plus one backward step onto the snapshot
+babel/lens_crossing            5      15    200       502981        2515           397629           0x7bc78 16 VOM allocations plus one python-lens and one js-lens crossing
+dice/full_recompute            2       7      1       253998      253998             3937               0x7 persist of the after graph plus the full query evaluation
+dice/incremental_reopt         2       7      1        26524       26524            37702               0xe route: Incremental, red: Some(1), green: Some(1), cap held: Some(true)
+camt/memory_pipeline           3      15      4        12815        3204           312134            0x3c00 ops: 256, coalesced: 170, prefetch families: 0, skips: 16
+kernelis/env_cycle             3      15      2       603699      301850             3313            0x2d00 env_create, vortex_compile, 32 guest executions, env_destroy
+phoenix/migrate_publish        3      15      4        38802        9700           103087             0x8e8 request_swap, publish, and one safepoint pass over 8 frames
+dualis/dispatch_modes          3      15      2         5379        2690           371816           0x668be sites per mode: planned from the sealed ledger; 200 dispatches per site per mode
+
+HEADLINE dice incremental/full: 0.104x  (incremental 26524 ns per reopt event vs full 253998 ns per recompute)

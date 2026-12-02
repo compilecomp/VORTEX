@@ -23,8 +23,10 @@
 // CEP:EVIDENCE cargo test -p vortex-babel
 //! JavaScript lens (design 6.4): shapes, ICs, SMI rule, proto chains.
 
-use crate::error::{VomError, VomResult, KIND_BAD_REFERENCE, KIND_FROZEN_WRITE, KIND_JS_TYPE_ERROR};
-use crate::vom::{LangId, ObjKind, Vom, VomRef, VomValue, BabelConfig};
+use crate::error::{
+    VomError, VomResult, KIND_BAD_REFERENCE, KIND_FROZEN_WRITE, KIND_JS_TYPE_ERROR,
+};
+use crate::vom::{BabelConfig, LangId, ObjKind, Vom, VomRef, VomValue};
 use vortex_nv1::Value;
 
 /// A JS property key: a string object reference or a symbol id.
@@ -278,8 +280,8 @@ impl<'v> JsLens<'v> {
 
     /// The i64-to-JS-number conversion: int32-range values take the SMI
     /// immediate; larger integral values become doubles (explicit
-    /// >2^53 conversions are UGB InteropRules functions, never silent
-    /// boundary coercion).
+    /// conversions above 2^53 are UGB InteropRules functions, never
+    /// silent boundary coercion).
     // CEP:WHAT Converts an i64 to a JS number value.
     // CEP:WHY JS numbers are f64 with the int32 SMI fast path only.
     // CEP:STATUS complete
@@ -363,7 +365,11 @@ impl<'v> JsLens<'v> {
                 if ic.shape == shape_id && ic.key == key {
                     let hit = self.read_slot_keyed(token, ic.slot, key)?;
                     if let Some(v) = hit {
-                        self.vom.ics.borrow_mut().entry(site).and_modify(|c| c.hits += 1);
+                        self.vom
+                            .ics
+                            .borrow_mut()
+                            .entry(site)
+                            .and_modify(|c| c.hits += 1);
                         return Ok(v);
                     }
                 }
@@ -382,7 +388,9 @@ impl<'v> JsLens<'v> {
                 ic.misses += 1;
                 ic.shape = shape_id;
                 ic.key = key;
-                ic.slot = self.slot_of_shape_chain(shape_id, key)?.unwrap_or(usize::MAX);
+                ic.slot = self
+                    .slot_of_shape_chain(shape_id, key)?
+                    .unwrap_or(usize::MAX);
                 return Ok(v);
             }
             // Property-map scan fallback.
@@ -502,7 +510,12 @@ impl<'v> JsLens<'v> {
     // CEP:ASSUMES None.
     // CEP:COST O(depth).
     // CEP:EVIDENCE cargo test -p vortex-babel
-    fn lookup_shape_chain(&self, shape: ShapeId, token: u64, key: JsKey) -> VomResult<Option<VomValue>> {
+    fn lookup_shape_chain(
+        &self,
+        shape: ShapeId,
+        token: u64,
+        key: JsKey,
+    ) -> VomResult<Option<VomValue>> {
         let mut cur = Some(shape);
         while let Some(id) = cur {
             let s = self.shape(id)?;

@@ -238,12 +238,7 @@ impl<'v> PyLens<'v> {
         let props = self.vom.props.borrow();
         Ok(props
             .entry(token)
-            .and_then(|s| {
-                s.py_attrs
-                    .iter()
-                    .find(|(k, _)| *k == key)
-                    .map(|(_, v)| *v)
-            }))
+            .and_then(|s| s.py_attrs.iter().find(|(k, _)| *k == key).map(|(_, v)| *v)))
     }
 
     /// The number of entries in the attribute store (for lists: the number
@@ -263,7 +258,10 @@ impl<'v> PyLens<'v> {
             .entry(token)
             .map(|s| {
                 if desc.kind == ObjKind::List {
-                    s.py_attrs.iter().filter(|(k, _)| matches!(k, PyKey::Int(_))).count()
+                    s.py_attrs
+                        .iter()
+                        .filter(|(k, _)| matches!(k, PyKey::Int(_)))
+                        .count()
                 } else {
                     s.py_attrs.len()
                 }
@@ -337,15 +335,16 @@ impl<'v> PyLens<'v> {
     // CEP:ASSUMES The registration replaces any prior result for the key.
     // CEP:COST O(|fallbacks|).
     // CEP:EVIDENCE cargo test -p vortex-babel
-    pub fn register_getattr_fallback(&self, obj: VomRef, key: PyKey, val: VomValue) -> VomResult<()> {
+    pub fn register_getattr_fallback(
+        &self,
+        obj: VomRef,
+        key: PyKey,
+        val: VomValue,
+    ) -> VomResult<()> {
         let token = self.token_of(obj)?;
         let mut props = self.vom.props.borrow_mut();
         let state = props.entry_mut(token);
-        if let Some(slot) = state
-            .getattr_fallbacks
-            .iter_mut()
-            .find(|(k, _)| *k == key)
-        {
+        if let Some(slot) = state.getattr_fallbacks.iter_mut().find(|(k, _)| *k == key) {
             slot.1 = val;
         } else {
             state.getattr_fallbacks.push((key, val));
@@ -379,18 +378,12 @@ impl<'v> PyLens<'v> {
         }
         let desc = self.vom.descriptor_of(obj)?;
         if desc.lang_flags & LANG_FLAG_HAS_GETATTR != 0 {
-            if let Some(v) = self
-                .vom
-                .props
-                .borrow()
-                .entry(token)
-                .and_then(|s| {
-                    s.getattr_fallbacks
-                        .iter()
-                        .find(|(k, _)| *k == key)
-                        .map(|(_, v)| *v)
-                })
-            {
+            if let Some(v) = self.vom.props.borrow().entry(token).and_then(|s| {
+                s.getattr_fallbacks
+                    .iter()
+                    .find(|(k, _)| *k == key)
+                    .map(|(_, v)| *v)
+            }) {
                 return Ok(v);
             }
         }

@@ -6,7 +6,7 @@
 // CEP:WHY INTEROP_CALL compiles to: crossing capability check (O(1)),
 //        one shim trampoline (calling-convention remap only), callee
 //        entry. Nothing is copied or converted; the model records the
-        // shim and its crossing count where a JIT would install code.
+// shim and its crossing count where a JIT would install code.
 // CEP:CLASS CEP-1
 // CEP:STATUS complete
 // CEP:FAILURE Typed VomError: KIND_CAPABILITY_VIOLATION when the caller
@@ -67,13 +67,11 @@ impl ShimTable {
     // CEP:COST O(1) average.
     // CEP:EVIDENCE cargo test -p vortex-babel
     pub fn shim_for(&mut self, from: LangId, to: LangId) -> &mut ShimRecord {
-        self.shims
-            .entry((from, to))
-            .or_insert(ShimRecord {
-                from,
-                to,
-                crossings: 0,
-            })
+        self.shims.entry((from, to)).or_insert(ShimRecord {
+            from,
+            to,
+            crossings: 0,
+        })
     }
 
     /// The shim record for a pair, if installed.

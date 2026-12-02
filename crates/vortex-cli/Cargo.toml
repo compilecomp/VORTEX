@@ -23,3 +23,12 @@ vortex-t1 = { path = "../vortex-t1" }
 vortex-opt = { path = "../vortex-opt" }
 vortex-t4 = { path = "../vortex-t4" }
 vortex-tier = { path = "../vortex-tier" }
+vortex-t2 = { path = "../vortex-t2" }
+vortex-dice = { path = "../vortex-dice" }
+vortex-camt = { path = "../vortex-camt" }
+vortex-dualis = { path = "../vortex-dualis" }
+vortex-kernelis = { path = "../vortex-kernelis" }
+vortex-aegis = { path = "../vortex-aegis" }
+vortex-chronon = { path = "../vortex-chronon" }
+vortex-babel = { path = "../vortex-babel" }
+vortex-phoenix = { path = "../vortex-phoenix" }

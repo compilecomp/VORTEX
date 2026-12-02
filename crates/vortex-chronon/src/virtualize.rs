@@ -233,6 +233,16 @@ mod tests {
 
     /// Values round-trip FIFO per (resource, instance) and an underrun
     /// fails loudly with the resource attached.
+    // CEP:WHAT Captures six values across five resources, serves two, and
+    //        checks the underrun failure names the resource.
+    // CEP:WHY Design 6.7: capture and serve must be FIFO per (resource,
+    //        instance) and underruns must be loud unseen nondeterminism.
+    // CEP:STATUS complete
+    // CEP:FAILURE A failed assert aborts the test binary.
+    // CEP:ASSUMES None.
+    // CEP:COST O(values).
+    // CEP:EVIDENCE cargo test -p vortex-chronon
+    // CEP:ID: CHRONON-a37
     #[test]
     fn capture_serve_round_trip_and_underrun() {
         let mut env = VirtualEnvironment::new();

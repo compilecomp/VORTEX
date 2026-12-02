@@ -1,0 +1,27 @@
+[package]
+name = "vortex-bench"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Deterministic benchmark harness over the VORTEX subsystem crates"
+
+[lints]
+workspace = true
+
+[dependencies]
+vortex-ir = { path = "../vortex-ir" }
+vortex-ugb = { path = "../vortex-ugb" }
+vortex-nv1 = { path = "../vortex-nv1" }
+vortex-runtime = { path = "../vortex-runtime" }
+vortex-tier = { path = "../vortex-tier" }
+vortex-t0 = { path = "../vortex-t0" }
+vortex-t1 = { path = "../vortex-t1" }
+vortex-opt = { path = "../vortex-opt" }
+vortex-chronon = { path = "../vortex-chronon" }
+vortex-babel = { path = "../vortex-babel" }
+vortex-dice = { path = "../vortex-dice" }
+vortex-camt = { path = "../vortex-camt" }
+vortex-kernelis = { path = "../vortex-kernelis" }
+vortex-phoenix = { path = "../vortex-phoenix" }
+vortex-dualis = { path = "../vortex-dualis" }

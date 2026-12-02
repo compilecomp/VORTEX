@@ -1,25 +1,31 @@
 // CEP:FILE crates/vortex-chronon/src/log.rs
-// CEP:WHAT Replay log: header pinning tool versions and world mode,
-//        dictionary compression, per-thread checksummed blocks, the
-//        sync-point edge log, the snapshot index, and loud integrity
-//        markers (truncated-at-last-valid-block, non-replayable).
+// CEP:WHAT Replay log model: header pinning tool versions and world mode,
+//        dictionary compression, per-thread checksummed block staging,
+//        the sync-point edge log, the snapshot index, and loud integrity
+//        markers (truncated-at-last-valid-block, non-replayable); the
+//        wire container, checksum, and byte codec live in log_block.rs.
 // CEP:WHY Design 6.4: the log is append-only, checksummed per block, and
 //        self-describing; crash semantics keep the prefix valid up to the
 //        last checksummed block and never replay divergent state silently.
 // CEP:CLASS CEP-1
 // CEP:STATUS complete
-// CEP:FAILURE Decoding returns typed errors for bad magic, bad versions,
-//        truncated input, corrupt block checksums, and malformed events;
-//        encoding cannot fail.
-// CEP:ASSUMES Event sequence numbers are non-decreasing per thread; blocks
-//        of one thread appear in append order.
+// CEP:FAILURE Typed LogError for bad magic, bad versions, truncated
+//        input, corrupt block checksums, and malformed events; the
+//        markers are carried as data, never silently cleared.
+// CEP:ASSUMES Event sequence numbers are non-decreasing per thread;
+//        blocks of one thread appear in append order.
 // CEP:COST O(log bytes) to encode or decode; append is O(event) amortized.
 // CEP:EVIDENCE cargo test -p vortex-chronon
 //! Replay log format and integrity (design 6.4, invariant 5).
 
-use crate::event::{decode_event, encode_event, DecodeError, Event, QuiescencePoint, SyncEdge};
+use crate::event::{DecodeError, Event, QuiescencePoint, SyncEdge};
+use crate::log_block::decode_stream;
 use core::fmt;
 use std::collections::BTreeMap;
+
+// The wire types and checksum keep their public paths on the log module
+// so existing callers and the version-pinned format surface stay put.
+pub use crate::log_block::{block_checksum, LogBlock};
 
 /// Stable schema version of the log container format.
 pub const LOG_FORMAT_VERSION: u32 = 1;
@@ -56,14 +62,14 @@ pub enum WorldMode {
 }
 
 impl WorldMode {
-    fn tag(self) -> u8 {
+    pub(crate) fn tag(self) -> u8 {
         match self {
             WorldMode::Aot => 0,
             WorldMode::Jit => 1,
         }
     }
 
-    fn from_tag(tag: u8) -> Result<WorldMode, LogError> {
+    pub(crate) fn from_tag(tag: u8) -> Result<WorldMode, LogError> {
         match tag {
             0 => Ok(WorldMode::Aot),
             1 => Ok(WorldMode::Jit),
@@ -77,7 +83,7 @@ impl WorldMode {
 /// as stable 32-bit ids inside event payloads.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Dictionary {
-    strings: Vec<String>,
+    pub(crate) strings: Vec<String>,
     ids: BTreeMap<String, u32>,
 }
 
@@ -194,34 +200,6 @@ impl Default for LogHeader {
     }
 }
 
-/// One checksummed block of a per-thread event stream (design 6.4).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct LogBlock {
-    /// Thread whose stream the block belongs to.
-    pub thread: u32,
-    /// Encoded events (position, kind, seq delta, payload concatenation).
-    pub bytes: Vec<u8>,
-    /// FNV-1a checksum of `bytes`, verified at decode.
-    pub checksum: u64,
-}
-
-/// FNV-1a 64-bit checksum over a block's bytes.
-// CEP:WHAT Computes the FNV-1a 64 checksum of a byte slice.
-// CEP:WHY Invariant 5: per-block checksums make corruption loud.
-// CEP:STATUS complete
-// CEP:FAILURE Cannot fail.
-// CEP:ASSUMES None.
-// CEP:COST O(bytes).
-// CEP:EVIDENCE cargo test -p vortex-chronon
-pub fn block_checksum(bytes: &[u8]) -> u64 {
-    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
-    for b in bytes {
-        hash ^= u64::from(*b);
-        hash = hash.wrapping_mul(0x0000_0100_0000_01B3);
-    }
-    hash
-}
-
 /// Log container failures.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LogError {
@@ -296,17 +274,17 @@ impl From<DecodeError> for LogError {
 ///
 /// Events append into the thread's open block; `seal_block` closes it with
 /// a checksum. `finish` seals everything and applies the recorder-failure
-/// semantics of the active mode.
+/// semantics of the active mode. The wire container lives in log_block.rs.
 #[derive(Debug, Clone, Default)]
 pub struct ReplayLog {
-    header: LogHeader,
-    dictionary: Dictionary,
-    blocks: Vec<LogBlock>,
+    pub(crate) header: LogHeader,
+    pub(crate) dictionary: Dictionary,
+    pub(crate) blocks: Vec<LogBlock>,
     open: BTreeMap<u32, Vec<u8>>,
     last_seq: BTreeMap<u32, u64>,
-    sync_edges: Vec<SyncEdge>,
-    snapshot_points: Vec<QuiescencePoint>,
-    replayability: Replayability,
+    pub(crate) sync_edges: Vec<SyncEdge>,
+    pub(crate) snapshot_points: Vec<QuiescencePoint>,
+    pub(crate) replayability: Replayability,
     event_count: u64,
 }
 
@@ -438,7 +416,7 @@ impl ReplayLog {
     pub fn append_event(&mut self, event: &Event) {
         let prev = self.last_seq.get(&event.thread).copied().unwrap_or(0);
         let open = self.open.entry(event.thread).or_default();
-        encode_event(event, prev, open);
+        crate::event::encode_event(event, prev, open);
         self.last_seq.insert(event.thread, event.seq);
         self.event_count += 1;
     }
@@ -528,154 +506,6 @@ impl ReplayLog {
         };
     }
 
-    /// Serializes the container: magic, header, dictionary, sealed blocks,
-    /// edge log, snapshot index, and the replayability marker. Open blocks
-    /// are sealed first so the byte form always ends at a valid boundary.
-    // CEP:WHAT Serializes the log container with all sections.
-    // CEP:WHY Design 6.4: the format is append-only and self-describing;
-    //        consumers read the header before any payload.
-    // CEP:STATUS complete
-    // CEP:FAILURE Cannot fail; the output buffer grows as needed.
-    // CEP:ASSUMES None.
-    // CEP:COST O(log bytes).
-    // CEP:EVIDENCE cargo test -p vortex-chronon
-    pub fn to_bytes(&mut self) -> Vec<u8> {
-        self.finish(None);
-        let mut out = Vec::new();
-        push_varint(&mut out, u64::from(LOG_MAGIC));
-        let h = &self.header;
-        push_varint(&mut out, u64::from(h.format_version));
-        push_varint(&mut out, u64::from(h.event_schema));
-        push_varint(&mut out, u64::from(h.compiler_version));
-        push_varint(&mut out, u64::from(h.ugb_version));
-        push_varint(&mut out, h.tmd_features);
-        push_varint(&mut out, u64::from(h.world_mode.tag()));
-        push_varint(&mut out, h.guest_hash);
-        push_varint(&mut out, self.dictionary.strings.len() as u64);
-        for s in &self.dictionary.strings {
-            push_varint(&mut out, s.len() as u64);
-            out.extend_from_slice(s.as_bytes());
-        }
-        push_varint(&mut out, self.blocks.len() as u64);
-        for b in &self.blocks {
-            push_varint(&mut out, u64::from(b.thread));
-            push_varint(&mut out, b.bytes.len() as u64);
-            push_varint(&mut out, b.checksum);
-            out.extend_from_slice(&b.bytes);
-        }
-        push_varint(&mut out, self.sync_edges.len() as u64);
-        for e in &self.sync_edges {
-            push_varint(&mut out, u64::from(e.thread));
-            push_varint(&mut out, e.seq);
-            push_varint(&mut out, u64::from(e.lock));
-            push_varint(&mut out, u64::from(e.granted_to));
-        }
-        push_varint(&mut out, self.snapshot_points.len() as u64);
-        for p in &self.snapshot_points {
-            push_varint(&mut out, u64::from(p.thread));
-            push_varint(&mut out, p.seq);
-        }
-        let tag: u8 = match self.replayability {
-            Replayability::Replayable => 0,
-            Replayability::Truncated { .. } => 1,
-            Replayability::NonReplayable => 2,
-        };
-        push_varint(&mut out, u64::from(tag));
-        if let Replayability::Truncated { valid_blocks } = self.replayability {
-            push_varint(&mut out, valid_blocks as u64);
-        }
-        out
-    }
-
-    /// Decodes a container: verifies magic, version, and every block
-    /// checksum, and reconstructs the dictionary, edge log, and snapshot
-    /// index. Corruption fails loudly (invariant 5).
-    // CEP:WHAT Decodes and validates a log container.
-    // CEP:WHY Invariant 5: a corrupted block fails the log loudly and never
-    //        replays divergent state.
-    // CEP:STATUS complete
-    // CEP:FAILURE Typed LogError for magic, version, truncation, checksum,
-    //        and event-shape failures.
-    // CEP:ASSUMES The bytes were produced by to_bytes of a compatible
-    //        format version.
-    // CEP:COST O(log bytes).
-    // CEP:EVIDENCE cargo test -p vortex-chronon
-    // CEP:ID: CHRONON-a06
-    pub fn from_bytes(bytes: &[u8]) -> Result<ReplayLog, LogError> {
-        let mut c = Cursor { bytes, pos: 0 };
-        let magic = c.read_varint()? as u32;
-        if magic != LOG_MAGIC {
-            return Err(LogError::BadMagic);
-        }
-        let format_version = c.read_varint()? as u32;
-        if format_version != LOG_FORMAT_VERSION {
-            return Err(LogError::BadVersion(format_version));
-        }
-        let header = LogHeader {
-            format_version,
-            event_schema: c.read_varint()? as u32,
-            compiler_version: c.read_varint()? as u32,
-            ugb_version: c.read_varint()? as u32,
-            tmd_features: c.read_varint()?,
-            world_mode: WorldMode::from_tag(c.read_varint()? as u8)?,
-            guest_hash: c.read_varint()?,
-        };
-        let mut dictionary = Dictionary::new();
-        let dict_len = c.read_varint()? as usize;
-        for _ in 0..dict_len {
-            let len = c.read_varint()? as usize;
-            let text = c.read_bytes(len)?;
-            dictionary.intern(&String::from_utf8_lossy(text));
-        }
-        let mut log = ReplayLog::new(header);
-        log.dictionary = dictionary;
-        let block_count = c.read_varint()? as usize;
-        for index in 0..block_count {
-            let thread = c.read_varint()? as u32;
-            let len = c.read_varint()? as usize;
-            let checksum = c.read_varint()?;
-            let payload = c.read_bytes(len)?;
-            let found = block_checksum(payload);
-            if found != checksum {
-                return Err(LogError::CorruptBlock {
-                    index,
-                    expected: checksum,
-                    found,
-                });
-            }
-            log.blocks.push(LogBlock {
-                thread,
-                bytes: payload.to_vec(),
-                checksum,
-            });
-        }
-        let edge_count = c.read_varint()? as usize;
-        for _ in 0..edge_count {
-            log.sync_edges.push(SyncEdge {
-                thread: c.read_varint()? as u32,
-                seq: c.read_varint()?,
-                lock: c.read_varint()? as u32,
-                granted_to: c.read_varint()? as u32,
-            });
-        }
-        let point_count = c.read_varint()? as usize;
-        for _ in 0..point_count {
-            log.snapshot_points.push(QuiescencePoint {
-                thread: c.read_varint()? as u32,
-                seq: c.read_varint()?,
-            });
-        }
-        log.replayability = match c.read_varint()? {
-            0 => Replayability::Replayable,
-            1 => Replayability::Truncated {
-                valid_blocks: c.read_varint()? as usize,
-            },
-            2 => Replayability::NonReplayable,
-            other => return Err(LogError::BadReplayability(other)),
-        };
-        Ok(log)
-    }
-
     /// Decodes the valid sealed prefix and then the open staging into
     /// events, chaining each thread's sequence deltas in append order,
     /// so diagnostics observe events that have not reached a block
@@ -723,72 +553,6 @@ impl ReplayLog {
     }
 }
 
-struct Cursor<'a> {
-    bytes: &'a [u8],
-    pos: usize,
-}
-
-impl<'a> Cursor<'a> {
-    fn read_varint(&mut self) -> Result<u64, LogError> {
-        let mut result = 0u64;
-        let mut shift = 0u32;
-        loop {
-            let b = *self.bytes.get(self.pos).ok_or(LogError::UnexpectedEnd)?;
-            self.pos += 1;
-            result |= u64::from(b & 0x7F) << shift;
-            if b & 0x80 == 0 {
-                return Ok(result);
-            }
-            shift += 7;
-            if shift >= 64 {
-                return Err(LogError::UnexpectedEnd);
-            }
-        }
-    }
-
-    fn read_bytes(&mut self, len: usize) -> Result<&'a [u8], LogError> {
-        let end = self.pos.checked_add(len).ok_or(LogError::UnexpectedEnd)?;
-        if end > self.bytes.len() {
-            return Err(LogError::UnexpectedEnd);
-        }
-        let slice = &self.bytes[self.pos..end];
-        self.pos = end;
-        Ok(slice)
-    }
-}
-
-fn push_varint(out: &mut Vec<u8>, mut value: u64) {
-    loop {
-        let byte = (value & 0x7F) as u8;
-        value >>= 7;
-        if value == 0 {
-            out.push(byte);
-            return;
-        }
-        out.push(byte | 0x80);
-    }
-}
-
-/// Decodes one thread's encoded stream into `out`, chaining the
-/// per-thread sequence deltas from `last_seq`.
-fn decode_stream(
-    bytes: &[u8],
-    thread: u32,
-    last_seq: &mut BTreeMap<u32, u64>,
-    out: &mut Vec<Event>,
-) -> Result<(), LogError> {
-    let mut prev = last_seq.get(&thread).copied().unwrap_or(0);
-    let mut pos = 0usize;
-    while pos < bytes.len() {
-        let (event, used) = decode_event(bytes, pos, prev, thread)?;
-        out.push(event);
-        prev = out.last().expect("just pushed").seq;
-        pos = used;
-    }
-    last_seq.insert(thread, prev);
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -808,6 +572,15 @@ mod tests {
     }
 
     /// Events append with chained deltas and decode back exactly.
+    // CEP:WHAT Appends three events on two threads and round-trips them.
+    // CEP:WHY Design 6.4: per-thread delta chains must decode to the
+    //        exact recorded sequences, including the open staging path.
+    // CEP:STATUS complete
+    // CEP:FAILURE A failed assert aborts the test binary.
+    // CEP:ASSUMES None.
+    // CEP:COST O(events).
+    // CEP:EVIDENCE cargo test -p vortex-chronon
+    // CEP:ID: CHRONON-a28
     #[test]
     fn append_and_decode_round_trip() {
         let mut log = ReplayLog::new(LogHeader::default());
@@ -829,6 +602,14 @@ mod tests {
     }
 
     /// Dictionary interning deduplicates repeated payloads.
+    // CEP:WHAT Interns a repeated key and checks one shared entry.
+    // CEP:WHY Design 6.4: dictionary compression must collapse repeated
+    //        payloads to one stable id, or records grow without bound.
+    // CEP:STATUS complete
+    // CEP:FAILURE A failed assert aborts the test binary.
+    // CEP:ASSUMES None.
+    // CEP:COST O(1).
+    // CEP:EVIDENCE cargo test -p vortex-chronon
     #[test]
     fn dictionary_compacts_repeats() {
         let mut d = Dictionary::new();
@@ -844,6 +625,15 @@ mod tests {
     }
 
     /// A flipped block byte fails the checksum loudly, not silently.
+    // CEP:WHAT Corrupts one payload byte and expects the typed error.
+    // CEP:WHY Invariant 5: corruption must fail the log loudly and never
+    //        decode into plausible-looking events.
+    // CEP:STATUS complete
+    // CEP:FAILURE A failed assert aborts the test binary.
+    // CEP:ASSUMES The container has one block and no edges or points, so
+    //        the last payload byte sits four bytes from the end.
+    // CEP:COST O(log bytes).
+    // CEP:EVIDENCE cargo test -p vortex-chronon
     #[test]
     fn corrupt_block_fails_loudly() {
         let mut log = ReplayLog::new(LogHeader::default());
@@ -864,6 +654,15 @@ mod tests {
 
     /// Semantic failure truncates at the last valid block and keeps the
     /// prefix decodable; Bit-Exact failure marks the log non-replayable.
+    // CEP:WHAT Checks both failure markings against the mode contract.
+    // CEP:WHY Design 6.2: a Semantic failure keeps the sealed prefix
+    //        replayable while a Bit-Exact failure must never be replayed.
+    // CEP:STATUS complete
+    // CEP:FAILURE A failed assert aborts the test binary.
+    // CEP:ASSUMES None.
+    // CEP:COST O(log bytes).
+    // CEP:EVIDENCE cargo test -p vortex-chronon
+    // CEP:ID: CHRONON-a29
     #[test]
     fn failure_markings_follow_mode() {
         let mut semantic = ReplayLog::new(LogHeader::default());

@@ -271,6 +271,17 @@ mod tests {
 
     /// Events stamp with increasing per-thread sequence numbers and the
     /// failure path stops recording without panicking.
+    // CEP:WHAT Stamps events on two threads, notes a failure, and checks
+    //        recording stops with the truncated marking applied.
+    // CEP:WHY Design 6.2: per-thread sequence stamps must be exact and a
+    //        recorder failure must stop recording without ever blocking
+    //        or panicking on the guest path.
+    // CEP:STATUS complete
+    // CEP:FAILURE A failed assert aborts the test binary.
+    // CEP:ASSUMES None.
+    // CEP:COST O(events).
+    // CEP:EVIDENCE cargo test -p vortex-chronon
+    // CEP:ID: CHRONON-a33
     #[test]
     fn stamps_and_failure_semantics() {
         let mut rec = Recorder::new(RecordMode::Semantic, LogHeader::default());
@@ -295,6 +306,15 @@ mod tests {
 
     /// Sync edges land in both the thread stream and the edge log with
     /// one shared stamped sequence number.
+    // CEP:WHAT Records two grants and checks both logs agree.
+    // CEP:WHY Design 6.3 E1 and 6.6: replay re-enforces grant order from
+    //        the edge log, so both records must carry the same stamped
+    //        sequence per grant.
+    // CEP:STATUS complete
+    // CEP:FAILURE A failed assert aborts the test binary.
+    // CEP:ASSUMES None.
+    // CEP:COST O(1).
+    // CEP:EVIDENCE cargo test -p vortex-chronon
     #[test]
     fn sync_edges_are_double_recorded() {
         let mut rec = Recorder::new(RecordMode::BitExact, LogHeader::default());

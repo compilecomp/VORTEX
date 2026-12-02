@@ -61,10 +61,8 @@ pub use roots::{
     CollectionReceipt, FinalizerRecord, FinalizerRegistry, ForeignRootEntry, ForeignRootTable,
     ForeignTrace, WeakEntry,
 };
+pub use strings::{STR_FLAG_ASCII, STR_FLAG_LONE_SURROGATES, STR_FLAG_UTF16_REPRESENTABLE};
 pub use vom::{
     BabelConfig, BabelStats, DescriptorId, LangId, ObjKind, TypeDescriptor, Vom, VomRef, VomValue,
     LANG_FLAG_FROZEN, LANG_FLAG_HAS_GETATTR,
-};
-pub use strings::{
-    STR_FLAG_ASCII, STR_FLAG_LONE_SURROGATES, STR_FLAG_UTF16_REPRESENTABLE,
 };

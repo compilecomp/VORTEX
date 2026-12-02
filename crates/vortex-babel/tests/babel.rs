@@ -22,12 +22,12 @@
 use std::collections::HashSet;
 use vortex_babel::calls::ShimTable;
 use vortex_babel::error::{
-    KindId, VomError, VomResult, KIND_BAD_REFERENCE, KIND_FROZEN_WRITE, KIND_JS_TYPE_ERROR,
-    KIND_MONITOR_CONTENDED, KIND_PY_EXCEPTION, KIND_PY_KEYBOARD_INTERRUPT, KIND_RUST_PANIC,
-    KIND_VOM_BASE, is_python_kind,
+    is_python_kind, KindId, VomError, VomResult, KIND_BAD_REFERENCE, KIND_FROZEN_WRITE,
+    KIND_JS_TYPE_ERROR, KIND_MONITOR_CONTENDED, KIND_PY_EXCEPTION, KIND_PY_KEYBOARD_INTERRUPT,
+    KIND_RUST_PANIC, KIND_VOM_BASE,
 };
 use vortex_babel::exposure::ExposureTable;
-use vortex_babel::identity::{IdentityTable, TOKEN_TAG, identity_hash};
+use vortex_babel::identity::{identity_hash, IdentityTable, TOKEN_TAG};
 use vortex_babel::lens_js::{JsKey, JsLens};
 use vortex_babel::lens_python::{PyIter, PyKey, PyLens};
 use vortex_babel::lens_rust::{HandleScope, SlotView};
@@ -137,7 +137,8 @@ fn inv1_header_neutrality_side_tables() {
         KIND_MONITOR_CONTENDED
     );
     drop(shared);
-    v.set_field(writer_obj, 0, Value::from_i64(1).unwrap()).unwrap();
+    v.set_field(writer_obj, 0, Value::from_i64(1).unwrap())
+        .unwrap();
     assert_eq!(vortex_babel::monitor::MODE_UNLOCKED, 0b00);
 }
 
@@ -197,7 +198,10 @@ fn inv2_lens_fidelity_python_and_js() {
     );
     py.register_getattr_fallback(hooked, PyKey::Int(3), Value::from_i64(11).unwrap())
         .unwrap();
-    assert_eq!(py.getattr(hooked, PyKey::Int(3)).unwrap().as_i64(), Some(11));
+    assert_eq!(
+        py.getattr(hooked, PyKey::Int(3)).unwrap().as_i64(),
+        Some(11)
+    );
     // Strings are WTF-8 canonical; lone surrogates round trip exactly and
     // malformed WTF-8 decodes to None.
     let mut lone = utf16("ab");
@@ -614,7 +618,9 @@ fn negative_bad_refs_iteration_and_js_exhaustion() {
     let js = JsLens::new(&v);
     // An immediate word is not a reference: field access refuses.
     assert_eq!(
-        v.get_field(Value::from_i64(5).unwrap(), 0).unwrap_err().kind,
+        v.get_field(Value::from_i64(5).unwrap(), 0)
+            .unwrap_err()
+            .kind,
         KIND_BAD_REFERENCE
     );
     assert_eq!(
@@ -625,10 +631,7 @@ fn negative_bad_refs_iteration_and_js_exhaustion() {
     );
     // Unknown ids and tokens are typed bad references.
     assert_eq!(v.weak_get(999).unwrap_err().kind, KIND_BAD_REFERENCE);
-    assert_eq!(
-        v.interop_call(999, 0).unwrap_err().kind,
-        KIND_BAD_REFERENCE
-    );
+    assert_eq!(v.interop_call(999, 0).unwrap_err().kind, KIND_BAD_REFERENCE);
     assert_eq!(
         v.cross(ExposureGrant {
             cell: 999,

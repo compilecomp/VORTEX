@@ -1,0 +1,77 @@
+{
+  "BENCH-a01": {
+    "domain": "BENCH",
+    "function": "print_table",
+    "path": "crates/vortex-bench/src/main.rs"
+  },
+  "BENCH-a02": {
+    "domain": "BENCH",
+    "function": "main",
+    "path": "crates/vortex-bench/src/main.rs"
+  },
+  "BENCH-a03": {
+    "domain": "BENCH",
+    "function": "run",
+    "path": "crates/vortex-bench/src/t1.rs"
+  },
+  "BENCH-a04": {
+    "domain": "BENCH",
+    "function": "synth_graph",
+    "path": "crates/vortex-bench/src/opt.rs"
+  },
+  "BENCH-a05": {
+    "domain": "BENCH",
+    "function": "run",
+    "path": "crates/vortex-bench/src/chronon.rs"
+  },
+  "BENCH-a06": {
+    "domain": "BENCH",
+    "function": "run",
+    "path": "crates/vortex-bench/src/babel.rs"
+  },
+  "BENCH-a07": {
+    "domain": "BENCH",
+    "function": "bench_graph",
+    "path": "crates/vortex-bench/src/dice.rs"
+  },
+  "BENCH-a08": {
+    "domain": "BENCH",
+    "function": "prepared_session",
+    "path": "crates/vortex-bench/src/dice.rs"
+  },
+  "BENCH-a09": {
+    "domain": "BENCH",
+    "function": "run",
+    "path": "crates/vortex-bench/src/dice.rs"
+  },
+  "BENCH-a10": {
+    "domain": "BENCH",
+    "function": "run",
+    "path": "crates/vortex-bench/src/phoenix.rs"
+  },
+  "BENCH-a11": {
+    "domain": "BENCH",
+    "function": "run",
+    "path": "crates/vortex-bench/src/dualis.rs"
+  },
+  "BENCH-a12": {
+    "domain": "BENCH",
+    "function": "run",
+    "path": "crates/vortex-bench/src/t0.rs"
+  },
+  "BENCH-a13": {
+    "domain": "BENCH",
+    "function": "run",
+    "path": "crates/vortex-bench/src/opt.rs"
+  },
+  "BENCH-a14": {
+    "domain": "BENCH",
+    "function": "run",
+    "path": "crates/vortex-bench/src/camt.rs"
+  },
+  "BENCH-a15": {
+    "domain": "BENCH",
+    "function": "run",
+    "path": "crates/vortex-bench/src/kernelis.rs"
+  }
+}
