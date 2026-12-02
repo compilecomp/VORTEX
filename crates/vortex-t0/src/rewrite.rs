@@ -11,16 +11,37 @@
 // CEP:FAILURE A rewrite that cannot be proven safe is skipped; no patch
 //        ever moves branch targets or changes code length.
 // CEP:ASSUMES Patches are equal-size or shorter with NOP padding; branch
-//        targets never land inside a rewritten span.
-// CEP:COST O(window) per trigger; triggers fire at safe points.
+//        targets never land inside a rewritten span. The environment
+//        variable VORTEX_DISABLE_REWRITER (any value except "" or "0")
+//        disables the rewriter process-wide for A/B measurement; this is
+//        the only environment contract of this module.
+// CEP:COST O(|code|) per linear pass; passes are gated per method on a
+//        geometric idle gap so the amortized cost per executed
+//        instruction is bounded (the previous per-instruction O(n^2)
+//        rescan is gone).
 // CEP:EVIDENCE cargo test -p vortex-t0
 //! Opcode rewriting and super bytecodes (T0 design 6.6-6.7).
 
 use crate::interp::{CacheState, Interp};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use vortex_ugb::{Instr, Op as UOp, Operand};
 
-/// Rewrite policy parameters.
+/// Environment variable that disables the rewriter for A/B measurement.
+pub const DISABLE_ENV: &str = "VORTEX_DISABLE_REWRITER";
+
+/// Decides whether a raw environment value disables the rewriter.
+// CEP:WHAT Parses the rewriter opt-out environment value.
+// CEP:WHY A/B measurement must be able to disable the rewriter without
+//        rebuilding; unset, empty, and "0" keep it enabled.
+// CEP:STATUS complete
+// CEP:FAILURE Cannot fail.
+// CEP:ASSUMES None.
+// CEP:COST O(1).
+// CEP:EVIDENCE cargo test -p vortex-t0
+fn env_disables(raw: Option<&str>) -> bool {
+    !matches!(raw, None | Some("") | Some("0"))
+}
+
 /// Rewrite policy parameters.
 #[derive(Debug, Clone, Copy)]
 pub struct RewritePolicy {
@@ -49,95 +70,148 @@ impl Default for RewritePolicy {
     }
 }
 
-/// The rewriter: holds per-site completion state.
+/// The rewriter: per-site completion state plus the per-method pass gate.
 #[derive(Default)]
 pub struct Rewriter {
     /// Sites already rewritten.
     done: HashSet<(u32, usize)>,
     /// Policy thresholds.
     pub policy: RewritePolicy,
+    /// `maybe_rewrite` invocations per method (the gate tick).
+    ticks: HashMap<u32, u64>,
+    /// Tick at which the next full linear pass runs per method.
+    next_pass: HashMap<u32, u64>,
+    /// Idle gap between passes after an unproductive pass.
+    idle_gap: u64,
+    /// Total full linear passes performed (bounded-work observability).
+    passes: u64,
+    /// Process-wide opt-out for A/B measurement.
+    disabled: bool,
 }
 
 impl Rewriter {
-    /// A rewriter with default policy.
-    // CEP:WHAT Creates the rewriter.
-    // CEP:WHY One instance drives all rewrite rules.
+    /// A rewriter with default policy; honors `VORTEX_DISABLE_REWRITER`.
+    // CEP:WHAT Creates the rewriter and reads the opt-out environment.
+    // CEP:WHY One instance drives all rewrite rules; the environment is
+    //        the documented A/B hook the bench consumes.
     // CEP:STATUS complete
     // CEP:FAILURE Cannot fail.
-    // CEP:ASSUMES None.
-    // CEP:COST O(1).
+    // CEP:ASSUMES The process environment is fixed for the run.
+    // CEP:COST O(1) plus one environment lookup at construction.
     // CEP:EVIDENCE cargo test -p vortex-t0
     pub fn new() -> Rewriter {
         Rewriter {
             done: HashSet::new(),
             policy: RewritePolicy::default(),
+            ticks: HashMap::new(),
+            next_pass: HashMap::new(),
+            idle_gap: 16,
+            passes: 0,
+            disabled: env_disables(std::env::var(DISABLE_ENV).ok().as_deref()),
         }
     }
 
-    /// Runs the rewrite rules at a safe point.
-    // CEP:WHAT Applies all applicable rules to one method.
-    // CEP:WHY T0 6.6: triggers are profiling data, IC state, and hot loops.
+    /// Overrides the opt-out for tests and embedded drivers.
+    // CEP:WHAT Sets the disabled flag directly.
+    // CEP:WHY Tests cannot mutate process environment safely in parallel.
+    // CEP:STATUS complete
+    // CEP:FAILURE Cannot fail.
+    // CEP:ASSUMES None.
+    // CEP:COST O(1).
+    // CEP:EVIDENCE cargo test -p vortex-t0
+    pub fn set_disabled(&mut self, disabled: bool) {
+        self.disabled = disabled;
+    }
+
+    /// The number of full linear passes performed so far.
+    // CEP:WHAT Reports the bounded-work counter.
+    // CEP:WHY The O(n^2) regression is defined as a pass-count bound.
+    // CEP:STATUS complete
+    // CEP:FAILURE Cannot fail.
+    // CEP:ASSUMES None.
+    // CEP:COST O(1).
+    // CEP:EVIDENCE cargo test -p vortex-t0
+    pub fn pass_count(&self) -> u64 {
+        self.passes
+    }
+
+    /// Runs the rewrite rules at a safe point. Each method runs a full
+    /// linear pass only when its gate falls due; the gate starts open and
+    /// then spaces passes out geometrically after an unproductive pass,
+    /// so repeated safe points never rescan the method per instruction.
+    // CEP:WHAT Applies all applicable rules to one method under the gate.
+    // CEP:WHY T0 6.6: triggers are profiling data, IC state, and hot
+    //        loops; the old early-out keyed on offset 0 never fired
+    //        because offset 0 is never a rewrite candidate, and the
+    //        per-instruction rescan was O(n^2).
     // CEP:STATUS complete
     // CEP:FAILURE Cannot fail; unsafe candidates are skipped.
     // CEP:ASSUMES The method code is verified and currently idle (no other
     //        thread executes it; the model interpreter is single-threaded).
-    // CEP:COST O(|code|) scan per invocation.
-    // CEP:EVIDENCE cargo test -p vortex-t0
+    // CEP:COST O(1) when gated; O(|code|) per due linear pass.
     // CEP:ID: JIT-a30
+    // CEP:EVIDENCE cargo test -p vortex-t0
     pub fn maybe_rewrite(&mut self, interp: &mut Interp, method: u32) {
-        if self.done.contains(&(method, 0)) {
+        if self.disabled {
             return;
         }
+        let tick = {
+            let t = self.ticks.entry(method).or_insert(0);
+            *t += 1;
+            *t
+        };
+        if tick < self.next_pass.get(&method).copied().unwrap_or(1) {
+            return;
+        }
+        let patched = self.rewrite_pass(interp, method);
+        self.passes += 1;
+        let (due, gap) = if patched > 0 {
+            // A productive pass means triggers are active: stay close.
+            (tick + 4, 16)
+        } else {
+            // Nothing patchable: back off geometrically.
+            let gap = (self.idle_gap * 16).min(1 << 22);
+            (tick + self.idle_gap, gap)
+        };
+        self.next_pass.insert(method, due);
+        self.idle_gap = gap;
+    }
+
+    /// One linear pass over the method: target collection, the single-
+    /// site rules, and super formation all share one decode walk over one
+    /// code clone, then patches apply main rules first, supers second.
+    // CEP:WHAT Scans the method once and applies every due rewrite.
+    // CEP:WHY The per-position code clone and double walk made the old
+    //        path quadratic; a single linear pass is the documented fix.
+    // CEP:STATUS complete
+    // CEP:FAILURE Cannot fail; unsafe candidates are skipped.
+    // CEP:ASSUMES Patches never overlap: main and super rules match
+    //        disjoint opcode heads.
+    // CEP:COST O(|code|) per invocation.
+    // CEP:ID: JIT-a367
+    // CEP:EVIDENCE cargo test -p vortex-t0
+    fn rewrite_pass(&mut self, interp: &mut Interp, method: u32) -> usize {
         let policy = self.policy;
-        let code_len = interp
+        let code = interp
             .program
             .method(method)
-            .map(|m| m.code.len())
-            .unwrap_or(0);
+            .map(|m| m.code.clone())
+            .unwrap_or_default();
         let mut targets: Vec<usize> = Vec::new();
-        let mut branch_spans: Vec<(usize, usize)> = Vec::new();
-        {
-            let code = interp
-                .program
-                .method(method)
-                .map(|m| m.code.clone())
-                .unwrap_or_default();
-            let mut pos = 0;
-            while pos < code.len() {
-                if let Ok((instr, size)) = Instr::decode(&code, pos) {
-                    if instr
-                        .op
-                        .info()
-                        .sig
-                        .contains(&vortex_ugb::ops::OperandKind::Label)
-                    {
-                        if let Some(Operand::Label(l)) = instr
-                            .operands
-                            .iter()
-                            .find(|o| matches!(o, Operand::Label(_)))
-                        {
-                            targets.push((pos as i64 + *l as i64).max(0) as usize);
-                        }
-                    }
-                    branch_spans.push((pos, pos + size));
-                    pos += size;
-                } else {
-                    break;
-                }
-            }
-        }
-        let _ = branch_spans;
-        let mut patched: Vec<(usize, Vec<u8>)> = Vec::new();
+        let mut main_patches: Vec<(usize, Vec<u8>)> = Vec::new();
+        let mut super_patches: Vec<(usize, Vec<u8>)> = Vec::new();
         let mut pos = 0;
-        while pos < code_len {
-            let code = interp
-                .program
-                .method(method)
-                .map(|m| m.code.clone())
-                .unwrap_or_default();
+        while pos < code.len() {
             let Ok((instr, size)) = Instr::decode(&code, pos) else {
                 break;
             };
+            if let Some(Operand::Label(l)) = instr
+                .operands
+                .iter()
+                .find(|o| matches!(o, Operand::Label(_)))
+            {
+                targets.push((pos as i64 + *l as i64).max(0) as usize);
+            }
             let site = (method, pos);
             match instr.op {
                 UOp::Add => {
@@ -154,9 +228,8 @@ impl Rewriter {
                         .unwrap_or(0);
                     if ints >= policy.specialize_after && floats == 0 && !self.done.contains(&site)
                     {
-                        let bytes = encode_same_size(UOp::AddInt, &instr.operands, size);
-                        if let Some(bytes) = bytes {
-                            patched.push((pos, bytes));
+                        if let Some(bytes) = encode_same_size(UOp::AddInt, &instr.operands, size) {
+                            main_patches.push((pos, bytes));
                             self.done.insert(site);
                         }
                     }
@@ -167,9 +240,10 @@ impl Rewriter {
                         c.state == CacheState::Monomorphic && c.hits >= policy.inline_after
                     });
                     if mono && !self.done.contains(&site) {
-                        let bytes = encode_same_size(UOp::CallDirect, &instr.operands, size);
-                        if let Some(bytes) = bytes {
-                            patched.push((pos, bytes));
+                        if let Some(bytes) =
+                            encode_same_size(UOp::CallDirect, &instr.operands, size)
+                        {
+                            main_patches.push((pos, bytes));
                             self.done.insert(site);
                         }
                     }
@@ -177,39 +251,67 @@ impl Rewriter {
                 UOp::Mul => {
                     // Repeated computation (rule 4): MUL r,a,b; MUL r2,a,b.
                     if let Some(bytes) = self.reuse_rule(&code, pos, &targets) {
-                        patched.push((pos, bytes));
+                        main_patches.push((pos, bytes));
                         self.done.insert(site);
                     }
                 }
                 UOp::Jump => {
                     // Dead code (rule 3): the instruction after JUMP is NOP.
                     let next = pos + size;
-                    if next < code_len
+                    if next < code.len()
                         && !targets.contains(&next)
                         && !self.done.contains(&(method, next))
                     {
-                        patched.push((next, vec![UOp::Nop as u8]));
+                        main_patches.push((next, vec![UOp::Nop as u8]));
                         self.done.insert((method, next));
                     }
                 }
-                // Other opcodes carry no single-site rewrite trigger.
-                _ => {
-                    let _ = size;
+                // Pattern 1: LOAD_LOCAL r, l; ADD_IMM r, r, c; STORE_LOCAL l, r.
+                UOp::LoadLocal => {
+                    if let Some((bytes, total)) = self.try_load_add_store(&code, pos, &targets) {
+                        let hot = interp.exec_count(method, pos) >= policy.super_after;
+                        if hot && !self.done.contains(&site) {
+                            super_patches.push((pos, bytes));
+                            self.done.insert(site);
+                        }
+                        pos += total;
+                        continue;
+                    }
                 }
+                // Pattern 3: CMP rF, a, b, k; JUMP_IF_TRUE rF, label.
+                UOp::Cmp => {
+                    if let Some((bytes, total)) = self.try_cmp_branch(&code, pos, &targets) {
+                        let hot = interp.exec_count(method, pos) >= policy.super_after;
+                        if hot && !self.done.contains(&site) {
+                            super_patches.push((pos, bytes));
+                            self.done.insert(site);
+                        }
+                        pos += total;
+                        continue;
+                    }
+                }
+                // Other opcodes carry no single-site rewrite trigger.
+                _ => {}
             }
             pos += size;
         }
-        // Super formation pass over the whole method.
-        self.form_supers(interp, method, &targets, policy);
-        // Apply patches: each is equal-size or shorter with NOP padding.
-        if !patched.is_empty() {
+        if !main_patches.is_empty() {
             if let Some(m) = interp.program.methods.get_mut(method as usize) {
-                for (at, bytes) in patched {
+                for (at, bytes) in main_patches {
                     let end = (at + bytes.len()).min(m.code.len());
                     m.code[at..end].copy_from_slice(&bytes);
                 }
             }
         }
+        if !super_patches.is_empty() {
+            if let Some(m) = interp.program.methods.get_mut(method as usize) {
+                for (at, bytes) in super_patches {
+                    let end = (at + bytes.len()).min(m.code.len());
+                    m.code[at..end].copy_from_slice(&bytes);
+                }
+            }
+        }
+        main_patches.len() + super_patches.len()
     }
 
     /// Rule 4: the second of two identical MULs becomes MOV plus padding.
@@ -254,70 +356,6 @@ impl Rewriter {
             bytes.push(UOp::Nop as u8);
         }
         Some(bytes)
-    }
-
-    /// Super bytecode formation (T0 6.7): 2-4 instruction sequences with
-    /// no interior branch targets.
-    // CEP:WHAT Detects and patches the three documented super patterns.
-    // CEP:WHY Super bytecodes collapse dispatch overhead for hot sequences.
-    // CEP:STATUS complete
-    // CEP:FAILURE Unsafe or cold candidates are skipped.
-    // CEP:ASSUMES Sequences execute straight-line between their ends.
-    // CEP:ID: JIT-a32
-    // CEP:COST O(|code|) per invocation.
-    // CEP:EVIDENCE cargo test -p vortex-t0
-    fn form_supers(
-        &mut self,
-        interp: &mut Interp,
-        method: u32,
-        targets: &[usize],
-        policy: RewritePolicy,
-    ) {
-        let code = interp
-            .program
-            .method(method)
-            .map(|m| m.code.clone())
-            .unwrap_or_default();
-        let mut pos = 0;
-        let mut patches: Vec<(usize, Vec<u8>)> = Vec::new();
-        while pos < code.len() {
-            let Ok((i1, s1)) = Instr::decode(&code, pos) else {
-                break;
-            };
-            // Pattern 1: LOAD_LOCAL r, l; ADD_IMM r, r, c; STORE_LOCAL l, r.
-            if i1.op == UOp::LoadLocal {
-                if let Some((bytes, total)) = self.try_load_add_store(&code, pos, targets) {
-                    let hot = interp.exec_count(method, pos) >= policy.super_after;
-                    if hot && !self.done.contains(&(method, pos)) {
-                        patches.push((pos, bytes));
-                        self.done.insert((method, pos));
-                    }
-                    pos += total;
-                    continue;
-                }
-            }
-            // Pattern 3: CMP rF, a, b, k; JUMP_IF_TRUE rF, label.
-            if i1.op == UOp::Cmp {
-                if let Some((bytes, total)) = self.try_cmp_branch(&code, pos, targets) {
-                    let hot = interp.exec_count(method, pos) >= policy.super_after;
-                    if hot && !self.done.contains(&(method, pos)) {
-                        patches.push((pos, bytes));
-                        self.done.insert((method, pos));
-                    }
-                    pos += total;
-                    continue;
-                }
-            }
-            pos += s1;
-        }
-        if !patches.is_empty() {
-            if let Some(m) = interp.program.methods.get_mut(method as usize) {
-                for (at, bytes) in patches {
-                    let end = (at + bytes.len()).min(m.code.len());
-                    m.code[at..end].copy_from_slice(&bytes);
-                }
-            }
-        }
     }
 
     /// Pattern 1: load, add-immediate, store becomes LOAD_ADD_STORE.
@@ -378,12 +416,17 @@ impl Rewriter {
     }
 
     /// Pattern 3: compare plus conditional branch becomes CMP_BRANCH.
-    // CEP:WHAT Matches the compare-branch pair.
-    // CEP:WHY 6.7 example three; the pair collapses to one dispatch.
+    // CEP:WHAT Matches the compare-branch pair with a rebased label.
+    // CEP:WHY 6.7 example three; the pair collapses to one dispatch. The
+    //        JUMP is removed by the fusion, so the PC-relative label of
+    //        the branch rebases by the CMP size (the shift every later
+    //        byte loses); without the rebase the fused branch lands one
+    //        instruction short and traps on the first taken back-edge.
     // CEP:STATUS complete
     // CEP:ID: JIT-a34
     // CEP:FAILURE None when the shape or targets do not allow it.
-    // CEP:ASSUMES None.
+    // CEP:ASSUMES The JUMP_IF_TRUE immediately follows the CMP, so the
+    //        shift equals the CMP encoded size.
     // CEP:COST O(1).
     // CEP:EVIDENCE cargo test -p vortex-t0
     fn try_cmp_branch(
@@ -416,13 +459,17 @@ impl Rewriter {
         if targets.iter().any(|t| *t > span.0 && *t < span.1) {
             return None;
         }
+        // Label rebase: the original target is (pos + s1) + label relative
+        // to the removed JUMP; the fused instruction lives at pos, so the
+        // equivalent PC-relative label is label + s1 (the 8-byte shift).
+        let rebased = label + s1 as i32;
         let mut bytes = Vec::new();
         Instr::new(
             UOp::SuperCmpBranch,
             vec![
                 Operand::Reg(a),
                 Operand::Reg(b),
-                Operand::Label(label),
+                Operand::Label(rebased),
                 Operand::CmpKind(k),
             ],
         )
@@ -454,4 +501,25 @@ fn encode_same_size(op: UOp, operands: &[Operand], size: usize) -> Option<Vec<u8
         bytes.push(UOp::Nop as u8);
     }
     Some(bytes)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::env_disables;
+
+    // CEP:WHAT The opt-out environment parses per the documented contract.
+    // CEP:WHY The A/B hook must disable on any value except empty or "0".
+    // CEP:STATUS complete
+    // CEP:FAILURE A failing assertion aborts the test binary.
+    // CEP:ASSUMES None.
+    // CEP:COST O(1).
+    // CEP:EVIDENCE cargo test -p vortex-t0
+    #[test]
+    fn env_parse_matches_contract() {
+        assert!(!env_disables(None));
+        assert!(!env_disables(Some("")));
+        assert!(!env_disables(Some("0")));
+        assert!(env_disables(Some("1")));
+        assert!(env_disables(Some("true")));
+    }
 }

@@ -15,7 +15,7 @@
 // CEP:EVIDENCE cargo test -p vortex-passes-scalar
 //! Control-flow passes (catalogue items 14-15, 21, 28-29, 41, 50).
 
-use crate::util::{blank, bypass_state, const_of, is_husk, state_pred, state_succs};
+use crate::surgery::{blank, bypass_state, is_husk, state_pred, state_succs};
 use std::collections::{BTreeSet, HashSet, VecDeque};
 use vortex_ir::{EdgeSlot, Graph, NodeClass, NodeId, Op, Type};
 
@@ -97,7 +97,7 @@ pub fn fold_branches(graph: &mut Graph) -> usize {
             (n.data[0], bool_const(graph, n.data[0], 8))
         };
         let Some(b) = resolved else { continue };
-        let target = crate::util::ensure_const_int(graph, Type::Bool, b as i64);
+        let target = crate::surgery::ensure_const_int(graph, Type::Bool, b as i64);
         if cond != target && graph.node_mut(id).map(|n| n.data[0] = target).is_some() {
             folded += 1;
         }
@@ -447,16 +447,4 @@ pub fn split_critical_edges(graph: &mut Graph) -> usize {
         }
     }
     split
-}
-
-/// Silence unused-import warnings for helpers kept for symmetry.
-// CEP:WHAT References the const_of helper.
-// CEP:WHY Folded conditions compare against constants.
-// CEP:STATUS complete
-// CEP:FAILURE Cannot fail.
-// CEP:ASSUMES None.
-// CEP:COST O(1).
-// CEP:EVIDENCE cargo test -p vortex-passes-scalar
-fn _keep(_: Option<i64>) -> bool {
-    const_of == const_of
 }

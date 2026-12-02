@@ -135,13 +135,14 @@ fn parse_program() -> Program {
     let mut text = String::from(
         "LOAD_CONST r0, const1\nLOAD_CONST r1, const2\nLOAD_CONST r2, const3\n\
          LOAD_CONST r3, const4\nLOAD_CONST r6, const0\nLOAD_CONST r7, const5\n\
-         LOAD_CONST r8, const5\n.pass:\n",
+         LOAD_CONST r8, const5\nLOAD_CONST r9, const518\n.pass:\n",
     );
     for k in 0..PARSE_WORDS {
         text.push_str(&format!("LOAD_CONST r4, const{}\n", 6 + k));
         for _ in 0..4 {
             text.push_str("SHR r5, r4, r0\nAND r5, r5, r1\nSUB r5, r5, r2\n\
-                           MUL r7, r7, r3\nADD r7, r7, r5\nSHR r4, r4, r0\n");
+                           MUL r7, r7, r3\nADD r7, r7, r5\nAND r7, r7, r9\n\
+                           SHR r4, r4, r0\n");
         }
     }
     text.push_str("ADD_IMM r6, r6, -1\nCMP r5, r6, r8, Gt\n\
@@ -160,10 +161,43 @@ fn parse_program() -> Program {
     for k in 0..PARSE_WORDS {
         constants.push(Constant::Int(parse_word(k)));
     }
+    // const518: parse accumulator mask (2^43)-1; identical constant in every
+    // language so the accumulator never leaves the NV-1 smallint window.
+    constants.push(Constant::Int(8_796_093_022_207));
     assemble(&mut main, &text).expect("assemble parse");
     p.methods.push(main);
     p.constants = constants;
     verify(&p).expect("verify parse");
+    p
+}
+
+// CEP:ID: JIT-a361
+// CEP:WHAT Builds the 1e6-iteration integer sum program s += i for
+//        i in 1..=1e6, the array-free int-loop kernel capped at N=1e6.
+// CEP:WHY For N=1e8 the exact sum 5e15 leaves the NV-1 signed 48-bit
+//        smallint window at i~16.7M and would box into the never-
+//        collecting heap; N=1e6 (sum 5.0e11) stays unboxed in every
+//        language, so this N is used suite-wide.
+// CEP:STATUS complete
+// CEP:FAILURE Panics on assembly or verification errors of this fixed text.
+// CEP:ASSUMES The accumulator 500000500000 and counter 1000001 stay inside
+//        the smallint window.
+// CEP:COST O(N) dynamic instructions.
+// CEP:EVIDENCE docs/audit/benchmark_raw.json sum rows.
+fn sum_program() -> Program {
+    let mut p = Program::default();
+    let mut main = Method::build("main", 8, 0, 0).method;
+    assemble(
+        &mut main,
+        "LOAD_CONST r1, const0\nLOAD_CONST r2, const1\nLOAD_CONST r3, const2\n\
+         LOAD_CONST r5, const1\nLOAD_CONST r4, const2\n.top:\nADD r4, r4, r5\n\
+         ADD_IMM r6, r5, 1\nMOV r5, r6\nCMP r3, r5, r1, Lt\n\
+         JUMP_IF_TRUE r3, .top\nRETURN r4\n",
+    )
+    .expect("assemble sum");
+    p.methods.push(main);
+    p.constants = vec![Constant::Int(1_000_001), Constant::Int(1), Constant::Int(0)];
+    verify(&p).expect("verify sum");
     p
 }
 
@@ -236,6 +270,33 @@ fn main() {
     if kernel == "fp_probe" {
         println!("FADD: {}", try_assemble("FADD r1, r2, r3\n", 8));
         println!("FMUL: {}", try_assemble("FMUL r1, r2, r3\n", 8));
+        println!("FCMP: {}", try_assemble("FCMP r1, r2, r3, Lt\n", 8));
+        println!("FDIV: {}", try_assemble("FDIV r1, r2, r3\n", 8));
+        std::process::exit(0);
+    }
+    if kernel == "heap_probe" {
+        let k: usize = args.get(2).and_then(|s| s.parse().ok()).unwrap_or(0);
+        let mut text = String::new();
+        for _ in 0..k {
+            text.push_str("ALLOC r1, x4\n");
+        }
+        text.push_str("LOAD_CONST r2, const0\nADD r3, r1, r2\nLOAD r4, r3, x1\n\
+                       RETURN r4\n");
+        let mut p = Program::default();
+        let mut m = Method::build("probe", 8, 0, 0).method;
+        m.env_caps.push(CapReq::MemAlloc);
+        m.env_caps.push(CapReq::MemRead);
+        let assembled = assemble(&mut m, &text);
+        if assembled.is_err() {
+            println!("heap_probe assemble: {:?}", assembled.err());
+            std::process::exit(1);
+        }
+        p.methods.push(m);
+        p.constants = vec![Constant::Int(1)];
+        println!("heap_probe verify: {:?}",
+                 verify(&p).map(|_| "ok").map_err(|e| format!("{e:?}")));
+        println!("heap_probe t0: {:?}", run_t0(&p).err());
+        println!("heap_probe t1: {:?}", run_t1(&p).err());
         std::process::exit(0);
     }
     if kernel == "array_probe" {
@@ -260,6 +321,7 @@ fn main() {
     }
     let p = match kernel {
         "fib" => fib_program(),
+        "sum" => sum_program(),
         "sumvar" => sumvar_program(),
         "parse" => parse_program(),
         other => {

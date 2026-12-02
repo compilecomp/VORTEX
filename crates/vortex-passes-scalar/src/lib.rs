@@ -35,3 +35,19 @@ pub mod sinking;
 pub mod ssa;
 pub mod surgery;
 pub mod value;
+
+/// Typed failure values of the scalar catalogue pass family (Law 6).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PassError {
+    /// A nonempty graph without a Start node: control-shaped passes
+    /// cannot root their reachability model and refuse to run.
+    MissingStart,
+    /// The graph shape defeats the pass's legality model; no rewrite is
+    /// attempted and the caller receives the honest unsupported error.
+    UnsupportedShape {
+        /// Pass that refused the shape.
+        pass: &'static str,
+        /// What shape was unsupported.
+        detail: &'static str,
+    },
+}

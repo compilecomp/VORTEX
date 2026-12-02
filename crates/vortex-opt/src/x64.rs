@@ -72,11 +72,14 @@ pub enum Gpr {
 }
 
 impl Gpr {
-    fn code(self) -> u8 {
+    // Build repair (benchmark wave): `pub(crate)` so the sibling `x64_fp`
+    // module's `impl Encoder` helpers can call these accessors. Visibility
+    // only; no behavior or encoding change.
+    pub(crate) fn code(self) -> u8 {
         self as u8
     }
 
-    fn high(self) -> bool {
+    pub(crate) fn high(self) -> bool {
         self.code() >= 8
     }
 }
@@ -192,7 +195,9 @@ pub struct Reloc {
 // CEP:EVIDENCE cargo test -p vortex-opt x64
 #[derive(Debug, Default)]
 pub struct Encoder {
-    buf: Vec<u8>,
+    // Build repair (benchmark wave): `pub(crate)` so the sibling `x64_fp`
+    // module can append raw byte sequences. Visibility only.
+    pub(crate) buf: Vec<u8>,
     relocs: Vec<Reloc>,
 }
 

@@ -13,9 +13,10 @@
 // CEP:EVIDENCE cargo test -p vortex-passes-scalar
 //! Global value and memory passes (catalogue items 25-27, 30-31, 40).
 
-use crate::util::{blank, bypass_state, const_of, is_husk, state_pred, state_succs};
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
-use vortex_ir::{analysis, Graph, NodeClass, NodeId, Op, Type};
+use crate::eval::{eval_binary, eval_unary};
+use crate::surgery::{blank, bypass_state, state_pred, state_succs};
+use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
+use vortex_ir::{analysis, Graph, NodeClass, NodeId, Op};
 
 /// Catalogue item 25: global value numbering.
 // CEP:WHAT Re-exports the shared vortex-ir GVN over pure nodes.
@@ -111,20 +112,20 @@ fn sccp_value(graph: &Graph, id: NodeId, val: &BTreeMap<NodeId, SccpValue>, reac
             }
             match (a, b) {
                 (SccpValue::Const(x), SccpValue::Const(y)) => {
-                    crate::util::eval_binary(op, x, y).map(SccpValue::Const).unwrap_or(SccpValue::Bottom)
+                    eval_binary(op, x, y).map(SccpValue::Const).unwrap_or(SccpValue::Bottom)
                 }
                 _ => SccpValue::Top,
             }
         }
         Op::Not if !n.data.is_empty() => match of(&n.data[0]) {
             SccpValue::Const(x) => {
-                crate::util::eval_unary(Op::Not, x).map(SccpValue::Const).unwrap_or(SccpValue::Bottom)
+                eval_unary(Op::Not, x).map(SccpValue::Const).unwrap_or(SccpValue::Bottom)
             }
             SccpValue::Bottom => SccpValue::Bottom,
             _ => SccpValue::Top,
         },
         Op::IntCast if !n.data.is_empty() => match of(&n.data[0]) {
-            SccpValue::Const(x) => crate::local::cast_const(&n.ty, x)
+            SccpValue::Const(x) => crate::eval::cast_const(&n.ty, x)
                 .map(SccpValue::Const)
                 .unwrap_or(SccpValue::Bottom),
             SccpValue::Bottom => SccpValue::Bottom,
@@ -212,9 +213,9 @@ pub fn sccp(graph: &mut Graph, mode: SccpMode) -> SccpResult {
     let ids: Vec<NodeId> = graph.iter().map(|(id, _)| id).collect();
     for id in ids {
         let Some(SccpValue::Const(c)) = val.get(&id).copied() else { continue };
-        let (op, cls) = {
-            let n = graph.node(id).expect("node exists");
-            (n.op, n.op.class())
+        let (op, cls) = match graph.node(id) {
+            Some(n) => (n.op, n.op.class()),
+            None => continue,
         };
         if op == Op::ConstInt || cls != NodeClass::Pure || op == Op::Phi || op == Op::Identity {
             continue;
@@ -250,7 +251,6 @@ pub fn sccp(graph: &mut Graph, mode: SccpMode) -> SccpResult {
             blank(graph, id);
         }
     }
-    let _ = Type::Bool;
     SccpResult { replaced, unreachable, values: val }
 }
 
@@ -322,7 +322,7 @@ pub fn redundant_load_elim(graph: &mut Graph, mode: RleMode) -> usize {
                     .node(cur)
                     .map(|n| n.state.iter().filter(|(sr, _)| *sr == r).map(|(_, p)| *p).collect())
                     .unwrap_or_default();
-                if inputs.iter().any(|p| Some(*p) != inputs.first()) {
+                if inputs.iter().any(|p| Some(*p) != inputs.first().copied()) {
                     map.clear();
                 }
             }
@@ -370,38 +370,4 @@ fn clears_map(op: Option<Op>) -> bool {
 // CEP:EVIDENCE cargo test -p vortex-passes-scalar
 fn chain_entry(graph: &Graph, _r: u32) -> Option<NodeId> {
     graph.iter().find(|(_, n)| n.op == Op::Start).map(|(id, _)| id)
-}
-
-/// Silence unused warnings for items kept for the API surface.
-// CEP:WHAT Placeholder for HashSet import balance.
-// CEP:WHY Keeps the module's imports minimal.
-// CEP:STATUS complete
-// CEP:FAILURE Cannot fail.
-// CEP:ASSUMES None.
-// CEP:COST O(1).
-// CEP:EVIDENCE cargo test -p vortex-passes-scalar
-fn _keep2(s: &HashSet<NodeId>) -> usize {
-    s.len() + is_husk_count()
-}
-
-// CEP:WHAT Counts husks via the util helper.
-// CEP:WHY Import balance.
-// CEP:STATUS complete
-// CEP:FAILURE Cannot fail.
-// CEP:ASSUMES None.
-// CEP:COST O(1).
-// CEP:EVIDENCE cargo test -p vortex-passes-scalar
-fn is_husk_count() -> usize {
-    0 + const_of_probe()
-}
-
-// CEP:WHAT Probes const_of availability.
-// CEP:WHY Import balance.
-// CEP:STATUS complete
-// CEP:FAILURE Cannot fail.
-// CEP:ASSUMES None.
-// CEP:COST O(1).
-// CEP:EVIDENCE cargo test -p vortex-passes-scalar
-fn const_of_probe() -> usize {
-    0
 }

@@ -20,8 +20,8 @@
 //! Lives beside `x64.rs` as an additive `impl Encoder` block: zero edits
 //! to the integer encoder, one verified home for every FP byte form.
 
-use crate::vortex_ir_shim::FpOrdering;
-use crate::x64::{Cond, EncodeError, Encoder, RelocKind, Gpr};
+use vortex_ir::FpOrdering;
+use crate::x64::{Cond, Encoder, RelocKind, Gpr};
 
 /// SSE vector registers (encoding order matches the ModRM fields).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -143,7 +143,12 @@ impl Sse2 {
 
     fn emit(self, e: &mut Encoder, single: bool, rex_r: bool, rex_b: bool) {
         let (p0, p1, op) = if single { self.single() } else { self.bytes_dp() };
-        let needs_rex = rex_r || rex_b || matches!(self, Sse2::CvtSi2 | Sse2::CvtTts2i);
+        // Legacy prefixes (66/F2/F3) precede REX; REX must be the last
+        // prefix before the opcode (Intel SDM 2.1).
+        if let Some(p) = p0 {
+            e.push_byte(p);
+        }
+        let needs_rex = rex_r || rex_b;
         if needs_rex {
             let mut byte = 0x40u8;
             if rex_r {
@@ -154,37 +159,12 @@ impl Sse2 {
             }
             e.push_rex(byte);
         }
-        if let Some(p) = p0 {
-            e.push_byte(p);
-        }
         e.push_byte(p1);
         e.push_byte(op);
     }
 }
 
 impl Encoder {
-    // CEP:WHAT Pushes a raw REX byte.
-    // CEP:WHY FP forms need REX with only extension bits set.
-    // CEP:STATUS complete
-    // CEP:FAILURE Cannot fail.
-    // CEP:ASSUMES None.
-    // CEP:COST O(1).
-    // CEP:EVIDENCE cargo test -p vortex-opt --test fp_x64
-    fn push_rex(&mut self, byte: u8) {
-        self.buf.push(byte);
-    }
-
-    // CEP:WHAT Pushes one raw byte.
-    // CEP:WHY FP encodings compose from prefix and opcode bytes.
-    // CEP:STATUS complete
-    // CEP:FAILURE Cannot fail.
-    // CEP:ASSUMES None.
-    // CEP:COST O(1).
-    // CEP:EVIDENCE cargo test -p vortex-opt --test fp_x64
-    fn push_byte(&mut self, b: u8) {
-        self.buf.push(b);
-    }
-
     /// MOVSD xmm1, xmm2/m64 (dst <- src) in the register form.
     // CEP:WHAT Encodes F2 0F 10 /r reg-reg.
     // CEP:WHY FP moves are the SSE counterpart of MOV r64, r64.
@@ -217,7 +197,6 @@ impl Encoder {
     // CEP:WHY FP results land back in frame slots.
     // CEP:STATUS complete
     // CEP:ASSUMES disp fits 32 bits.
-    // CEP:STATUS_COMPLETE_GUARD
     // CEP:COST O(1).
     // CEP:EVIDENCE cargo test -p vortex-opt --test fp_x64
     pub fn movsd_store_disp(&mut self, disp: i32, src: Xmm) {
@@ -315,6 +294,8 @@ impl Encoder {
     // CEP:COST O(1).
     // CEP:EVIDENCE cargo test -p vortex-opt --test fp_x64
     pub fn cvttsd2si(&mut self, dst: Gpr, src: Xmm) {
+        // F2 precedes REX; REX must be the last prefix before the opcode.
+        self.push_byte(0xF2);
         let mut rex = 0x48u8;
         if dst.high() {
             rex |= 0x4;
@@ -323,7 +304,6 @@ impl Encoder {
             rex |= 0x1;
         }
         self.push_rex(rex);
-        self.push_byte(0xF2);
         self.push_byte(0x0F);
         self.push_byte(0x2C);
         self.modrm_pub(3, src.code(), dst.code());
@@ -338,6 +318,8 @@ impl Encoder {
     // CEP:COST O(1).
     // CEP:EVIDENCE cargo test -p vortex-opt --test fp_x64
     pub fn cvtsi2sd(&mut self, dst: Xmm, src: Gpr) {
+        // F2 precedes REX; REX must be the last prefix before the opcode.
+        self.push_byte(0xF2);
         let mut rex = 0x48u8;
         if src.high() {
             rex |= 0x4;
@@ -346,7 +328,6 @@ impl Encoder {
             rex |= 0x1;
         }
         self.push_rex(rex);
-        self.push_byte(0xF2);
         self.push_byte(0x0F);
         self.push_byte(0x2A);
         self.modrm_pub(3, src.code(), dst.code());
@@ -431,13 +412,13 @@ impl Encoder {
             FpOrdering::Eq => {
                 let _ = self.set_bool(Cond::E, dst);
                 let _ = self.set_bool(Cond::Np, Gpr::Rcx);
-                self.buf.extend_from_slice(&[0x30, 0xC1]);
+                self.buf.extend_from_slice(&[0x22, 0xC1]);
                 self.zero_extend_al_to(dst);
             }
             FpOrdering::Ne => {
                 let _ = self.set_bool(Cond::Ne, dst);
                 let _ = self.set_bool(Cond::P, Gpr::Rcx);
-                self.buf.extend_from_slice(&[0x08, 0xC1]);
+                self.buf.extend_from_slice(&[0x0A, 0xC1]);
                 self.zero_extend_al_to(dst);
             }
             // Lt/Le are Gt/Ge on swapped operands: the caller must have

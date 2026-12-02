@@ -320,3 +320,77 @@ pub fn dead_code(graph: &mut vortex_ir::Graph) -> usize {
     }
     killed
 }
+
+
+/// The value kind of a folded FP node.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum FpValue {
+    /// A binary64 constant.
+    Float(f64),
+    /// A 0/1 comparison result.
+    Int(i64),
+}
+
+/// One-scan FP constant folding: pure FP binops and FCmp over constant
+/// float pairs fold through the exactness-gated vortex-ir oracle; every
+/// other FP shape stays for the backend. Single scan, no fixed point.
+// CEP:WHAT Folds exact FP binops and FCmp over constant floats.
+// CEP:WHY 6.4 Class 0: one linear scan with O(1) work per node, strict
+//        IEEE only (no fast-math), sharing the vortex-ir oracle with
+//        vortex-opt and the z3 model.
+// CEP:STATUS complete
+// CEP:FAILURE Cannot fail; None decisions leave the node untouched.
+// CEP:ASSUMES Const producers precede their consumers.
+// CEP:COST O(|IR|).
+// CEP:EVIDENCE cargo test -p vortex-t2 --test fp; scripts/z3_opt_fp.py
+// CEP:ID: JIT-a352
+pub fn fold_fp_constants(graph: &mut vortex_ir::Graph) -> usize {
+    let mut folded = 0;
+    for idx in 0..graph.len() {
+        let id = NodeId(idx);
+        let Some(node) = graph.node(id) else {
+            continue;
+        };
+        let pair: Option<(f64, f64)> = match (&node.op, node.data.as_slice()) {
+            (Op::FAdd | Op::FSub | Op::FMul | Op::FDiv | Op::FCmp(_), [a, b]) => {
+                match (
+                    graph.node(*a).map(|n| &n.op),
+                    graph.node(*b).map(|n| &n.op),
+                ) {
+                    (Some(Op::ConstFloat(x)), Some(Op::ConstFloat(y))) => Some((*x, *y)),
+                    _ => None,
+                }
+            }
+            _ => None,
+        };
+        let Some((x, y)) = pair else {
+            continue;
+        };
+        let decision = match node.op {
+            Op::FAdd | Op::FSub | Op::FMul | Op::FDiv => {
+                vortex_ir::fold_fp::fold_f64_binop(node.op, node.fp, x, y)
+                    .map(FpValue::Float)
+            }
+            Op::FCmp(order) => {
+                vortex_ir::fold_fp::fold_fcmp(order, x, y).map(FpValue::Int)
+            }
+            _ => None,
+        };
+        let Some(value) = decision else {
+            continue;
+        };
+        let Some(node) = graph.node_mut(id) else {
+            continue;
+        };
+        match value {
+            FpValue::Float(v) => {
+                node.op = Op::ConstFloat(v);
+                node.data.clear();
+                node.ctrl.clear();
+            }
+            FpValue::Int(v) => fold_into_const_int(node, v),
+        }
+        folded += 1;
+    }
+    folded
+}

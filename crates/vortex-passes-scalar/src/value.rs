@@ -12,7 +12,8 @@
 // CEP:EVIDENCE cargo test -p vortex-passes-scalar
 //! Value redundancy passes (catalogue items 8-9, 16-17, 19-20).
 
-use crate::util::{blank, const_of, ensure_const_int, is_husk, rewrite_inputs};
+use crate::eval::const_of;
+use crate::surgery::{blank, ensure_const_int, is_husk, rewrite_inputs};
 use std::collections::{BTreeSet, HashMap};
 use vortex_ir::analysis::expr_key;
 use vortex_ir::{Graph, NodeClass, NodeId, Op};
@@ -146,7 +147,7 @@ pub fn reassociate(graph: &mut Graph) -> usize {
                     } else {
                         c1.checked_mul(c2)
                     };
-                    combined.map(|v| (vec![inner_operand(graph, a), n.data[1]], Some(v)))
+                    combined.and_then(|v| inner_operand(graph, a).map(|x| (vec![x, n.data[1]], Some(v))))
                 } else {
                     None
                 }
@@ -178,12 +179,15 @@ pub fn reassociate(graph: &mut Graph) -> usize {
 // CEP:ASSUMES None.
 // CEP:COST O(1).
 // CEP:EVIDENCE cargo test -p vortex-passes-scalar
-fn inner_operand(graph: &Graph, id: NodeId) -> NodeId {
-    let n = graph.node(id).expect("inner node exists");
+fn inner_operand(graph: &Graph, id: NodeId) -> Option<NodeId> {
+    let n = graph.node(id)?;
+    if n.data.len() < 2 {
+        return None;
+    }
     if const_of(graph, n.data[0]).is_none() {
-        n.data[0]
+        Some(n.data[0])
     } else {
-        n.data[1]
+        Some(n.data[1])
     }
 }
 

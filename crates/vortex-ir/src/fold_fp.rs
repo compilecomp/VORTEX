@@ -108,15 +108,27 @@ fn exact_add(a: f64, b: f64) -> bool {
         return false;
     }
     let shift = gap as u32;
-    let bm = i128::from(big.mant);
-    let sm = i128::from(small.mant);
+    let mag = u128::from(big.mant);
+    let shifted = u128::from(small.mant) << shift;
+    // Every arm computes the magnitude of the exact result as Option<u128>:
+    // same-sign arms use checked addition (the sum approaches 2^128 at the
+    // 74-bit gap bound, beyond i128), mixed-sign arms take the u128
+    // difference in whichever direction is representable, which is the
+    // unsigned magnitude of the exact result. A None arm means the
+    // analysis bound was hit: no fold, never an inexact result.
     let sum = match (big.neg, small.neg) {
-        (false, false) => bm + (sm << shift),
-        (true, true) => -(bm + (sm << shift)),
-        (false, true) => bm - (sm << shift),
-        (true, false) => (sm << shift) - bm,
+        (false, false) | (true, true) => mag.checked_add(shifted),
+        (false, true) => mag
+            .checked_sub(shifted)
+            .or_else(|| shifted.checked_sub(mag)),
+        (true, false) => shifted
+            .checked_sub(mag)
+            .or_else(|| mag.checked_sub(shifted)),
     };
-    sig_bits(sum.unsigned_abs()) <= 53
+    match sum {
+        Some(v) => sig_bits(v) <= 53,
+        None => false,
+    }
 }
 
 /// Whether the exact product of two finite f64 values fits the mantissa.
@@ -179,7 +191,9 @@ fn exact_sqrt(a: f64) -> bool {
     if m == 0 {
         return true;
     }
-    let mut root: u128 = 1 << 28;
+    // 1 << 32 over-estimates the integer root of every m < 2^54, so the
+    // Newton iteration only ever moves downward and cannot oscillate.
+    let mut root: u128 = 1 << 32;
     while root * root > m {
         root = (root + m / root) / 2;
     }

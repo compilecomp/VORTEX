@@ -55,5 +55,6 @@
 #![warn(missing_docs)]
 
 pub mod interprocedural;
+pub mod loop_analysis;
 pub mod loop_higher;
 pub mod memory_low;

@@ -252,7 +252,7 @@ pub fn linear_form(graph: &Graph, node: NodeId, iv: NodeId) -> Option<LinearForm
         Op::ConstInt(v) => Some(LinearForm {
             iv,
             coeff: 0,
-            offset: *v,
+            offset: v,
         }),
         Op::IAdd if n.data.len() == 2 => {
             let a = linear_form(graph, n.data[0], iv)?;
@@ -384,7 +384,7 @@ pub fn dependence_analysis(
 }
 
 /// A recognized reduction accumulator.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Reduction {
     /// The accumulator phi.
     pub phi: NodeId,

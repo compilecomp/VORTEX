@@ -31,6 +31,8 @@ pub struct TargetModel {
     pub mem: usize,
     /// Per-cycle branch capacity.
     pub branch: usize,
+    /// Per-cycle floating-point (FP/SSE scalar) capacity.
+    pub fp: usize,
 }
 
 impl Default for TargetModel {
@@ -49,6 +51,7 @@ impl Default for TargetModel {
             mul: 1,
             mem: 1,
             branch: 1,
+            fp: 1,
         }
     }
 }
@@ -68,6 +71,7 @@ impl TargetModel {
             Unit::Mul => self.mul,
             Unit::Mem => self.mem,
             Unit::Branch => self.branch,
+            Unit::Fp => self.fp,
         }
     }
 }
@@ -375,7 +379,7 @@ pub fn modulo_schedule(
 ) -> Result<(Vec<Scheduled>, u32), ScheduleError> {
     // ResMII: max over units of ceil(count / capacity).
     let mut res_mii = 1u32;
-    for unit in [Unit::Alu, Unit::Mul, Unit::Mem, Unit::Branch] {
+    for unit in [Unit::Alu, Unit::Mul, Unit::Mem, Unit::Branch, Unit::Fp] {
         let count = func.instrs.iter().filter(|i| i.op.unit() == unit).count() as u32;
         let cap = target.capacity(unit) as u32;
         if cap > 0 {

@@ -16,7 +16,8 @@
 // CEP:EVIDENCE cargo test -p vortex-passes-scalar
 //! Local simplification passes (catalogue items 10-13, 18, 22-24).
 
-use crate::util::{const_of, ensure_const_int, is_husk};
+use crate::eval::const_of;
+use crate::surgery::{ensure_const_int, is_husk};
 use vortex_ir::{Graph, NodeClass, NodeId, Op};
 
 /// Strategy switches for strength reduction.
@@ -147,15 +148,16 @@ pub fn strength_reduce(graph: &mut Graph, mode: SrMode) -> usize {
             _ => None,
         };
         if let Some(k) = decision {
-            let x = {
-                let n = graph.node(id).expect("node exists");
-                if const_of(graph, n.data[1]).is_some() {
-                    n.data[0]
-                } else {
-                    n.data[1]
-                }
+            let Some(n) = graph.node(id) else { continue };
+            if n.data.len() != 2 {
+                continue;
+            }
+            let x = if const_of(graph, n.data[1]).is_some() {
+                n.data[0]
+            } else {
+                n.data[1]
             };
-            let ty = graph.node(id).map(|n| n.ty.clone()).expect("node exists");
+            let ty = n.ty.clone();
             let c = ensure_const_int(graph, ty, k);
             if commit(graph, id, Plan::Set(Op::IShl, vec![x, c])) {
                 applied += 1;
@@ -283,7 +285,9 @@ pub fn combine_pairs(graph: &mut Graph) -> usize {
                 } else if let Some(y) = neg_of(graph, b) {
                     Some(Dec::Set(Op::ISub, vec![a, y]))
                 } else {
-                    shift_add(graph, a, b).or_else(|| shift_add(graph, b, a))
+                    shift_add(graph, a, b)
+                        .map(|(x, m)| Dec::MulShift(x, m))
+                        .or_else(|| shift_add(graph, b, a).map(|(x, m)| Dec::MulShift(x, m)))
                 }
             }
             Some((Op::ISub, a, b)) => neg_of(graph, b).map(|y| Dec::Set(Op::IAdd, vec![a, y])),
@@ -305,7 +309,9 @@ pub fn combine_pairs(graph: &mut Graph) -> usize {
                 }
             }
             Some(Dec::MulShift(x, m)) => {
-                let ty = graph.node(id).map(|n| n.ty.clone()).expect("node exists");
+                let Some(ty) = graph.node(id).map(|n| n.ty.clone()) else {
+                    continue;
+                };
                 let c = ensure_const_int(graph, ty, m);
                 if commit(graph, id, Plan::Set(Op::IShl, vec![x, c])) {
                     applied += 1;
@@ -325,27 +331,16 @@ pub fn combine_pairs(graph: &mut Graph) -> usize {
 // CEP:ASSUMES None.
 // CEP:COST O(1).
 // CEP:EVIDENCE cargo test -p vortex-passes-scalar
-fn shift_add(graph: &Graph, a: NodeId, b: NodeId) -> Option<combine_dec::Dec> {
+fn shift_add(graph: &Graph, a: NodeId, b: NodeId) -> Option<(NodeId, i64)> {
     let n = graph.node(a)?;
-    if n.op != Op::IShl || n.data[0] != b {
+    if n.op != Op::IShl || n.data.first() != Some(&b) || n.data.len() != 2 {
         return None;
     }
     let k = const_of(graph, n.data[1])?;
     if !(0..62).contains(&k) {
         return None;
     }
-    Some(combine_dec::Dec::MulShift(b, (1i64 << k) + 1))
-}
-
-/// Namespace holding the combine decision type.
-mod combine_dec {
-    /// Mirror of the local decision enum for helper signatures.
-    pub enum Dec {
-        /// Direct opcode swap.
-        Set(vortex_ir::Op, Vec<vortex_ir::NodeId>),
-        /// Multiply-shift with a new constant.
-        MulShift(vortex_ir::NodeId, i64),
-    }
+    Some((b, (1i64 << k) + 1))
 }
 
 /// Catalogue item 23: sign/zero-extension elimination.
@@ -400,7 +395,9 @@ pub fn lower_mul_const(graph: &mut Graph) -> usize {
             _ => None,
         };
         if let Some((i, j, x)) = plan {
-            let ty = graph.node(id).map(|n| n.ty.clone()).expect("node exists");
+            let Some(ty) = graph.node(id).map(|n| n.ty.clone()) else {
+                continue;
+            };
             let (s1, s2) = (insert_shift(graph, ty.clone(), x, i), insert_shift(graph, ty, x, j));
             if commit(graph, id, Plan::Set(Op::IAdd, vec![s1, s2])) {
                 applied += 1;

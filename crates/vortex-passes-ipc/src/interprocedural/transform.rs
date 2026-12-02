@@ -26,7 +26,7 @@ use crate::interprocedural::{
     ClassHierarchy, IpcpResult, Module, SpecializationSpec,
 };
 use crate::interprocedural::memory::escape_analysis;
-use vortex_ir::{EffectSet, FpSet, Node, NodeId, Op, Type};
+use vortex_ir::{EffectSet, FpSet, Graph, Node, NodeClass, NodeId, Op, Type};
 
 /// Catalogue 139: partial evaluation. Specializes the given call sites
 /// with the constants of the IP CP lattice, then folds the resulting
@@ -58,11 +58,152 @@ pub fn partial_evaluate(module: &mut Module, lattice: &IpcpResult) -> PartialEva
             continue;
         };
         let g = &mut module.funcs[clone].graph;
-        stats.folded += vortex_opt::passes::fold_constants(g);
-        stats.simplified += vortex_opt::passes::algebraic_simplify(g);
+        stats.folded += fold_const_pairs(g);
+        stats.simplified += algebraic_identities(g);
         stats.specialized += 1;
     }
     stats
+}
+
+/// The immediate value of a constant node.
+// CEP:WHAT Reads a ConstInt payload.
+// CEP:WHY Folding and simplification both need operand values.
+// CEP:STATUS complete
+// CEP:FAILURE None for non-constant nodes.
+// CEP:ASSUMES None.
+// CEP:COST O(1).
+// CEP:EVIDENCE cargo test -p vortex-passes-ipc
+fn const_int_payload(n: &Node) -> Option<i64> {
+    match n.op {
+        Op::ConstInt(v) => Some(v),
+        _ => None,
+    }
+}
+
+/// Folds every pure two-operand constant pair in one sweep: IAdd, ISub,
+/// IMul, IAnd, IOr, IXor, IShl, IShr become ConstInt results; division
+/// and remainder stay unfolded so the runtime trap stays observable.
+/// Decisions are collected first, then applied, so the sweep borrows the
+/// graph immutably and mutably in separate phases.
+// CEP:WHAT Folds constant pairs to ConstInt nodes.
+// CEP:WHY Partial evaluation (139) folds every specialized clone with
+//        this sweep before reporting counters.
+// CEP:STATUS complete
+// CEP:FAILURE Divisions and remainders are left unfolded; no other
+//        failure exists.
+// CEP:ASSUMES Wrapping semantics for add/sub/mul and masked shift
+//        amounts, matching the scalar pipeline's folding contract.
+// CEP:COST O(|N|).
+// CEP:EVIDENCE cargo test -p vortex-passes-ipc
+fn fold_const_pairs(graph: &mut Graph) -> usize {
+    let ids: Vec<NodeId> = graph.iter().map(|(id, _)| id).collect();
+    let plan: Vec<(NodeId, i64)> = ids.into_iter().filter_map(|id| {
+        let n = graph.node(id)?;
+        if n.op.class() != NodeClass::Pure || n.data.len() != 2 {
+            return None;
+        }
+        let a = graph.node(n.data[0]).and_then(const_int_payload)?;
+        let b = graph.node(n.data[1]).and_then(const_int_payload)?;
+        fold_one(n.op, a, b).map(|v| (id, v))
+    }).collect();
+    let mut folded = 0usize;
+    for (id, v) in plan {
+        if let Some(n) = graph.node_mut(id) {
+            n.op = Op::ConstInt(v);
+            n.data.clear();
+            folded += 1;
+        }
+    }
+    folded
+}
+
+/// The value of one foldable pure integer operation, or None.
+// CEP:WHAT Evaluates one foldable opcode over two constants.
+// CEP:WHY The op dispatch stays separate so the sweep stays small.
+// CEP:STATUS complete
+// CEP:FAILURE Shifts mask the amount; the remaining opcodes fold not.
+// CEP:ASSUMES None.
+// CEP:COST O(1).
+// CEP:EVIDENCE cargo test -p vortex-passes-ipc
+fn fold_one(op: Op, a: i64, b: i64) -> Option<i64> {
+    match op {
+        Op::IAdd => Some(a.wrapping_add(b)),
+        Op::ISub => Some(a.wrapping_sub(b)),
+        Op::IMul => Some(a.wrapping_mul(b)),
+        Op::IAnd => Some(a & b),
+        Op::IOr => Some(a | b),
+        Op::IXor => Some(a ^ b),
+        Op::IShl => Some(a.wrapping_shl((b & 63) as u32)),
+        Op::IShr => Some(a.wrapping_shr((b & 63) as u32)),
+        _ => None,
+    }
+}
+
+/// The rewrite a pure two-operand algebraic identity applies, if any:
+/// x+0 to x, x-0 to x, x*1 to x, x*0 to 0. Decisions are collected
+/// first, then applied (the same two-phase borrow as folding).
+// CEP:WHAT Applies identity operands as Identity or ConstInt rewrites.
+// CEP:WHY Partial evaluation (139) simplifies every folded clone.
+// CEP:STATUS complete
+// CEP:FAILURE No matching operand shape leaves the node untouched.
+// CEP:ASSUMES None.
+// CEP:COST O(|N|).
+// CEP:EVIDENCE cargo test -p vortex-passes-ipc
+fn algebraic_identities(graph: &mut Graph) -> usize {
+    let ids: Vec<NodeId> = graph.iter().map(|(id, _)| id).collect();
+    let plan: Vec<(NodeId, Option<NodeId>)> = ids.into_iter().filter_map(|id| {
+        let n = graph.node(id)?;
+        if n.op.class() != NodeClass::Pure || n.data.len() != 2 {
+            return None;
+        }
+        let is_const = |i: usize, v: i64| {
+            graph.node(n.data[i]).and_then(const_int_payload).is_some_and(|c| c == v)
+        };
+        simplify_one(n.op, &n.data, &is_const).map(|src| (id, src))
+    }).collect();
+    let mut applied = 0usize;
+    for (id, src) in plan {
+        if let Some(n) = graph.node_mut(id) {
+            match src {
+                Some(v) => {
+                    n.op = Op::Identity;
+                    n.data = vec![v];
+                }
+                None => {
+                    n.op = Op::ConstInt(0);
+                    n.data.clear();
+                }
+            }
+            applied += 1;
+        }
+    }
+    applied
+}
+
+/// The identity rewrite for one opcode: Some(Some(x)) keeps operand x,
+/// Some(None) rewrites to constant zero, None leaves the node alone.
+// CEP:WHAT Matches the x+0, x-0, x*1, x*0 identities.
+// CEP:WHY The identity table is the exact catalogue 10 subset used by
+//        the partial-evaluation fold sweep.
+// CEP:STATUS complete
+// CEP:FAILURE None for shapes without an identity.
+// CEP:ASSUMES data has two operands (checked by the caller).
+// CEP:COST O(1).
+// CEP:EVIDENCE cargo test -p vortex-passes-ipc
+fn simplify_one(
+    op: Op,
+    data: &[NodeId],
+    is_const: &impl Fn(usize, i64) -> bool,
+) -> Option<Option<NodeId>> {
+    match op {
+        Op::IAdd if is_const(1, 0) => Some(Some(data[0])),
+        Op::IAdd if is_const(0, 0) => Some(Some(data[1])),
+        Op::ISub if is_const(1, 0) => Some(Some(data[0])),
+        Op::IMul if is_const(1, 1) => Some(Some(data[0])),
+        Op::IMul if is_const(0, 1) => Some(Some(data[1])),
+        Op::IMul if is_const(1, 0) || is_const(0, 0) => Some(None),
+        _ => None,
+    }
 }
 
 /// Counters of partial evaluation.
@@ -95,8 +236,8 @@ pub fn argument_specialization(
 ) -> Vec<(usize, usize)> {
     requests
         .iter()
-        .filter_map(|&(f, spec)| {
-            specialize_function(module, f, &spec).ok().map(|c| (f, c))
+        .filter_map(|&(f, ref spec)| {
+            specialize_function(module, f, spec).ok().map(|c| (f, c))
         })
         .collect()
 }
@@ -245,6 +386,9 @@ pub fn sccp_interprocedural(
     pure: &BTreeSet<usize>,
 ) -> SccpStats {
     let mut stats = SccpStats::default();
+    // Phase one: collect every (function, proven-constant return, sites)
+    // with immutable borrows only, so phase two can mutate freely.
+    let mut plan: Vec<(i64, Vec<(usize, NodeId)>)> = Vec::new();
     for (f, fh) in module.funcs.iter().enumerate() {
         if !pure.contains(&f) {
             continue;
@@ -282,7 +426,6 @@ pub fn sccp_interprocedural(
         let Some(v) = value else {
             continue;
         };
-        stats.const_returns += 1;
         let sites: Vec<(usize, NodeId)> = module
             .funcs
             .iter()
@@ -299,7 +442,11 @@ pub fn sccp_interprocedural(
                     .collect::<Vec<_>>()
             })
             .collect();
-        let _ = &sites;
+        plan.push((v, sites));
+    }
+    // Phase two: mint the constants and rewrite the collected sites.
+    for (v, sites) in plan {
+        stats.const_returns += 1;
         for (cf, site_node) in sites {
             let fresh = module.funcs[cf].graph.insert(Node {
                 op: Op::ConstInt(v),
@@ -337,7 +484,6 @@ pub fn sccp_interprocedural(
             }
             stats.sites_replaced += 1;
         }
-        let _ = start;
     }
     stats
 }
@@ -357,10 +503,8 @@ fn eval_const(
     args: &[Option<i64>],
 ) -> Option<i64> {
     let n = graph.node(node)?;
-    if n.op == Op::ConstInt {
-        if let Op::ConstInt(v) = n.op {
-            return Some(v);
-        }
+    if let Op::ConstInt(v) = n.op {
+        return Some(v);
     }
     if n.op == Op::TupleExtract && n.data.first() == Some(&start) && n.data.len() == 2 {
         let i = usize::try_from(match graph.node(n.data[1]) {
@@ -459,7 +603,7 @@ pub fn eh_table_optimize(table: &EhTable, referenced_pads: &BTreeSet<u32>) -> Eh
         .collect();
     entries.sort_by_key(|&(s, e, p)| (s, e, p));
     let mut merged: Vec<(u32, u32, u32)> = Vec::new();
-    for &(s, e, p) in entries {
+    for (s, e, p) in entries {
         match merged.last_mut() {
             Some(last) if last.2 == p && last.1 == s => last.1 = e,
             _ => merged.push((s, e, p)),

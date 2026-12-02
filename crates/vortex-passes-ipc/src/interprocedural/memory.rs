@@ -21,7 +21,7 @@
 //! Escape facts and scalar replacement (catalogue items 128-131).
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
-use crate::loop_higher::const_int_of;
+use crate::loop_analysis::const_int_of;
 use vortex_ir::{Graph, NodeClass, NodeId, Op};
 
 /// Escape facts per allocation site: the escaping and non-escaping
@@ -76,7 +76,7 @@ fn escape_seeds(n: &vortex_ir::Node) -> Vec<NodeId> {
 pub fn escape_analysis(graph: &Graph) -> EscapeFacts {
     let mut seeds: Vec<NodeId> = Vec::new();
     for (_, n) in graph.iter() {
-        for &s in escape_seeds(n) {
+        for s in escape_seeds(n) {
             seeds.push(s);
         }
         if n.op == Op::ArraySet {
@@ -329,29 +329,32 @@ pub fn scalar_replacement(
                 Op::Store if node.data.len() == 3 => const_int_of(graph, node.data[1]),
                 _ => None,
             };
-            match (node.op, field) {
-                (Op::Store, Some(off)) => {
+            let is_store = node.op == Op::Store;
+            let is_load = node.op == Op::Load;
+            if is_store {
+                if let Some(off) = field {
                     if let Some(&v) = node.data.last() {
                         last_val.insert(off, v);
                         stores.push((*nid, r));
                     }
                 }
-                (Op::Load, Some(off)) => {
-                    let Some(&v) = last_val.get(&off) else {
-                        missed_reads += 1;
-                        continue;
-                    };
-                    bypass_state(graph, *nid, r);
-                    if let Some(ln) = graph.node_mut(*nid) {
-                        ln.op = Op::Identity;
-                        ln.data = vec![v];
-                        ln.effects = vortex_ir::EffectSet::PURE;
-                        ln.state.clear();
-                        ln.footprint = 0;
-                    }
-                    covered_reads += 1;
+            } else if is_load {
+                let Some(off) = field else {
+                    continue;
+                };
+                let Some(&v) = last_val.get(&off) else {
+                    missed_reads += 1;
+                    continue;
+                };
+                bypass_state(graph, *nid, r);
+                if let Some(ln) = graph.node_mut(*nid) {
+                    ln.op = Op::Identity;
+                    ln.data = vec![v];
+                    ln.effects = vortex_ir::EffectSet::PURE;
+                    ln.state.clear();
+                    ln.footprint = 0;
                 }
-                _ => {}
+                covered_reads += 1;
             }
         }
         for (store, sr) in stores {

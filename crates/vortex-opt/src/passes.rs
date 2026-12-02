@@ -14,7 +14,7 @@
 // CEP:EVIDENCE cargo test -p vortex-opt
 //! ET-SoN passes (optimization catalog items 1, 6, 10, 11, 22).
 
-use vortex_ir::{Graph, Node, NodeId, Op};
+use vortex_ir::{fold_fp, FpSet, Graph, Node, NodeId, Op};
 
 /// Counters from one pipeline run.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -38,7 +38,7 @@ pub struct PassStats {
 // CEP:COST O(|N|) per pass.
 // CEP:EVIDENCE cargo test -p vortex-opt
 pub fn run_pipeline(graph: &mut Graph) -> PassStats {
-    let folded = fold_constants(graph);
+    let folded = fold_constants(graph) + fold_fp_constants(graph);
     let algebraic = algebraic_simplify(graph);
     let bitwise = bitwise_identity(graph);
     let dead = dead_code_elim(graph);
@@ -276,4 +276,89 @@ pub fn dead_code_elim(graph: &mut Graph) -> usize {
         }
     }
     removed
+}
+
+
+/// The folded value kind of an FP constant fold.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum FpFold {
+    /// An integer result (FCmp predicates).
+    Int(i64),
+    /// A binary64 result (FAdd/FSub/FMul/FDiv).
+    Float(f64),
+}
+
+/// Strict-IEEE FP folding: FAdd/FSub/FMul/FDiv and FCmp over constant
+/// float pairs through the exactness-gated vortex-ir oracle. Inexact,
+/// non-finite, and relaxed-flag cases stay for the runtime (no fast-math).
+// CEP:WHAT Folds FP binops and FCmp over constant floats when the
+//        vortex-ir oracle proves the fold exact and IEEE-deterministic.
+// CEP:WHY Strict-IEEE folding may only fire when the compile-time value
+//        is bit-identical to the hardware result; the oracle is the
+//        single legality source shared with vortex-t2 and z3_opt_fp.py.
+// CEP:STATUS complete
+// CEP:FAILURE None decisions leave the op untouched; never guesses.
+// CEP:ASSUMES Strict flags and finite constants are the only fold domain;
+//        Rust f64 ops are IEEE binary64 round-to-nearest even.
+// CEP:COST O(|N|).
+// CEP:EVIDENCE cargo test -p vortex-opt --test fp_x64; scripts/z3_opt_fp.py
+// CEP:ID: JIT-a351
+pub fn fold_fp_constants(graph: &mut Graph) -> usize {
+    let mut folded = 0usize;
+    let ids: Vec<NodeId> = graph.iter().map(|(id, _)| id).collect();
+    for id in ids {
+        let decision = {
+            let n = match graph.node(id) {
+                Some(n) => n,
+                None => continue,
+            };
+            if n.op.class() != vortex_ir::NodeClass::Pure || n.data.len() != 2 {
+                continue;
+            }
+            let ca = graph.node(n.data[0]).and_then(const_float);
+            let cb = graph.node(n.data[1]).and_then(const_float);
+            let (a, b) = match (ca, cb) {
+                (Some(a), Some(b)) => (a, b),
+                _ => continue,
+            };
+            match n.op {
+                Op::FAdd | Op::FSub | Op::FMul | Op::FDiv => {
+                    fold_fp::fold_f64_binop(n.op, n.fp, a, b).map(FpFold::Float)
+                }
+                Op::FCmp(order) => fold_fp::fold_fcmp(order, a, b).map(FpFold::Int),
+                _ => None,
+            }
+        };
+        match decision {
+            Some(FpFold::Float(v)) => {
+                let n = graph.node_mut(id).expect("node exists");
+                n.op = Op::ConstFloat(v);
+                n.data.clear();
+                folded += 1;
+            }
+            Some(FpFold::Int(v)) => {
+                let n = graph.node_mut(id).expect("node exists");
+                n.op = Op::ConstInt(v);
+                n.data.clear();
+                folded += 1;
+            }
+            None => {}
+        }
+    }
+    folded
+}
+
+/// The binary64 value of a constant-float node.
+// CEP:WHAT Reads a ConstFloat payload.
+// CEP:WHY FP folding needs the operands' values.
+// CEP:STATUS complete
+// CEP:FAILURE None for non-constant nodes.
+// CEP:ASSUMES None.
+// CEP:COST O(1).
+// CEP:EVIDENCE cargo test -p vortex-opt
+fn const_float(n: &Node) -> Option<f64> {
+    match n.op {
+        Op::ConstFloat(v) => Some(v),
+        _ => None,
+    }
 }

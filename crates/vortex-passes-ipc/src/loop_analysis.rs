@@ -26,6 +26,23 @@ use vortex_ir::{Graph, NodeId, Op};
 /// call drops consult this set.
 pub type PureCallees = BTreeSet<i64>;
 
+/// Element width in bytes assumed by the affine stride facts: every
+/// stride and offset in this crate is counted in elements, and the two
+/// prefetch planners convert element strides to byte strides with this
+/// constant (a documented model constant of catalogue 114/157, not a
+/// target assumption: callers with wider elements pass byte strides as
+/// element counts of one).
+// CEP:WHAT The element width of the affine stride model.
+// CEP:WHY Prefetch geometry is requested in bytes and strides are
+//        counted in elements; the conversion needs one named constant.
+// CEP:STATUS complete
+// CEP:FAILURE none
+// CEP:ASSUMES Callers model eight-byte elements, or pre-scale their
+//        strides; the value is a model parameter, not a hardware fact.
+// CEP:COST compile-time only.
+// CEP:EVIDENCE cargo test -p vortex-passes-ipc (loop_prefetch_plan cases)
+pub const ELEMENT_BYTES: u32 = 8;
+
 /// One loop: the StatePhi that closes it, its region class, the body
 /// nodes on the state cycle (excluding the StatePhi), and the state
 /// producer entering the cycle.

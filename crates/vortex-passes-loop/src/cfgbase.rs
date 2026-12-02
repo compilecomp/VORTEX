@@ -40,7 +40,7 @@ pub struct CfgEdge {
 }
 
 /// The block-level control-flow graph extracted from a sea-of-nodes graph.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct Cfg {
     /// Entry control node (the Start node).
     pub entry: NodeId,
@@ -203,7 +203,7 @@ impl Dominators {
             (Some(x), Some(y)) => (x, y),
             _ => return false,
         };
-        sb.iter().zip(sa.iter()).all(|(bv, av)| !bv | av)
+        sb.iter().zip(sa.iter()).all(|(bv, av)| av & !bv == 0)
     }
 
     /// Reachable blocks dominated by `a`, excluding a itself.

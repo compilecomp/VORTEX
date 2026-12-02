@@ -14,7 +14,11 @@
 //! Machine-code stencil emission (real x86-64 bytes).
 
 use crate::plan::CodeObject;
-use vortex_opt::x64::{Alu, Cond, Encoder, Gpr, Reloc, RelocKind, SAFEPOINT_SLOW_SYM};
+use vortex_ir::FpOrdering;
+use vortex_opt::x64::{
+    Alu, Cond, Encoder, Gpr, Reloc, RelocKind, SAFEPOINT_SLOW_SYM,
+};
+use vortex_opt::x64_fp::{FpBin, Xmm};
 use vortex_ugb::{CmpKind, Op, Operand};
 
 /// Emitted machine code for one method.
@@ -442,3 +446,52 @@ pub fn emit_machine_code(co: &CodeObject) -> MachineCode {
 // CEP:COST O(1).
 // CEP:EVIDENCE cargo test -p vortex-t1 stencil
 pub const LOADER_RELOC_KINDS: [RelocKind; 2] = [RelocKind::Rel32, RelocKind::RipRel32];
+
+/// Emits one scalar-double FP arithmetic stencil (add/sub/mul/div) over
+/// frame slots: lhs -> XMM0, rhs -> XMM1, XMM0 <- XMM0 op XMM1, store.
+// CEP:WHAT Copies the FP arithmetic stencil and patches its slots.
+// CEP:WHY FP arithmetic in T1 lowers through SSE2 scalar double with
+//        honest XMM register forms; DIV shares the binop stencil, which
+//        is the FP-div coverage T1 needs.
+// CEP:STATUS complete
+// CEP:FAILURE Cannot fail; operand slots are frame displacements.
+// CEP:ASSUMES The three slots hold binary64 values.
+// CEP:COST O(1) per instruction.
+// CEP:EVIDENCE cargo test -p vortex-t1 --test fp_stencil
+// CEP:ID: JIT-a354
+pub fn emit_fp_arith(e: &mut Encoder, op: FpBin, dst: u16, lhs: u16, rhs: u16) {
+    e.movsd_load_disp(Xmm::X0, slot(lhs));
+    e.movsd_load_disp(Xmm::X1, slot(rhs));
+    e.fp_binop_rr(op, Xmm::X0, Xmm::X1);
+    e.movsd_store_disp(slot(dst), Xmm::X0);
+}
+
+/// Emits one ordered FP compare stencil over frame slots through UGB's
+/// CmpKind: Gt/Ge/Eq/Ne compare (lhs, rhs) directly; Lt/Le swap operands,
+/// the x86 ordered-compare operand swap, so the A/AE SETcc forms apply.
+/// NaN guards come from set_bool_fp's ordered-compare composition.
+// CEP:WHAT Copies the FP compare stencil and patches its slots.
+// CEP:WHY T1 FP compares lower through UCOMISD with the fused SETcc
+//        composition; operand swap keeps Lt/Le on the A/AE forms.
+// CEP:STATUS complete
+// CEP:FAILURE Cannot fail; the CmpKind match is total.
+// CEP:ASSUMES The two slots hold binary64 values; flags are live after
+//        ucomisd; AL and CL are clobbered by the composition.
+// CEP:COST O(1) per instruction.
+// CEP:EVIDENCE cargo test -p vortex-t1 --test fp_stencil; scripts/z3_opt_fp.py
+// CEP:ID: JIT-a355
+pub fn emit_fp_compare(e: &mut Encoder, kind: CmpKind, dst: u16, lhs: u16, rhs: u16) {
+    let (first, second, order) = match kind {
+        CmpKind::Lt => (rhs, lhs, FpOrdering::Lt),
+        CmpKind::Le => (rhs, lhs, FpOrdering::Le),
+        CmpKind::Gt => (lhs, rhs, FpOrdering::Gt),
+        CmpKind::Ge => (lhs, rhs, FpOrdering::Ge),
+        CmpKind::Eq => (lhs, rhs, FpOrdering::Eq),
+        CmpKind::Ne => (lhs, rhs, FpOrdering::Ne),
+    };
+    e.movsd_load_disp(Xmm::X0, slot(first));
+    e.movsd_load_disp(Xmm::X1, slot(second));
+    e.ucomisd_rr(Xmm::X0, Xmm::X1);
+    e.set_bool_fp(order, Gpr::Rax);
+    store_rax(e, dst);
+}

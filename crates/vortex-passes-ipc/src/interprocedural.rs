@@ -45,7 +45,7 @@ pub use crate::interprocedural::specialize::{
 
 use crate::loop_analysis::const_int_of;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
-use vortex_ir::{EffectSet, FpSet, Graph, Node, NodeClass, NodeId, Op};
+use vortex_ir::{EffectSet, Graph, Node, NodeClass, NodeId, Op};
 
 /// Whether the callee graph contains control joins or loops.
 // CEP:WHAT Detects Region/Phi/StatePhi/If/Throw structure.

@@ -87,6 +87,38 @@ pub enum MOp {
     Branch,
     /// Return from the function.
     Ret,
+    /// Scalar double add (ADDSD).
+    FAddRR,
+    /// Scalar double subtract (SUBSD).
+    FSubRR,
+    /// Scalar double multiply (MULSD).
+    FMulRR,
+    /// Scalar double divide (DIVSD).
+    FDivRR,
+    /// Scalar double minimum (MINSD lowering).
+    FMinRR,
+    /// Scalar double maximum (MAXSD lowering).
+    FMaxRR,
+    /// Scalar double negate through the sign mask (XORPD).
+    FNegRR,
+    /// Scalar double absolute value (ANDPD).
+    FAbsRR,
+    /// Scalar double square root (SQRTSD).
+    FSqrtRR,
+    /// Ordered FP compare into an integer boolean (UCOMISD + SETcc).
+    FCmpRR,
+    /// Materialize a binary64 constant from rodata bits.
+    FConst,
+    /// Copy an FP value between XMM registers.
+    FMoveRR,
+    /// Convert signed 64-bit integer to binary64 (CVTSI2SD).
+    CvtSi2Fd,
+    /// Truncate binary64 to signed 64-bit (CVTTSD2SI).
+    CvtTd2Si,
+    /// Narrow binary64 to binary32 (CVTSD2SS).
+    CvtD2S,
+    /// Widen binary32 to binary64 (CVTSS2SD).
+    CvtS2D,
 }
 
 impl MOp {
@@ -102,6 +134,20 @@ impl MOp {
         match self {
             MOp::LoadRM => 4,
             MOp::MulRR => 3,
+            // FP model latencies: SSE2 scalar double on the model target
+            // (documented model latencies: addsd/subsd/mulsd 4, divsd
+            // ~14, sqrtsd ~14, conversions/const loads 4).
+            MOp::FAddRR
+            | MOp::FSubRR
+            | MOp::FMulRR
+            | MOp::FMinRR
+            | MOp::FMaxRR
+            | MOp::CvtSi2Fd
+            | MOp::CvtTd2Si
+            | MOp::CvtD2S
+            | MOp::CvtS2D
+            | MOp::FConst => 4,
+            MOp::FDivRR | MOp::FSqrtRR => 14,
             MOp::Branch | MOp::Jump | MOp::Ret => 1,
             _ => 1,
         }
@@ -120,6 +166,22 @@ impl MOp {
             MOp::LoadRM | MOp::StoreMR => Unit::Mem,
             MOp::MulRR => Unit::Mul,
             MOp::Branch | MOp::Jump | MOp::Ret => Unit::Branch,
+            MOp::FAddRR
+            | MOp::FSubRR
+            | MOp::FMulRR
+            | MOp::FDivRR
+            | MOp::FMinRR
+            | MOp::FMaxRR
+            | MOp::FNegRR
+            | MOp::FAbsRR
+            | MOp::FSqrtRR
+            | MOp::FCmpRR
+            | MOp::FMoveRR
+            | MOp::CvtSi2Fd
+            | MOp::CvtTd2Si
+            | MOp::CvtD2S
+            | MOp::CvtS2D => Unit::Fp,
+            MOp::FConst => Unit::Mem,
             _ => Unit::Alu,
         }
     }
@@ -135,9 +197,16 @@ impl MOp {
     pub fn operands(self) -> (usize, usize) {
         match self {
             MOp::MovRR => (1, 1),
-            MOp::MovRI | MOp::Jump | MOp::Ret | MOp::Branch => (0, 1),
-            MOp::LoadRM => (1, 1),
+            MOp::MovRI | MOp::Jump | MOp::Ret | MOp::Branch | MOp::FConst => (0, 1),
+            MOp::LoadRM | MOp::MovRR | MOp::FMoveRR => (1, 1),
             MOp::StoreMR => (2, 0),
+            MOp::FNegRR
+            | MOp::FAbsRR
+            | MOp::FSqrtRR
+            | MOp::CvtSi2Fd
+            | MOp::CvtTd2Si
+            | MOp::CvtD2S
+            | MOp::CvtS2D => (1, 1),
             _ => (2, 1),
         }
     }
@@ -154,6 +223,8 @@ pub enum Unit {
     Mem,
     /// Branch unit.
     Branch,
+    /// Floating-point / SSE scalar unit.
+    Fp,
 }
 
 /// A machine instruction with virtual or physical registers.
@@ -263,10 +334,81 @@ pub fn select(
                     label: None,
                 });
             }
+            Op::ConstFloat(v) => {
+                let d = func.new_vreg();
+                func.emit(MInstr {
+                    op: MOp::FConst,
+                    operands: vec![d as u64, v.to_bits()],
+                    label: None,
+                });
+            }
+            Op::FAdd | Op::FSub | Op::FMul | Op::FDiv | Op::FMin | Op::FMax => {
+                let d = func.new_vreg();
+                func.emit(MInstr {
+                    op: select_fp_bin(n.op),
+                    operands: vec![d as u64, 0, 0],
+                    label: None,
+                });
+            }
+            Op::FNeg | Op::FAbs | Op::FSqrt => {
+                let d = func.new_vreg();
+                let mop = match n.op {
+                    Op::FNeg => MOp::FNegRR,
+                    Op::FAbs => MOp::FAbsRR,
+                    _ => MOp::FSqrtRR,
+                };
+                func.emit(MInstr {
+                    op: mop,
+                    operands: vec![d as u64, 0],
+                    label: None,
+                });
+            }
+            Op::FCmp(_) => {
+                let d = func.new_vreg();
+                func.emit(MInstr {
+                    op: MOp::FCmpRR,
+                    operands: vec![d as u64, 0, 0],
+                    label: None,
+                });
+            }
+            Op::F64ToF32 | Op::F32ToF64 | Op::FloatToInt | Op::IntToFloat => {
+                let d = func.new_vreg();
+                let mop = match n.op {
+                    Op::F64ToF32 => MOp::CvtD2S,
+                    Op::F32ToF64 => MOp::CvtS2D,
+                    Op::FloatToInt => MOp::CvtTd2Si,
+                    _ => MOp::CvtSi2Fd,
+                };
+                func.emit(MInstr {
+                    op: mop,
+                    operands: vec![d as u64, 0],
+                    label: None,
+                });
+            }
             _ => return Err(MachError::Unsupported { node: *id }),
         }
     }
     Ok(())
+}
+
+/// Maps one FP binary opcode to its machine form.
+// CEP:WHAT Returns the FP RR machine opcode for an FP binary ET-SoN op.
+// CEP:WHY Selection dispatch stays a table-like mapping.
+// CEP:STATUS complete
+// CEP:FAILURE Cannot fail over the matched subset.
+// CEP:ASSUMES Called only for the six FP binary opcodes.
+// CEP:COST O(1).
+// CEP:EVIDENCE cargo test -p vortex-opt
+// CEP:ID: JIT-a353
+fn select_fp_bin(op: Op) -> MOp {
+    match op {
+        Op::FAdd => MOp::FAddRR,
+        Op::FSub => MOp::FSubRR,
+        Op::FMul => MOp::FMulRR,
+        Op::FDiv => MOp::FDivRR,
+        Op::FMin => MOp::FMinRR,
+        _ => MOp::FMaxRR,
+    }
 }
 
 /// Live intervals per vreg over the instruction sequence.

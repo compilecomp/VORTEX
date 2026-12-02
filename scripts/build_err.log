@@ -1,0 +1,183 @@
+warning: missing `[lints]` to inherit `[workspace.lints]`
+  --> crates/vortex-passes-scalar/Cargo.toml
+   = note: `cargo::missing_lints_inheritance` is set to `warn` by default
+help: to inherit `workspace.lints, add:
+   |
+ 8 ~ "vortex-opt" = { path = "../vortex-opt" }
+ 9 + [lints]
+10 + workspace = true
+   |
+help: to clarify your intent to not inherit, add:
+   |
+ 8 ~ "vortex-opt" = { path = "../vortex-opt" }
+ 9 + [lints]
+   |
+warning: `vortex-passes-scalar` (manifest) generated 1 warning
+warning: missing `[lints]` to inherit `[workspace.lints]`
+  --> crates/vortex-passes-ipc/Cargo.toml
+   = note: `cargo::missing_lints_inheritance` is set to `warn` by default
+help: to inherit `workspace.lints, add:
+   |
+ 8 ~ "vortex-opt" = { path = "../vortex-opt" }
+ 9 + [lints]
+10 + workspace = true
+   |
+help: to clarify your intent to not inherit, add:
+   |
+ 8 ~ "vortex-opt" = { path = "../vortex-opt" }
+ 9 + [lints]
+   |
+warning: `vortex-passes-ipc` (manifest) generated 1 warning
+warning: missing `[lints]` to inherit `[workspace.lints]`
+ --> crates/vortex-passes-loop/Cargo.toml
+  = note: `cargo::missing_lints_inheritance` is set to `warn` by default
+help: to inherit `workspace.lints, add:
+  |
+7 ~ "vortex-ir" = { path = "../vortex-ir" }
+8 + [lints]
+9 + workspace = true
+  |
+help: to clarify your intent to not inherit, add:
+  |
+7 ~ "vortex-ir" = { path = "../vortex-ir" }
+8 + [lints]
+  |
+warning: `vortex-passes-loop` (manifest) generated 1 warning
+   Compiling vortex-opt v0.1.0 (/home/z/my-project/crates/vortex-opt)
+   Compiling vortex-dualis v0.1.0 (/home/z/my-project/crates/vortex-dualis)
+warning: unused import: `EncodeError`
+  --> crates/vortex-opt/src/x64_fp.rs:24:24
+   |
+24 | use crate::x64::{Cond, EncodeError, Encoder, RelocKind, Gpr};
+   |                        ^^^^^^^^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+error[E0624]: method `code` is private
+   --> crates/vortex-opt/src/x64_fp.rs:189:48
+    |
+189 |         self.modrm_pub(2, dst.code(), Gpr::Rbp.code());
+    |                                                ^^^^ private method
+    |
+   ::: crates/vortex-opt/src/x64.rs:75:5
+    |
+ 75 |     fn code(self) -> u8 {
+    |     ------------------- private method defined here
+
+error[E0624]: method `code` is private
+   --> crates/vortex-opt/src/x64_fp.rs:202:48
+    |
+202 |         self.modrm_pub(2, src.code(), Gpr::Rbp.code());
+    |                                                ^^^^ private method
+    |
+   ::: crates/vortex-opt/src/x64.rs:75:5
+    |
+ 75 |     fn code(self) -> u8 {
+    |     ------------------- private method defined here
+
+error[E0624]: method `high` is private
+   --> crates/vortex-opt/src/x64_fp.rs:296:16
+    |
+296 |         if dst.high() {
+    |                ^^^^ private method
+    |
+   ::: crates/vortex-opt/src/x64.rs:79:5
+    |
+ 79 |     fn high(self) -> bool {
+    |     --------------------- private method defined here
+
+error[E0624]: method `code` is private
+   --> crates/vortex-opt/src/x64_fp.rs:306:43
+    |
+306 |         self.modrm_pub(3, src.code(), dst.code());
+    |                                           ^^^^ private method
+    |
+   ::: crates/vortex-opt/src/x64.rs:75:5
+    |
+ 75 |     fn code(self) -> u8 {
+    |     ------------------- private method defined here
+
+error[E0624]: method `high` is private
+   --> crates/vortex-opt/src/x64_fp.rs:319:16
+    |
+319 |         if src.high() {
+    |                ^^^^ private method
+    |
+   ::: crates/vortex-opt/src/x64.rs:79:5
+    |
+ 79 |     fn high(self) -> bool {
+    |     --------------------- private method defined here
+
+error[E0624]: method `code` is private
+   --> crates/vortex-opt/src/x64_fp.rs:329:31
+    |
+329 |         self.modrm_pub(3, src.code(), dst.code());
+    |                               ^^^^ private method
+    |
+   ::: crates/vortex-opt/src/x64.rs:75:5
+    |
+ 75 |     fn code(self) -> u8 {
+    |     ------------------- private method defined here
+
+error[E0616]: field `buf` of struct `Encoder` is private
+   --> crates/vortex-opt/src/x64_fp.rs:411:22
+    |
+411 |                 self.buf.extend_from_slice(&[0x30, 0xC1]);
+    |                      ^^^ private field
+
+error[E0616]: field `buf` of struct `Encoder` is private
+   --> crates/vortex-opt/src/x64_fp.rs:417:22
+    |
+417 |                 self.buf.extend_from_slice(&[0x08, 0xC1]);
+    |                      ^^^ private field
+
+error[E0624]: method `high` is private
+   --> crates/vortex-opt/src/x64_fp.rs:441:39
+    |
+441 |         self.rex_pub(true, false, dst.high());
+    |                                       ^^^^ private method
+    |
+   ::: crates/vortex-opt/src/x64.rs:79:5
+    |
+ 79 |     fn high(self) -> bool {
+    |     --------------------- private method defined here
+
+error[E0616]: field `buf` of struct `Encoder` is private
+   --> crates/vortex-opt/src/x64_fp.rs:442:14
+    |
+442 |         self.buf.push(0x0F);
+    |              ^^^ private field
+
+error[E0616]: field `buf` of struct `Encoder` is private
+   --> crates/vortex-opt/src/x64_fp.rs:443:14
+    |
+443 |         self.buf.push(0xB6);
+    |              ^^^ private field
+
+error[E0624]: method `code` is private
+   --> crates/vortex-opt/src/x64_fp.rs:444:31
+    |
+444 |         self.modrm_pub(3, dst.code(), Gpr::Rax.code());
+    |                               ^^^^ private method
+    |
+   ::: crates/vortex-opt/src/x64.rs:75:5
+    |
+ 75 |     fn code(self) -> u8 {
+    |     ------------------- private method defined here
+
+error[E0624]: method `code` is private
+   --> crates/vortex-opt/src/x64_fp.rs:444:48
+    |
+444 |         self.modrm_pub(3, dst.code(), Gpr::Rax.code());
+    |                                                ^^^^ private method
+    |
+   ::: crates/vortex-opt/src/x64.rs:75:5
+    |
+ 75 |     fn code(self) -> u8 {
+    |     ------------------- private method defined here
+
+Some errors have detailed explanations: E0616, E0624.
+For more information about an error, try `rustc --explain E0616`.
+warning: `vortex-opt` (lib) generated 1 warning
+error: could not compile `vortex-opt` (lib) due to 13 previous errors; 1 warning emitted
+warning: build failed, waiting for other jobs to finish...

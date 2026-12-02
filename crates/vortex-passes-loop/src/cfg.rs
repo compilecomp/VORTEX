@@ -374,9 +374,10 @@ pub fn lower_switch(
             let next_default = if gi == last { default } else { cur };
             let sub = build_binary_ladder(graph, cur, value, group, default)?;
             if gi < last {
-                let cond = pure_node(graph, Op::Lt, Type::Bool, vec![value, const_i64(graph, boundary)]);
+                let boundary_const = const_i64(graph, boundary);
+                let cond = pure_node(graph, Op::Lt, Type::Bool, vec![value, boundary_const]);
                 let if_id = insert_if(graph, cur, cond);
-                let t = proj_of(graph, if_id, true);
+                let t = proj_of(graph, if_id, true)?;
                 let f = proj_of(graph, if_id, false)?;
                 let target = group_target(graph, sub);
                 append_ctrl(graph, target, t);
@@ -545,7 +546,8 @@ fn build_binary_ladder(
     }
     let mid = cases.len() / 2;
     let pivot = cases[mid].0;
-    let cond = pure_node(graph, Op::Lt, Type::Bool, vec![value, const_i64(graph, pivot)]);
+    let bound = const_i64(graph, pivot);
+    let cond = pure_node(graph, Op::Lt, Type::Bool, vec![value, bound]);
     let if_id = insert_if(graph, at, cond);
     let t = proj_of(graph, if_id, true)?;
     let f = proj_of(graph, if_id, false)?;
@@ -942,12 +944,14 @@ pub fn branchless_selects(graph: &mut Graph, partial: bool) -> usize {
         None => return 0,
     };
     let mut converted = 0usize;
-    for (id, n) in graph.iter() {
-        if n.op != Op::If {
-            continue;
-        }
-        let cond = match n.data.first() {
-            Some(c) => *c,
+    let ifs: Vec<NodeId> = graph
+        .iter()
+        .filter(|(_, n)| n.op == Op::If)
+        .map(|(id, _)| id)
+        .collect();
+    for id in ifs {
+        let cond = match graph.node(id).and_then(|n| n.data.first().copied()) {
+            Some(c) => c,
             None => continue,
         };
         let parts = match diamond_parts(graph, &cfg, id) {
@@ -1019,12 +1023,14 @@ pub fn if_convert(graph: &mut Graph, max_ops: usize) -> usize {
         None => return 0,
     };
     let mut converted = 0usize;
-    for (id, n) in graph.iter() {
-        if n.op != Op::If {
-            continue;
-        }
-        let cond = match n.data.first() {
-            Some(c) => *c,
+    let ifs: Vec<NodeId> = graph
+        .iter()
+        .filter(|(_, n)| n.op == Op::If)
+        .map(|(id, _)| id)
+        .collect();
+    for id in ifs {
+        let cond = match graph.node(id).and_then(|n| n.data.first().copied()) {
+            Some(c) => c,
             None => continue,
         };
         let parts = match diamond_parts(graph, &cfg, id) {

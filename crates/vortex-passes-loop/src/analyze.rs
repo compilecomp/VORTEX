@@ -436,8 +436,8 @@ pub fn propagate_ranges(graph: &mut Graph) -> BTreeMap<NodeId, Range> {
             };
             let next = match op {
                 Op::ConstInt(v) => Range {
-                    lo: *v as i128,
-                    hi: *v as i128,
+                    lo: v as i128,
+                    hi: v as i128,
                 },
                 Op::IAdd | Op::ISub | Op::IMul if data.len() == 2 => {
                     let a = ranges.get(&data[0]).copied().unwrap_or_else(Range::top);
@@ -492,12 +492,14 @@ pub fn propagate_ranges(graph: &mut Graph) -> BTreeMap<NodeId, Range> {
     }
     // Layer 2: branch-correlated facts fold dominated conditions.
     let mut folded = 0usize;
-    for (id, n) in graph.iter() {
-        if n.op != Op::If {
-            continue;
-        }
-        let cond = match n.data.first() {
-            Some(c) => *c,
+    let ifs: Vec<NodeId> = graph
+        .iter()
+        .filter(|(_, n)| n.op == Op::If)
+        .map(|(id, _)| id)
+        .collect();
+    for id in ifs {
+        let cond = match graph.node(id).and_then(|n| n.data.first().copied()) {
+            Some(c) => c,
             None => continue,
         };
         let own = match condition_fact(graph, cond) {
@@ -509,23 +511,21 @@ pub fn propagate_ranges(graph: &mut Graph) -> BTreeMap<NodeId, Range> {
                 lt: arm,
                 ..own.clone()
             };
-            let slots = crate::cfgbase::arm_slots(graph, *id, arm);
+            let slots = crate::cfgbase::arm_slots(graph, id, arm);
             for (region, _) in slots {
-                for (other, on) in graph.iter() {
-                    if on.op != Op::If || other == *id {
-                        continue;
-                    }
-                    let anchor = match on.ctrl.first() {
-                        Some(a) => *a,
+                let others: Vec<(NodeId, NodeId)> = graph
+                    .iter()
+                    .filter(|(oid, on)| on.op == Op::If && *oid != id)
+                    .map(|(oid, _)| (oid, graph.node(oid).and_then(|n| n.data.first().copied()).unwrap_or(oid)))
+                    .collect();
+                for (other, oc) in others {
+                    let anchor = match graph.node(other).and_then(|n| n.ctrl.first().copied()) {
+                        Some(a) => a,
                         None => continue,
                     };
                     if !doms.dominates(region, anchor) {
                         continue;
                     }
-                    let oc = match on.data.first() {
-                        Some(c) => *c,
-                        None => continue,
-                    };
                     let of = match condition_fact(graph, oc) {
                         Some(f) => f,
                         None => continue,

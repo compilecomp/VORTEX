@@ -13,7 +13,8 @@
 // CEP:EVIDENCE cargo test -p vortex-passes-scalar
 //! Local passes (catalogue items 1-7, plus the global copy variant 47).
 
-use crate::util::{blank, const_of, is_husk, resolve_copy, rewrite_inputs};
+use crate::eval::const_of;
+use crate::surgery::{blank, is_husk, resolve_copy, rewrite_inputs};
 use std::collections::{BTreeMap, BTreeSet, HashSet, VecDeque};
 use vortex_ir::{Graph, Node, NodeClass, NodeId, Op};
 
@@ -113,7 +114,7 @@ pub fn fold_constants(graph: &mut Graph) -> usize {
                     let (va, vb) = (const_of(graph, a), const_of(graph, b));
                     let (fa, fb) = (const_f64(graph, a), const_f64(graph, b));
                     if let (Some(x), Some(y)) = (va, vb) {
-                        crate::util::eval_binary(op, x, y).map(Fold::Int)
+                        crate::eval::eval_binary(op, x, y).map(Fold::Int)
                     } else if let (Some(x), Some(y)) = (fa, fb) {
                         float_fold(op, x, y).map(Fold::Float)
                     } else {
@@ -121,7 +122,7 @@ pub fn fold_constants(graph: &mut Graph) -> usize {
                     }
                 }
                 (Op::Not, Some(a), _) => {
-                    const_of(graph, a).and_then(|x| crate::util::eval_unary(Op::Not, x)).map(Fold::Int)
+                    const_of(graph, a).and_then(|x| crate::eval::eval_unary(Op::Not, x)).map(Fold::Int)
                 }
                 (Op::IntCast, Some(a), _) => {
                     const_of(graph, a).and_then(|x| trunc_to(&ty, x)).map(Fold::Int)

@@ -21,7 +21,7 @@
 
 use crate::loop_analysis::{const_int_of, scc_condensation};
 use std::collections::{BTreeMap, BTreeSet};
-use vortex_ir::{Effect, Op};
+use vortex_ir::{Effect, Graph, Op};
 
 /// One function of the module: name, graph, and whether it is a root
 /// for reachability (an entry or exported symbol).

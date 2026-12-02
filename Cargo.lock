@@ -481,7 +481,6 @@ name = "vortex-passes-ipc"
 version = "0.1.0"
 dependencies = [
  "vortex-ir",
- "vortex-opt",
 ]
 
 [[package]]
@@ -489,7 +488,6 @@ name = "vortex-passes-loop"
 version = "0.1.0"
 dependencies = [
  "vortex-ir",
- "vortex-opt",
 ]
 
 [[package]]
@@ -505,7 +503,6 @@ name = "vortex-passes-scalar"
 version = "0.1.0"
 dependencies = [
  "vortex-ir",
- "vortex-opt",
 ]
 
 [[package]]
@@ -534,6 +531,7 @@ dependencies = [
 name = "vortex-t1"
 version = "0.1.0"
 dependencies = [
+ "vortex-ir",
  "vortex-nv1",
  "vortex-opt",
  "vortex-runtime",

@@ -20,7 +20,8 @@
 //! Summary-exchange and profile-consumption models (134-138).
 
 use std::collections::{BTreeMap, BTreeSet};
-use crate::interprocedural::{call_graph, modref_summaries, FuncSummary, Module};
+use crate::interprocedural::callgraph::{call_graph, modref_summaries};
+use crate::interprocedural::{FuncSummary, Module};
 use vortex_ir::Op;
 
 /// The exported summary of one unit's function.

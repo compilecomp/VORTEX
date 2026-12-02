@@ -19,7 +19,7 @@
 //! Memory-layout family (catalogue items 151-160).
 
 use crate::interprocedural::memory::{state_chain, EscapeFacts};
-use crate::loop_higher::{const_int_of, LoopInfo};
+use crate::loop_analysis::{const_int_of, LoopInfo};
 use std::collections::{BTreeSet, VecDeque};
 use vortex_ir::{Graph, NodeId, Op};
 
@@ -37,11 +37,7 @@ use vortex_ir::{Graph, NodeId, Op};
 // CEP:COST O(allocs + loop bodies).
 // CEP:ID: JIT-a194
 // CEP:EVIDENCE cargo test -p vortex-passes-ipc
-pub fn stack_promotion(
-    graph: &Graph,
-    escape: &EscapeFacts,
-    loops: &[LoopInfo],
-) -> StackPlan {
+pub fn stack_promotion(escape: &EscapeFacts, loops: &[LoopInfo]) -> StackPlan {
     let mut loop_resident: BTreeSet<NodeId> = BTreeSet::new();
     for lp in loops {
         loop_resident.extend(lp.body.iter().copied());
@@ -270,7 +266,7 @@ pub fn tlb_promotion(
 pub fn coalesce_memory(mut accesses: Vec<(u32, u32)>) -> Vec<(u32, u32)> {
     accesses.sort_by_key(|&(o, s)| (o, s));
     let mut out: Vec<(u32, u32)> = Vec::new();
-    for &(o, s) in accesses {
+    for (o, s) in accesses {
         match out.last_mut() {
             Some(last) if last.0 + last.1 == o && last.1 == s => last.1 += s,
             _ => out.push((o, s)),

@@ -249,6 +249,7 @@ impl Op {
     // CEP:ASSUMES None.
     // CEP:COST O(1).
     // CEP:EVIDENCE cargo test -p vortex-ir
+    // CEP:ID: JIT-a337
     pub fn fp_ordering(self) -> Option<FpOrdering> {
         match self {
             Op::FCmp(o) => Some(o),
