@@ -41,9 +41,7 @@ use vortex_passes_driver::{FAMILIES, Item, PassFamily, Status, catalogue};
 /// import every ledger helper from one place.
 pub use vortex_passes_driver::{family_counts, format_row, status_counts};
 
-// ---------------------------------------------------------------------------
 // 61.3 quota model
-// ---------------------------------------------------------------------------
 
 /// One bucket of the 61.3 quota.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -161,6 +159,7 @@ pub struct QuotaReport {
 //        slug; the slug keeps at least one word.
 // CEP:COST O(cases log cases) through the BTreeSet checks.
 // CEP:EVIDENCE cargo test -p vortex-regress
+// CEP:ID: JIT-a458
 pub fn audit_quota(cases: &[Case]) -> QuotaReport {
     let mut seen: BTreeSet<&str> = BTreeSet::new();
     let mut numbered: BTreeSet<(&'static str, u32)> = BTreeSet::new();
@@ -257,9 +256,7 @@ pub fn run_case(table: &[Case], name: &str) {
     }
 }
 
-// ---------------------------------------------------------------------------
 // Graph shapes (mirror crates/vortex-passes-driver/tests/driver.rs)
-// ---------------------------------------------------------------------------
 
 /// The empty graph shape: zero nodes.
 // CEP:WHAT Builds the empty graph (no nodes at all).
@@ -344,9 +341,7 @@ pub fn demo_graph() -> Graph {
     b.graph
 }
 
-// ---------------------------------------------------------------------------
 // Pass-family stubs (implement the documented PassFamily contract)
-// ---------------------------------------------------------------------------
 
 /// A configurable family with independent id and count slices; the
 /// counts length drives the emitted stage count per the documented
@@ -536,9 +531,7 @@ impl PassFamily for LongCountsFamily {
     }
 }
 
-// ---------------------------------------------------------------------------
 // Catalogue introspection
-// ---------------------------------------------------------------------------
 
 /// The full 242-item ledger, built by the sibling crate's public
 /// `catalogue()` constructor.
@@ -663,9 +656,7 @@ pub fn family_index_of(id: u16) -> usize {
     panic!("matrix integrity: id {id} outside all family ranges");
 }
 
-// ---------------------------------------------------------------------------
 // Source probes (read-only include_str! over the sibling catalogue.rs)
-// ---------------------------------------------------------------------------
 
 /// The verbatim source of the sibling catalogue ledger module, embedded
 /// at compile time for source-level drift probes.

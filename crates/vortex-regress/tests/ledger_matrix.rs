@@ -70,9 +70,7 @@ const WORKSPACE_CRATES: &[&str] = &[
     "vortex-regress",
 ];
 
-// ---------------------------------------------------------------------------
 // Trigger (1)
-// ---------------------------------------------------------------------------
 
 // CEP:WHAT Reproduces both BUG-1 drifts: rows still carry the in-flight
 //        note, and family_owner still falls back to "unassigned" instead
@@ -108,9 +106,7 @@ fn inflight_note_and_unassigned_owner_drift() {
     );
 }
 
-// ---------------------------------------------------------------------------
 // Boundary (5)
-// ---------------------------------------------------------------------------
 
 // CEP:WHAT The lowest ledger id 1 resolves to a row of family 1.
 // CEP:WHY Id range boundaries: the first row must exist.
@@ -194,9 +190,7 @@ fn no_duplicate_override_ids() {
     assert_eq!(harness::override_entries().len(), ids.len());
 }
 
-// ---------------------------------------------------------------------------
 // Type/size (10)
-// ---------------------------------------------------------------------------
 
 // CEP:WHAT Per-family row counts equal the design ranges
 //        (24,32,18,41,35,34,24,20,14) and total 242.
@@ -443,9 +437,7 @@ fn single_item_slices() {
     }
 }
 
-// ---------------------------------------------------------------------------
 // Context (14)
-// ---------------------------------------------------------------------------
 
 // CEP:WHAT Every Implemented row's audit note cites a path ('/').
 // CEP:WHY Post-fix contract: an Implemented claim needs an evidence
@@ -738,9 +730,7 @@ fn name_table_ends_align() {
     assert_eq!(catalogue_name(241), items[241].name);
 }
 
-// ---------------------------------------------------------------------------
 // Negative (20)
-// ---------------------------------------------------------------------------
 
 // CEP:WHAT Id 0 lookups return nothing without panicking.
 // CEP:WHY Off-by-one below the table must not alias row 1.
@@ -1104,9 +1094,7 @@ fn synthetic_mix_totals_agree() {
     assert_eq!(fam[5].1.values().sum::<usize>(), 1, "id 160 routes to family 5");
 }
 
-// ---------------------------------------------------------------------------
 // Quota audit and wrapper dispatch
-// ---------------------------------------------------------------------------
 
 /// The full Matrix A table: 50 cases in 61.3 bucket order.
 // CEP:WHAT Registers the 50 ledger cases with bucket, happy flag, body.
@@ -1182,7 +1170,7 @@ fn table() -> Vec<harness::Case> {
 // CEP:ASSUMES Wrapper test names equal registered case names.
 // CEP:COST O(cases) lookup + O(case) body.
 // CEP:EVIDENCE cargo test -p vortex-regress
-macro_rules! matrix_case {
+macro_rules! CEP_MATRIX_CASE {
     ($fn_name:ident) => {
         #[test]
         fn $fn_name() {
@@ -1213,53 +1201,53 @@ fn matrix_quota_audited() {
 // CEP:ASSUMES Wrapper names match table names.
 // CEP:COST O(cases) lookup + case bodies.
 // CEP:EVIDENCE cargo test -p vortex-regress
-matrix_case!(regress_ledgerdrift_trigger_01_inflight_note_and_unassigned_owner_drift);
-matrix_case!(regress_ledgerdrift_boundary_01_row_lookup_id_1_present);
-matrix_case!(regress_ledgerdrift_boundary_02_row_lookup_id_242_present);
-matrix_case!(regress_ledgerdrift_boundary_03_row_lookup_ids_0_243_absent);
-matrix_case!(regress_ledgerdrift_boundary_04_families_cover_1_to_242_contiguous);
-matrix_case!(regress_ledgerdrift_boundary_05_no_duplicate_override_ids);
-matrix_case!(regress_ledgerdrift_typesize_01_family_row_counts_match_ranges);
-matrix_case!(regress_ledgerdrift_typesize_02_status_sums_equal_242);
-matrix_case!(regress_ledgerdrift_typesize_03_status_counts_match_manual_count);
-matrix_case!(regress_ledgerdrift_typesize_04_every_status_tag_roundtrips);
-matrix_case!(regress_ledgerdrift_typesize_05_mixed_status_counts_exact);
-matrix_case!(regress_ledgerdrift_typesize_06_family_counts_names_match_families);
-matrix_case!(regress_ledgerdrift_typesize_07_synthetic_ids_route_to_own_family);
-matrix_case!(regress_ledgerdrift_typesize_08_status_tags_are_documented_strings);
-matrix_case!(regress_ledgerdrift_typesize_09_large_synthetic_slice_sums);
-matrix_case!(regress_ledgerdrift_typesize_10_single_item_slices);
-matrix_case!(regress_ledgerdrift_context_01_implemented_notes_cite_path);
-matrix_case!(regress_ledgerdrift_context_02_no_row_owner_unassigned);
-matrix_case!(regress_ledgerdrift_context_03_family_owner_8_is_passes_driver);
-matrix_case!(regress_ledgerdrift_context_04_row_family_matches_id_range);
-matrix_case!(regress_ledgerdrift_context_05_family_8_audited_statuses);
-matrix_case!(regress_ledgerdrift_context_06_seeded_items_implemented);
-matrix_case!(regress_ledgerdrift_context_07_ledger_build_is_deterministic);
-matrix_case!(regress_ledgerdrift_context_08_owner_and_note_non_empty);
-matrix_case!(regress_ledgerdrift_context_09_format_row_matches_row_content);
-matrix_case!(regress_ledgerdrift_context_10_status_counts_partition_additive);
-matrix_case!(regress_ledgerdrift_context_11_family_and_status_totals_agree);
-matrix_case!(regress_ledgerdrift_context_12_family_id_extremes_match_ranges);
-matrix_case!(regress_ledgerdrift_context_13_owner_resolves_vortex_crate_path);
-matrix_case!(regress_ledgerdrift_context_14_name_table_ends_align);
-matrix_case!(regress_ledgerdrift_negative_01_lookup_id_0_returns_none);
-matrix_case!(regress_ledgerdrift_negative_02_lookup_id_65535_returns_none);
-matrix_case!(regress_ledgerdrift_negative_03_status_counts_empty_slice);
-matrix_case!(regress_ledgerdrift_negative_04_family_counts_empty_slice);
-matrix_case!(regress_ledgerdrift_negative_05_format_row_all_statuses_no_panic);
-matrix_case!(regress_ledgerdrift_negative_06_format_row_empty_fields_no_panic);
-matrix_case!(regress_ledgerdrift_negative_07_format_row_oversized_fields_no_panic);
-matrix_case!(regress_ledgerdrift_negative_08_all_pending_status_counts_exact);
-matrix_case!(regress_ledgerdrift_negative_09_status_counts_ignores_corrupt_ids);
-matrix_case!(regress_ledgerdrift_negative_10_no_unassigned_arm_in_family_owner);
-matrix_case!(regress_ledgerdrift_negative_11_owner_literals_are_vortex_crates);
-matrix_case!(regress_ledgerdrift_negative_12_synthetic_lookup_near_miss_ids);
-matrix_case!(regress_ledgerdrift_negative_13_six_status_mix_counts_exact);
-matrix_case!(regress_ledgerdrift_negative_14_format_row_sweep_all_rows);
-matrix_case!(regress_ledgerdrift_negative_15_status_tags_lowercase_pure);
-matrix_case!(regress_ledgerdrift_negative_16_status_counts_no_phantom_keys);
-matrix_case!(regress_ledgerdrift_negative_17_family_counts_single_item_route);
-matrix_case!(regress_ledgerdrift_negative_18_family_counts_boundary_routing);
-matrix_case!(regress_ledgerdrift_negative_19_lookup_off_by_one_both_ends);
-matrix_case!(regress_ledgerdrift_negative_20_synthetic_mix_totals_agree);
+CEP_MATRIX_CASE!(regress_ledgerdrift_trigger_01_inflight_note_and_unassigned_owner_drift);
+CEP_MATRIX_CASE!(regress_ledgerdrift_boundary_01_row_lookup_id_1_present);
+CEP_MATRIX_CASE!(regress_ledgerdrift_boundary_02_row_lookup_id_242_present);
+CEP_MATRIX_CASE!(regress_ledgerdrift_boundary_03_row_lookup_ids_0_243_absent);
+CEP_MATRIX_CASE!(regress_ledgerdrift_boundary_04_families_cover_1_to_242_contiguous);
+CEP_MATRIX_CASE!(regress_ledgerdrift_boundary_05_no_duplicate_override_ids);
+CEP_MATRIX_CASE!(regress_ledgerdrift_typesize_01_family_row_counts_match_ranges);
+CEP_MATRIX_CASE!(regress_ledgerdrift_typesize_02_status_sums_equal_242);
+CEP_MATRIX_CASE!(regress_ledgerdrift_typesize_03_status_counts_match_manual_count);
+CEP_MATRIX_CASE!(regress_ledgerdrift_typesize_04_every_status_tag_roundtrips);
+CEP_MATRIX_CASE!(regress_ledgerdrift_typesize_05_mixed_status_counts_exact);
+CEP_MATRIX_CASE!(regress_ledgerdrift_typesize_06_family_counts_names_match_families);
+CEP_MATRIX_CASE!(regress_ledgerdrift_typesize_07_synthetic_ids_route_to_own_family);
+CEP_MATRIX_CASE!(regress_ledgerdrift_typesize_08_status_tags_are_documented_strings);
+CEP_MATRIX_CASE!(regress_ledgerdrift_typesize_09_large_synthetic_slice_sums);
+CEP_MATRIX_CASE!(regress_ledgerdrift_typesize_10_single_item_slices);
+CEP_MATRIX_CASE!(regress_ledgerdrift_context_01_implemented_notes_cite_path);
+CEP_MATRIX_CASE!(regress_ledgerdrift_context_02_no_row_owner_unassigned);
+CEP_MATRIX_CASE!(regress_ledgerdrift_context_03_family_owner_8_is_passes_driver);
+CEP_MATRIX_CASE!(regress_ledgerdrift_context_04_row_family_matches_id_range);
+CEP_MATRIX_CASE!(regress_ledgerdrift_context_05_family_8_audited_statuses);
+CEP_MATRIX_CASE!(regress_ledgerdrift_context_06_seeded_items_implemented);
+CEP_MATRIX_CASE!(regress_ledgerdrift_context_07_ledger_build_is_deterministic);
+CEP_MATRIX_CASE!(regress_ledgerdrift_context_08_owner_and_note_non_empty);
+CEP_MATRIX_CASE!(regress_ledgerdrift_context_09_format_row_matches_row_content);
+CEP_MATRIX_CASE!(regress_ledgerdrift_context_10_status_counts_partition_additive);
+CEP_MATRIX_CASE!(regress_ledgerdrift_context_11_family_and_status_totals_agree);
+CEP_MATRIX_CASE!(regress_ledgerdrift_context_12_family_id_extremes_match_ranges);
+CEP_MATRIX_CASE!(regress_ledgerdrift_context_13_owner_resolves_vortex_crate_path);
+CEP_MATRIX_CASE!(regress_ledgerdrift_context_14_name_table_ends_align);
+CEP_MATRIX_CASE!(regress_ledgerdrift_negative_01_lookup_id_0_returns_none);
+CEP_MATRIX_CASE!(regress_ledgerdrift_negative_02_lookup_id_65535_returns_none);
+CEP_MATRIX_CASE!(regress_ledgerdrift_negative_03_status_counts_empty_slice);
+CEP_MATRIX_CASE!(regress_ledgerdrift_negative_04_family_counts_empty_slice);
+CEP_MATRIX_CASE!(regress_ledgerdrift_negative_05_format_row_all_statuses_no_panic);
+CEP_MATRIX_CASE!(regress_ledgerdrift_negative_06_format_row_empty_fields_no_panic);
+CEP_MATRIX_CASE!(regress_ledgerdrift_negative_07_format_row_oversized_fields_no_panic);
+CEP_MATRIX_CASE!(regress_ledgerdrift_negative_08_all_pending_status_counts_exact);
+CEP_MATRIX_CASE!(regress_ledgerdrift_negative_09_status_counts_ignores_corrupt_ids);
+CEP_MATRIX_CASE!(regress_ledgerdrift_negative_10_no_unassigned_arm_in_family_owner);
+CEP_MATRIX_CASE!(regress_ledgerdrift_negative_11_owner_literals_are_vortex_crates);
+CEP_MATRIX_CASE!(regress_ledgerdrift_negative_12_synthetic_lookup_near_miss_ids);
+CEP_MATRIX_CASE!(regress_ledgerdrift_negative_13_six_status_mix_counts_exact);
+CEP_MATRIX_CASE!(regress_ledgerdrift_negative_14_format_row_sweep_all_rows);
+CEP_MATRIX_CASE!(regress_ledgerdrift_negative_15_status_tags_lowercase_pure);
+CEP_MATRIX_CASE!(regress_ledgerdrift_negative_16_status_counts_no_phantom_keys);
+CEP_MATRIX_CASE!(regress_ledgerdrift_negative_17_family_counts_single_item_route);
+CEP_MATRIX_CASE!(regress_ledgerdrift_negative_18_family_counts_boundary_routing);
+CEP_MATRIX_CASE!(regress_ledgerdrift_negative_19_lookup_off_by_one_both_ends);
+CEP_MATRIX_CASE!(regress_ledgerdrift_negative_20_synthetic_mix_totals_agree);

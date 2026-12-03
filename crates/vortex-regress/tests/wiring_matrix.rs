@@ -95,9 +95,7 @@ fn fresh_run(families: usize, stages: usize) -> PipelineReport {
     driver.run(&mut graph)
 }
 
-// ---------------------------------------------------------------------------
 // Trigger (1)
-// ---------------------------------------------------------------------------
 
 // CEP:WHAT counts.len() drives the stage count: zero counts add zero
 //        stages, one count adds one stage despite three declared ids,
@@ -109,6 +107,7 @@ fn fresh_run(families: usize, stages: usize) -> PipelineReport {
 // CEP:ASSUMES None.
 // CEP:COST O(graph).
 // CEP:EVIDENCE cargo test -p vortex-regress
+// CEP:ID: JIT-a450
 fn counts_len_drives_stage_count() {
     let d0 = Driver::new();
     let mut g0 = harness::demo_graph();
@@ -127,9 +126,7 @@ fn counts_len_drives_stage_count() {
     assert_eq!(d3.run(&mut g3).stages.len(), 7, "2 counts contribute 2 stages");
 }
 
-// ---------------------------------------------------------------------------
 // Boundary (5)
-// ---------------------------------------------------------------------------
 
 // CEP:WHAT The seeded driver with no added families runs five stages in
 //        seeded order with the seeded ids.
@@ -206,6 +203,7 @@ fn empty_counts_family_zero_stages() {
 // CEP:ASSUMES None.
 // CEP:COST O(graph).
 // CEP:EVIDENCE cargo test -p vortex-regress
+// CEP:ID: JIT-a451
 fn unknown_ids_fallback_name() {
     let mut d = Driver::new();
     d.add_family(fixed("regress-unknown", &[0, 65535], &[1, 2]));
@@ -228,6 +226,7 @@ fn unknown_ids_fallback_name() {
 // CEP:ASSUMES None.
 // CEP:COST O(graph).
 // CEP:EVIDENCE cargo test -p vortex-regress
+// CEP:ID: JIT-a452
 fn duplicate_ids_preserved() {
     let mut d = Driver::new();
     d.add_family(fixed("regress-dup", &[400, 400], &[1, 2]));
@@ -242,9 +241,7 @@ fn duplicate_ids_preserved() {
     assert_eq!(report.total_rewrites(), 4 + 1 + 2);
 }
 
-// ---------------------------------------------------------------------------
 // Type/size (10)
-// ---------------------------------------------------------------------------
 
 // CEP:WHAT Two u32::MAX rewrites in one family sum without overflow.
 // CEP:WHY The totals are usize sums; the maximum id-width payload must
@@ -441,6 +438,7 @@ fn pass_stats_ignores_non_scalar() {
 // CEP:ASSUMES None.
 // CEP:COST O(2 * graph).
 // CEP:EVIDENCE cargo test -p vortex-regress
+// CEP:ID: JIT-a453
 fn empty_vs_zero_counts_contrast() {
     let mut d_empty = Driver::new();
     d_empty.add_family(Box::new(EmptyFamily));
@@ -455,9 +453,7 @@ fn empty_vs_zero_counts_contrast() {
     assert_eq!(r_zero.stages[5].rewrites, 0);
 }
 
-// ---------------------------------------------------------------------------
 // Context (14)
-// ---------------------------------------------------------------------------
 
 // CEP:WHAT Two drivers differing only in add order produce stage id
 //        sequences that follow their own add order.
@@ -467,6 +463,7 @@ fn empty_vs_zero_counts_contrast() {
 // CEP:ASSUMES None.
 // CEP:COST O(2 * graph).
 // CEP:EVIDENCE cargo test -p vortex-regress
+// CEP:ID: JIT-a454
 fn add_order_determines_stage_order() {
     let mut d_ab = Driver::new();
     d_ab.add_family(fixed("regress-a", &[620, 621], &[1, 1]));
@@ -641,6 +638,7 @@ fn demo_pass_stats_folded_dead() {
 // CEP:ASSUMES None.
 // CEP:COST O(2 * graph).
 // CEP:EVIDENCE cargo test -p vortex-regress
+// CEP:ID: JIT-a455
 fn repeated_scalar_family_idempotent() {
     let seeded = Driver::new();
     let mut g1 = harness::demo_graph();
@@ -740,6 +738,7 @@ fn stage_micros_within_family_equal() {
 // CEP:ASSUMES None.
 // CEP:COST O(2 * graph).
 // CEP:EVIDENCE cargo test -p vortex-regress
+// CEP:ID: JIT-a456
 fn pipeline_intact_after_noop_family() {
     let mut d = Driver::new();
     d.add_family(Box::new(EmptyFamily));
@@ -758,9 +757,7 @@ fn pipeline_intact_after_noop_family() {
     }
 }
 
-// ---------------------------------------------------------------------------
 // Negative (20)
-// ---------------------------------------------------------------------------
 
 // CEP:WHAT Adding the same family twice appends both copies (no dedup),
 //        doubling its stages.
@@ -948,6 +945,7 @@ fn five_declared_one_wired() {
 //        trait contract (documented leak pattern).
 // CEP:COST O(graph).
 // CEP:EVIDENCE cargo test -p vortex-regress
+// CEP:ID: JIT-a457
 fn duplicate_u16_max_ids() {
     let ids: Vec<u16> = vec![65535, 65535];
     let counts: Vec<usize> = vec![1, 1];
@@ -1242,7 +1240,7 @@ fn table() -> Vec<harness::Case> {
 // CEP:ASSUMES Wrapper test names equal registered case names.
 // CEP:COST O(cases) lookup + O(case) body.
 // CEP:EVIDENCE cargo test -p vortex-regress
-macro_rules! matrix_case {
+macro_rules! CEP_MATRIX_CASE {
     ($fn_name:ident) => {
         #[test]
         fn $fn_name() {
@@ -1273,53 +1271,53 @@ fn matrix_quota_audited() {
 // CEP:ASSUMES Wrapper names match table names.
 // CEP:COST O(cases) lookup + case bodies.
 // CEP:EVIDENCE cargo test -p vortex-regress
-matrix_case!(regress_wiringgap_trigger_01_counts_len_drives_stage_count);
-matrix_case!(regress_wiringgap_boundary_01_seed_only_no_added_families);
-matrix_case!(regress_wiringgap_boundary_02_n_families_add_n_stages);
-matrix_case!(regress_wiringgap_boundary_03_empty_counts_family_zero_stages);
-matrix_case!(regress_wiringgap_boundary_04_unknown_ids_fallback_name);
-matrix_case!(regress_wiringgap_boundary_05_duplicate_ids_preserved);
-matrix_case!(regress_wiringgap_typesize_01_double_u32_max_totals_no_overflow);
-matrix_case!(regress_wiringgap_typesize_02_stage_name_id_rewrites_consistency);
-matrix_case!(regress_wiringgap_typesize_03_seeded_stages_equal_fresh_driver);
-matrix_case!(regress_wiringgap_typesize_04_report_totals_match_stage_sums);
-matrix_case!(regress_wiringgap_typesize_05_single_zero_count_stage);
-matrix_case!(regress_wiringgap_typesize_06_mixed_width_counts);
-matrix_case!(regress_wiringgap_typesize_07_scalar_aggregate_mapping);
-matrix_case!(regress_wiringgap_typesize_08_five_unknown_id_stages);
-matrix_case!(regress_wiringgap_typesize_09_pass_stats_ignores_non_scalar);
-matrix_case!(regress_wiringgap_typesize_10_empty_vs_zero_counts_contrast);
-matrix_case!(regress_wiringgap_context_01_add_order_determines_stage_order);
-matrix_case!(regress_wiringgap_context_02_fresh_graph_rerun_determinism);
-matrix_case!(regress_wiringgap_context_03_same_graph_rerun_mutates);
-matrix_case!(regress_wiringgap_context_04_removal_unsupported_append_only);
-matrix_case!(regress_wiringgap_context_05_interleaved_family_types);
-matrix_case!(regress_wiringgap_context_06_empty_graph_zero_rewrites);
-matrix_case!(regress_wiringgap_context_07_start_only_graph_zero_rewrites);
-matrix_case!(regress_wiringgap_context_08_minimal_graph_zero_rewrites);
-matrix_case!(regress_wiringgap_context_09_demo_pass_stats_folded_dead);
-matrix_case!(regress_wiringgap_context_10_repeated_scalar_family_idempotent);
-matrix_case!(regress_wiringgap_context_11_driver_reuse_deterministic);
-matrix_case!(regress_wiringgap_context_12_family_names_reflect_add_order);
-matrix_case!(regress_wiringgap_context_13_stage_micros_within_family_equal);
-matrix_case!(regress_wiringgap_context_14_pipeline_intact_after_noop_family);
-matrix_case!(regress_wiringgap_negative_01_double_add_same_family);
-matrix_case!(regress_wiringgap_negative_02_zero_id_catalog);
-matrix_case!(regress_wiringgap_negative_03_oversized_id_65535_max_rewrites);
-matrix_case!(regress_wiringgap_negative_04_id_242_unseeded_fallback);
-matrix_case!(regress_wiringgap_negative_05_empty_family_name);
-matrix_case!(regress_wiringgap_negative_06_stats_after_noop_run);
-matrix_case!(regress_wiringgap_negative_07_all_zero_counts_known_ids);
-matrix_case!(regress_wiringgap_negative_08_counts_shorter_by_one);
-matrix_case!(regress_wiringgap_negative_09_five_declared_one_wired);
-matrix_case!(regress_wiringgap_negative_10_duplicate_u16_max_ids);
-matrix_case!(regress_wiringgap_negative_11_mixed_known_unknown_ids);
-matrix_case!(regress_wiringgap_negative_12_empty_name_empty_counts);
-matrix_case!(regress_wiringgap_negative_13_add_family_mid_lifecycle);
-matrix_case!(regress_wiringgap_negative_14_pass_stats_unknown_ids_only);
-matrix_case!(regress_wiringgap_negative_15_unknown_ids_preserved);
-matrix_case!(regress_wiringgap_negative_16_two_hundred_fallback_stages);
-matrix_case!(regress_wiringgap_negative_17_zero_rewrites_mixed_ids);
-matrix_case!(regress_wiringgap_negative_18_special_chars_family_name);
-matrix_case!(regress_wiringgap_negative_19_double_add_max_rewrites_family);
-matrix_case!(regress_wiringgap_negative_20_interleaved_corrupt_known_ids);
+CEP_MATRIX_CASE!(regress_wiringgap_trigger_01_counts_len_drives_stage_count);
+CEP_MATRIX_CASE!(regress_wiringgap_boundary_01_seed_only_no_added_families);
+CEP_MATRIX_CASE!(regress_wiringgap_boundary_02_n_families_add_n_stages);
+CEP_MATRIX_CASE!(regress_wiringgap_boundary_03_empty_counts_family_zero_stages);
+CEP_MATRIX_CASE!(regress_wiringgap_boundary_04_unknown_ids_fallback_name);
+CEP_MATRIX_CASE!(regress_wiringgap_boundary_05_duplicate_ids_preserved);
+CEP_MATRIX_CASE!(regress_wiringgap_typesize_01_double_u32_max_totals_no_overflow);
+CEP_MATRIX_CASE!(regress_wiringgap_typesize_02_stage_name_id_rewrites_consistency);
+CEP_MATRIX_CASE!(regress_wiringgap_typesize_03_seeded_stages_equal_fresh_driver);
+CEP_MATRIX_CASE!(regress_wiringgap_typesize_04_report_totals_match_stage_sums);
+CEP_MATRIX_CASE!(regress_wiringgap_typesize_05_single_zero_count_stage);
+CEP_MATRIX_CASE!(regress_wiringgap_typesize_06_mixed_width_counts);
+CEP_MATRIX_CASE!(regress_wiringgap_typesize_07_scalar_aggregate_mapping);
+CEP_MATRIX_CASE!(regress_wiringgap_typesize_08_five_unknown_id_stages);
+CEP_MATRIX_CASE!(regress_wiringgap_typesize_09_pass_stats_ignores_non_scalar);
+CEP_MATRIX_CASE!(regress_wiringgap_typesize_10_empty_vs_zero_counts_contrast);
+CEP_MATRIX_CASE!(regress_wiringgap_context_01_add_order_determines_stage_order);
+CEP_MATRIX_CASE!(regress_wiringgap_context_02_fresh_graph_rerun_determinism);
+CEP_MATRIX_CASE!(regress_wiringgap_context_03_same_graph_rerun_mutates);
+CEP_MATRIX_CASE!(regress_wiringgap_context_04_removal_unsupported_append_only);
+CEP_MATRIX_CASE!(regress_wiringgap_context_05_interleaved_family_types);
+CEP_MATRIX_CASE!(regress_wiringgap_context_06_empty_graph_zero_rewrites);
+CEP_MATRIX_CASE!(regress_wiringgap_context_07_start_only_graph_zero_rewrites);
+CEP_MATRIX_CASE!(regress_wiringgap_context_08_minimal_graph_zero_rewrites);
+CEP_MATRIX_CASE!(regress_wiringgap_context_09_demo_pass_stats_folded_dead);
+CEP_MATRIX_CASE!(regress_wiringgap_context_10_repeated_scalar_family_idempotent);
+CEP_MATRIX_CASE!(regress_wiringgap_context_11_driver_reuse_deterministic);
+CEP_MATRIX_CASE!(regress_wiringgap_context_12_family_names_reflect_add_order);
+CEP_MATRIX_CASE!(regress_wiringgap_context_13_stage_micros_within_family_equal);
+CEP_MATRIX_CASE!(regress_wiringgap_context_14_pipeline_intact_after_noop_family);
+CEP_MATRIX_CASE!(regress_wiringgap_negative_01_double_add_same_family);
+CEP_MATRIX_CASE!(regress_wiringgap_negative_02_zero_id_catalog);
+CEP_MATRIX_CASE!(regress_wiringgap_negative_03_oversized_id_65535_max_rewrites);
+CEP_MATRIX_CASE!(regress_wiringgap_negative_04_id_242_unseeded_fallback);
+CEP_MATRIX_CASE!(regress_wiringgap_negative_05_empty_family_name);
+CEP_MATRIX_CASE!(regress_wiringgap_negative_06_stats_after_noop_run);
+CEP_MATRIX_CASE!(regress_wiringgap_negative_07_all_zero_counts_known_ids);
+CEP_MATRIX_CASE!(regress_wiringgap_negative_08_counts_shorter_by_one);
+CEP_MATRIX_CASE!(regress_wiringgap_negative_09_five_declared_one_wired);
+CEP_MATRIX_CASE!(regress_wiringgap_negative_10_duplicate_u16_max_ids);
+CEP_MATRIX_CASE!(regress_wiringgap_negative_11_mixed_known_unknown_ids);
+CEP_MATRIX_CASE!(regress_wiringgap_negative_12_empty_name_empty_counts);
+CEP_MATRIX_CASE!(regress_wiringgap_negative_13_add_family_mid_lifecycle);
+CEP_MATRIX_CASE!(regress_wiringgap_negative_14_pass_stats_unknown_ids_only);
+CEP_MATRIX_CASE!(regress_wiringgap_negative_15_unknown_ids_preserved);
+CEP_MATRIX_CASE!(regress_wiringgap_negative_16_two_hundred_fallback_stages);
+CEP_MATRIX_CASE!(regress_wiringgap_negative_17_zero_rewrites_mixed_ids);
+CEP_MATRIX_CASE!(regress_wiringgap_negative_18_special_chars_family_name);
+CEP_MATRIX_CASE!(regress_wiringgap_negative_19_double_add_max_rewrites_family);
+CEP_MATRIX_CASE!(regress_wiringgap_negative_20_interleaved_corrupt_known_ids);
