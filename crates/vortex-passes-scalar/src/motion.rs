@@ -51,8 +51,16 @@ pub struct MotionOutcome {
 //          the dominator tree; in both cases the graph is untouched. A
 //          loser whose need regions are not all dominated by the elected
 //          representative's home region (the dominator-tree LCA of the
-//          representative's need regions) is skipped, so arm-local
-//          representatives never break invariant 5 schedulability.
+//          representative's need regions) is skipped, unless a home raise
+//          restores schedulability: when the representative's whole
+//          operand closure floats (pure, phi-free, control-free), the
+//          merge is admitted with the raised home equal to the
+//          dominator-tree LCA of the union of both need regions — every
+//          closure node can then be scheduled at the LCA of its
+//          post-merge reads, which satisfies invariant 5's generalized
+//          dominance condition. Pinned or path-varying closures keep the
+//          strict gate, so arm-local representatives never break
+//          invariant 5 schedulability.
 // CEP:ASSUMES Equal expression keys denote equal values on every path.
 // CEP:COST O(|N|^2) worst case; one dominator computation and one
 //          RPO-membership set per run.
@@ -126,7 +134,8 @@ pub fn partial_code_motion(
         // is the dominator-tree LCA of its need regions; every region
         // where a loser's value is read becomes a read of the
         // representative after the merge, so a loser with any read
-        // region outside the home region is left untouched.
+        // region outside the home region is left untouched unless a
+        // home raise restores schedulability.
         let rep_reads = need.get(&rep).cloned().unwrap_or_default();
         let rep_home = crate::hoisting::dom_tree_lca(&dom, &rep_reads);
         for m in losers {
@@ -138,7 +147,24 @@ pub fn partial_code_motion(
                     .unwrap_or(true),
             };
             if !reads_dominated {
-                continue;
+                // Home raise: the raised home is the dominator-tree LCA
+                // of the union of both need regions. The raise is
+                // schedulable only when the representative's whole
+                // operand closure floats (pure, phi-free,
+                // control-free), because every closure node can then be
+                // re-scheduled at the LCA of its post-merge reads; a
+                // pinned closure cannot move, so the loser is skipped.
+                let mut coverage = rep_reads.clone();
+                if let Some(rs) = need.get(&m) {
+                    coverage.extend(rs.iter().copied());
+                }
+                let raise_ok = match crate::hoisting::dom_tree_lca(&dom, &coverage) {
+                    Some(_) => floats_freely(graph, rep),
+                    None => false,
+                };
+                if !raise_ok {
+                    continue;
+                }
             }
             out.moved += rewrite_inputs(graph, m, rep);
             if graph.consumers(m).is_empty() {
@@ -148,4 +174,34 @@ pub fn partial_code_motion(
         }
     }
     Ok(out)
+}
+
+/// Whether the transitive operand closure of `root` floats freely.
+// CEP:WHAT Answers the home-raise schedulability predicate.
+// CEP:WHY Raising the representative's home re-places its whole operand
+//          closure; invariant 5 admits the raise exactly when every
+//          closure node is pure, phi-free and control-free, so each node
+//          can be scheduled at the LCA of its post-merge reads.
+// CEP:STATUS complete
+// CEP:FAILURE False when any closure node carries a control edge, is not
+//          pure, or is a Phi; pinned or path-varying closures stay put.
+// CEP:ASSUMES The graph passes verification before the pass runs.
+// CEP:COST O(closure).
+// CEP:EVIDENCE cargo test -p vortex-passes-scalar
+fn floats_freely(graph: &Graph, root: NodeId) -> bool {
+    let mut visited: BTreeSet<NodeId> = BTreeSet::new();
+    let mut stack = vec![root];
+    while let Some(id) = stack.pop() {
+        if !visited.insert(id) {
+            continue;
+        }
+        let Some(n) = graph.node(id) else {
+            return false;
+        };
+        if !n.ctrl.is_empty() || n.op.class() != NodeClass::Pure || n.op == Op::Phi {
+            return false;
+        }
+        stack.extend(n.data.iter().copied());
+    }
+    true
 }

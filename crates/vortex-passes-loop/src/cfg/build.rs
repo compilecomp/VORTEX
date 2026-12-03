@@ -335,10 +335,13 @@ pub(super) fn diamond_parts(
     if t != f || graph.node(t).map(|n| n.op) != Some(Op::Region) {
         return None;
     }
-    let anchor = graph.node(if_id)?.ctrl.first().copied()?;
-    if !crate::cfgbase::is_philess(graph, t) && t != arms[0] {
-        return None;
-    }
+    // Guard: the If must hang off an anchor block; the binding itself is
+    // unused beyond that existence check.
+    let _anchor = graph.node(if_id)?.ctrl.first().copied()?;
+    // The merge may host Phis: linearize_diamond checks their agreement,
+    // and the select-family passes match over them by merge ctrl order
+    // (JIT-a148i: requiring a philess merge here can never hold, because
+    // the select phi names the merge, so the variants never fired).
     Some((arms[0], arms[1], t))
 }
 

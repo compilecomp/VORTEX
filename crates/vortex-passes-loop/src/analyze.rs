@@ -493,7 +493,6 @@ pub fn propagate_ranges(graph: &mut Graph) -> BTreeMap<NodeId, Range> {
         }
     }
     // Layer 2: branch-correlated facts fold dominated conditions.
-    let mut folded = 0usize;
     let ifs: Vec<NodeId> = graph
         .iter()
         .filter(|(_, n)| n.op == Op::If)
@@ -542,7 +541,6 @@ pub fn propagate_ranges(graph: &mut Graph) -> BTreeMap<NodeId, Range> {
                     };
                     if let Some(result) = decides(&arm_fact, &of) {
                         make_const(graph, oc, result as i64);
-                        folded += 1;
                     }
                 }
             }

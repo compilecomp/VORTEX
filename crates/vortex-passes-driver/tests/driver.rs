@@ -431,8 +431,13 @@ fn catalogue_status_map_matches_audit() {
         assert_eq!(status_of(id), Status::Implemented);
     }
     let counts = status_counts(&items);
-    assert_eq!(counts.get("implemented").copied().unwrap_or(0), 18);
-    assert!(counts.get("in-progress").copied().unwrap_or(0) >= 200);
+    assert_eq!(counts.get("implemented").copied().unwrap_or(0), 137);
+    assert_eq!(counts.get("partial").copied().unwrap_or(0), 85);
+    assert_eq!(counts.get("in-progress").copied().unwrap_or(0), 14);
+    assert_eq!(counts.get("model-delegated").copied().unwrap_or(0), 6);
+    // Every audited row names a real owning crate or module; no row is
+    // left with an "unassigned" owner after the wave audit.
+    assert!(items.iter().all(|it| it.owner != "unassigned"));
 }
 
 // ---------------------------------------------------------------------------

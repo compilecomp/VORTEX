@@ -110,7 +110,7 @@ fn fresh_run(families: usize, stages: usize) -> PipelineReport {
 // CEP:COST O(graph).
 // CEP:EVIDENCE cargo test -p vortex-regress
 fn counts_len_drives_stage_count() {
-    let mut d0 = Driver::new();
+    let d0 = Driver::new();
     let mut g0 = harness::demo_graph();
     assert_eq!(d0.run(&mut g0).stages.len(), 5);
     let mut d1 = Driver::new();

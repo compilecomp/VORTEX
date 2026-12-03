@@ -344,10 +344,14 @@ pub fn dead_code_elim(graph: &mut Graph, mode: DceMode) -> usize {
         let ids: Vec<NodeId> = graph.iter().map(|(id, _)| id).collect();
         for id in ids {
             let Some(n) = graph.node(id) else { continue };
-            if n.op.class() != NodeClass::Pure || is_husk(graph, id) {
-                continue;
-            }
-            if mode == DceMode::Local && n.op == Op::Phi {
+            // Candidates: pure nodes in both modes; the Partial mode
+            // additionally blanks unconsumed Phis (item 7's path-merge
+            // subset). Phi carries the Ctrl class, so the pure-class
+            // check alone would make the Partial mode dead code;
+            // StatePhis stay untouched (their chains are state surgery).
+            let eligible =
+                n.op.class() == NodeClass::Pure || (mode == DceMode::Partial && n.op == Op::Phi);
+            if !eligible || is_husk(graph, id) {
                 continue;
             }
             if !graph.consumers(id).is_empty() {

@@ -130,8 +130,6 @@ pub(super) fn mint_if(graph: &mut Graph, at: NodeId, cond: NodeId) -> (NodeId, N
 
 /// Upper bound on hoisted nodes per LICM run (partial-LICM pressure gate).
 pub const MAX_HOISTED_NODES: usize = 16;
-/// Upper bound on the fused body size (partial-fusion locality gate).
-pub const MAX_FUSE_NODES: usize = 32;
 
 /// Writer opcodes whose presence forbids memory reordering or body cloning.
 pub(super) fn is_writer(graph: &Graph, id: NodeId) -> bool {

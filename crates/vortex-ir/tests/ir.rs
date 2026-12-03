@@ -386,6 +386,184 @@ fn gvn_deduplicates() {
     verify(&b.graph).expect("graph stays valid after GVN");
 }
 
+/// GVN's dominance gate over diamonds: arm-local leaders stay put,
+/// fully-dominating leaders absorb their twins.
+// CEP:WHAT A same-key expression computed and read only on the left arm
+//          is not rerouted to merge consumers, while a leader whose home
+//          region (the dominator-tree LCA of its need regions) dominates
+//          every region where the duplicate is read is rerouted. Bug
+//          class: rerouting an arm-local leader makes the merge read a
+//          value computed on one arm only and breaks invariant 5
+//          schedulability.
+// CEP:WHY The reroute moves reads to the leader's definition point; the
+//          gate is the schedulability contract of item 25 over control.
+// CEP:STATUS complete
+// CEP:FAILURE A failing assertion aborts the test binary.
+// CEP:ASSUMES The diamond() helper is the shape template.
+// CEP:ID: IR-a08
+// CEP:COST O(nodes squared) from the dominator computation.
+// CEP:EVIDENCE cargo test -p vortex-ir
+#[test]
+fn gvn_dominance_gate_on_diamonds() {
+    // Negative control: the leader is read only on the left arm.
+    let mut b = Builder::new(1);
+    let start = b.start(vec![]);
+    let c1 = b.pure(Op::ConstInt(7), Type::Int64, vec![]);
+    let c2 = b.pure(Op::ConstInt(3), Type::Int64, vec![]);
+    let cond = b.pure(Op::IntCast, Type::Bool, vec![c1]);
+    let iff = b.insert(Node {
+        op: Op::If,
+        ty: Type::Ctrl,
+        data: vec![cond],
+        ctrl: vec![start],
+        state: vec![],
+        except: vec![],
+        effects: EffectSet::PURE,
+        fp: FpSet::STRICT,
+        footprint: 0,
+    });
+    let left = b.insert(Node {
+        op: Op::Region,
+        ty: Type::Ctrl,
+        data: vec![],
+        ctrl: vec![iff],
+        state: vec![],
+        except: vec![],
+        effects: EffectSet::PURE,
+        fp: FpSet::STRICT,
+        footprint: 0,
+    });
+    let right = b.insert(Node {
+        op: Op::Region,
+        ty: Type::Ctrl,
+        data: vec![],
+        ctrl: vec![iff],
+        state: vec![],
+        except: vec![],
+        effects: EffectSet::PURE,
+        fp: FpSet::STRICT,
+        footprint: 0,
+    });
+    let merge = b.insert(Node {
+        op: Op::Region,
+        ty: Type::Ctrl,
+        data: vec![],
+        ctrl: vec![left, right],
+        state: vec![],
+        except: vec![],
+        effects: EffectSet::PURE,
+        fp: FpSet::STRICT,
+        footprint: 0,
+    });
+    let arm_local = b.pure(Op::IAdd, Type::Int64, vec![c1, c2]);
+    let ret_left = b.insert(Node {
+        op: Op::Return,
+        ty: Type::Ctrl,
+        data: vec![arm_local],
+        ctrl: vec![left],
+        state: vec![],
+        except: vec![],
+        effects: EffectSet::PURE,
+        fp: FpSet::STRICT,
+        footprint: 0,
+    });
+    let twin = b.pure(Op::IAdd, Type::Int64, vec![c1, c2]);
+    let ret_merge = b.insert(Node {
+        op: Op::Return,
+        ty: Type::Ctrl,
+        data: vec![twin],
+        ctrl: vec![merge],
+        state: vec![],
+        except: vec![],
+        effects: EffectSet::PURE,
+        fp: FpSet::STRICT,
+        footprint: 0,
+    });
+    let _ = ret_left;
+    assert_eq!(
+        vortex_ir::gvn(&mut b.graph),
+        0,
+        "the arm-local leader is not rerouted"
+    );
+    assert_eq!(
+        b.graph.node(ret_merge).unwrap().data,
+        vec![twin],
+        "the merge consumer keeps its own occurrence"
+    );
+    // Positive control: the leader is read at the merge and dominates
+    // every read of its twin.
+    let mut b2 = Builder::new(1);
+    let start2 = b2.start(vec![]);
+    let v1 = b2.pure(Op::ConstInt(1), Type::Int64, vec![]);
+    let cond2 = b2.pure(Op::IntCast, Type::Bool, vec![v1]);
+    let iff2 = b2.insert(Node {
+        op: Op::If,
+        ty: Type::Ctrl,
+        data: vec![cond2],
+        ctrl: vec![start2],
+        state: vec![],
+        except: vec![],
+        effects: EffectSet::PURE,
+        fp: FpSet::STRICT,
+        footprint: 0,
+    });
+    let left2 = b2.insert(Node {
+        op: Op::Region,
+        ty: Type::Ctrl,
+        data: vec![],
+        ctrl: vec![iff2],
+        state: vec![],
+        except: vec![],
+        effects: EffectSet::PURE,
+        fp: FpSet::STRICT,
+        footprint: 0,
+    });
+    let right2 = b2.insert(Node {
+        op: Op::Region,
+        ty: Type::Ctrl,
+        data: vec![],
+        ctrl: vec![iff2],
+        state: vec![],
+        except: vec![],
+        effects: EffectSet::PURE,
+        fp: FpSet::STRICT,
+        footprint: 0,
+    });
+    let merge2 = b2.insert(Node {
+        op: Op::Region,
+        ty: Type::Ctrl,
+        data: vec![],
+        ctrl: vec![left2, right2],
+        state: vec![],
+        except: vec![],
+        effects: EffectSet::PURE,
+        fp: FpSet::STRICT,
+        footprint: 0,
+    });
+    let leader = b2.pure(Op::IAdd, Type::Int64, vec![v1, v1]);
+    let dup = b2.pure(Op::IAdd, Type::Int64, vec![v1, v1]);
+    let ret2 = b2.insert(Node {
+        op: Op::Return,
+        ty: Type::Ctrl,
+        data: vec![leader, dup],
+        ctrl: vec![merge2],
+        state: vec![],
+        except: vec![],
+        effects: EffectSet::PURE,
+        fp: FpSet::STRICT,
+        footprint: 0,
+    });
+    let _ = merge;
+    assert_eq!(
+        vortex_ir::gvn(&mut b2.graph),
+        1,
+        "the fully-dominating leader absorbs the twin"
+    );
+    let ret2_node = b2.graph.node(ret2).unwrap();
+    assert_eq!(ret2_node.data[0], ret2_node.data[1]);
+    verify(&b2.graph).expect("graph stays valid after GVN");
+}
+
 /// Deopt metadata: slot ordering, lookup, overwrite.
 // CEP:WHAT The slot map behaves as documented.
 // CEP:WHY State reconstruction correctness depends on exact slots.

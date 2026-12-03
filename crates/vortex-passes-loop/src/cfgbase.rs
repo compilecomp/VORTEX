@@ -386,7 +386,7 @@ pub fn natural_loops(cfg: &Cfg, doms: &Dominators) -> Vec<Loop> {
 // CEP:ASSUMES None.
 // CEP:COST O(E).
 // CEP:EVIDENCE cargo test -p vortex-passes-loop
-pub fn preheader_of(cfg: &Cfg, loop_: &Loop) -> Option<NodeId> {
+pub fn preheader_of(_cfg: &Cfg, loop_: &Loop) -> Option<NodeId> {
     if loop_.entries.len() != 1 {
         return None;
     }

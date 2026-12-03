@@ -347,20 +347,21 @@ fn synthetic_ids_route_to_own_family() {
         (229, 8),
         (242, 8),
     ];
+    for (id, idx) in boundaries {
+        assert_eq!(
+            harness::family_index_of(id),
+            idx,
+            "id {id} must route to family {idx}"
+        );
+    }
     let items: Vec<Item> = boundaries
         .iter()
         .map(|(id, _)| harness::synthetic_item(*id, Status::Pending))
         .collect();
     let fam = harness::family_counts(&items);
-    for (id, idx) in boundaries {
-        for (fi, (_, counts)) in fam.iter().enumerate() {
-            let got = counts.get(Status::Pending.tag()).copied().unwrap_or(0);
-            if fi == idx {
-                assert_eq!(got, 1, "id {id} must route to family {idx}");
-            } else {
-                assert_eq!(got, 0, "id {id} must not route to family {fi}");
-            }
-        }
+    for (fi, (_, counts)) in fam.iter().enumerate() {
+        let got = counts.get(Status::Pending.tag()).copied().unwrap_or(0);
+        assert_eq!(got, 2, "family {fi} owns exactly two boundary ids");
     }
     assert_eq!(
         fam.iter().map(|(_, c)| c.values().sum::<usize>()).sum::<usize>(),
