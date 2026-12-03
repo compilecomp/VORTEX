@@ -12,6 +12,14 @@
 // CEP:ASSUMES The built-in sum program verifies as written.
 // CEP:COST O(iterations) for the chosen trip count; O(code) per dump.
 // CEP:EVIDENCE cargo run -p vortex-bench --bin sum_diag
+//! Trip-count diagnostic for the sum-loop InvalidEncoding trap. Runs the
+//! sum program on T0 with the rewriter enabled, either for one explicit
+//! trip count N or, with no positional N, a fixed trip-count sweep
+//! (10 .. 1_000_000) that brackets the trap boundary. Reporting contract:
+//! each run prints `N=<n>: OK checksum=<v> (expected <n(n+1)/2>)` on
+//! success, or `N=<n>: TRAP <trap>` plus the original-vs-patched byte
+//! diff and decoded layout when `dump` is passed; the process never
+//! panics on a trap, the trap is the report.
 use vortex_t0::{Interp, Outcome};
 use vortex_ugb::{assemble, verify, Constant, Instr, Method, Program};
 

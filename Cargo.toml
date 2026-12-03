@@ -28,6 +28,7 @@ members = [
     "crates/vortex-babel",
     "crates/vortex-phoenix",
     "crates/vortex-bench",
+    "crates/vortex-regress",
 ]
 
 [workspace.package]

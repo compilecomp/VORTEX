@@ -6,10 +6,6 @@ edition = "2021"
 [dependencies]
 "vortex-ir" = { path = "../vortex-ir" }
 "vortex-opt" = { path = "../vortex-opt" }
-vortex-passes-scalar = { path = "../vortex-passes-scalar" }
-vortex-passes-loop = { path = "../vortex-passes-loop" }
-vortex-passes-ipc = { path = "../vortex-passes-ipc" }
-vortex-passes-memory = { path = "../vortex-passes-memory" }
 
 [lints]
 workspace = true

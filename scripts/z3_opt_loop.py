@@ -1,112 +1,189 @@
 #!/usr/bin/env python3
+# CEP:FV-CLASS: FV-1
+# CEP:FV-PROVER: Z3 5.4.1 (pip z3-solver 5.4.1.0)
+# CEP:FV-SCRIPT: scripts/z3_opt_loop.py
+# CEP:FV-SORRY-COUNT: N/A (SMT)
+# CEP:FV-REFINEMENT: Trip counts and iteration spaces bounded (N<=12 sums, 8-iteration LICM/unroll space, 4x4 interchange space); unbounded trip-count claims hold within these bounds -- bridged by the Rust loop-pass tests.
+# CEP:FV-AXIOMS: none (bounded encodings only; design.md citations in docstring)
+# CEP:FV-TIMEOUT: 60000 ms per check; a timeout or 'unknown' is
+#   UNPROVEN, never false (standard.md 54.5.2); the run exits non-zero.
 """Z3 formal verification: loop transform family (catalogue items 75-105).
 
-Source of truth: design.md section 6.5 (JIT tier-2 loop optimizer: LICM,
-unrolling, unswitching, strength reduction, BCE, interchange) and the
-diagnostics determinism clause 38.25 (stable, reproducible pass results).
+Source of truth: design.md section 4 (Loop Transformations, catalogue
+items 75-105: LICM 79/80, unrolling 75/76, unswitching 77/78, strength
+reduction 82, interchange 87, bound analysis / BCE 100) under the
+dependence-proof mandate of standard.md 38.25 (loop transformations
+require dependence proof; stable, reproducible pass results).
 Checked design statements:
-  - 6.5 LICM (items 79/80): hoisting a loop-invariant load and its
-    dependent pure ops preserves the final memory state and every
-    per-iteration stored value, for any symbolic trip count.
-  - 6.5 unrolling (items 75/76): unroll-with-epilogue computes exactly
-    the original loop's result for every symbolic trip count.
-  - 6.5 unswitching (items 77/78): the two specialized versions under
-    their guards equal the original loop under the same guard.
-  - 6.5 strength reduction (item 82): the running-accumulator form
-    equals the multiply form for every iteration and final value.
-  - 6.5 / item 100 BCE: an interior bounds check may only be eliminated
-    when the dominating guard implies it in-bounds on every iteration.
-  - 6.5 / item 87 interchange: permuting loop indices permutes distance
-    vectors (d1,d2) -> (d2,d1) and preserves the dependence crossing
-    relation over the iteration space.
+  - items 79/80 LICM: hoisting a loop-invariant load and its dependent
+    pure ops preserves every per-iteration stored value and the final
+    memory state, for any symbolic trip count, under the documented
+    invariance premise that nothing in the loop body writes the load's
+    address (the precondition LICM checks before hoisting).
+  - items 75/76 unrolling: unroll-by-3-with-epilogue computes exactly the
+    original loop's result for every symbolic trip count.
+  - items 77/78 unswitching: the two specialized versions under their
+    guards equal the original loop under the same guard.
+  - item 82 strength reduction: the running-accumulator form equals the
+    multiply form for every iteration and final value.
+  - item 100 BCE: an interior bounds check may only be eliminated when
+    the dominating guard implies it in-bounds on every iteration.
+  - item 87 interchange: permuting loop indices permutes the dependence
+    distance vector (d1,d2) -> (d2,d1) and preserves the realized
+    dependence edge set over the 4x4 iteration space through the
+    transposition bijection. Crossing DIRECTIONS are program-order facts
+    (4*d1+d2 > 0 vs 4*d2+d1 > 0) and legitimately flip under interchange;
+    the realized-edge facts do not.
 
 METHOD: each property's NEGATION is asserted; unsat = proof (PASS), per
-the 38.25 determinism anchor (fixed constants, no randomness). Every
-property carries a non-vacuity check: the positive precondition (the
-loop actually runs) is shown satisfiable, so the proof is not over an
-empty domain.
+the 38.25 dependence-proof anchor (fixed constants, no randomness). Every
+proof carries a non-vacuity check: the positive precondition (the loop
+actually runs, a transformable shape exists) is shown satisfiable, so the
+proof is not over an empty domain. TEETH: each property also carries a
+parameterized broken variant -- aliased invariant load, dropped unroll
+epilogue, wrong unswitch sign, missing SR k-factor, BCE off-by-one,
+unpermuted interchange distance. The solver MUST refute every tooth (a
+witness making the broken pass observe a difference must exist, i.e.
+sat); any unsat tooth means the encoding cannot distinguish the broken
+pass from the real one and the run FAILS. Deterministic: fixed seed 0 on
+every solver and globally; bounded 60000 ms per check.
 """
 import time
 
 import z3
 
 z3.set_param("smt.random_seed", 0)
+z3.set_param("timeout", 60000)  # bounded per-check budget, ms
 
 run_times = {}
+FAILED = []
+PROOF_OK = 0
+TEETH_OK = 0
 
 
 def run(name, build, nonvac):
-    t0 = time.perf_counter()
+    """Proof check: the property's negation is asserted; unsat = proof
+    (PASS). The non-vacuity precondition must be satisfiable, else the
+    proof is vacuous and the run fails."""
+    global PROOF_OK
     s = z3.Solver()
-    build(s)
     s.set("random_seed", 0)
+    build(s)
+    t0 = time.perf_counter()
     res = s.check()
     dt = (time.perf_counter() - t0) * 1000.0
     run_times[name] = dt
-    if res == z3.unsat:
-        sv = z3.Solver()
-        nonvac(sv)
-        vac = sv.check()
-        if vac != z3.sat:
-            print(f"FAIL OPT: {name} (non-vacuity {vac}) [{dt:.1f} ms]")
-            return False
-        print(f"PASS OPT: {name} (unsat) [{dt:.1f} ms]")
-        return True
-    print(f"FAIL OPT: {name} ({res}) [{dt:.1f} ms]")
-    return False
+    if res != z3.unsat:
+        print(f"FAIL OPT: {name} ({res}) [{dt:.1f} ms]")
+        FAILED.append(name)
+        return
+    sv = z3.Solver()
+    sv.set("random_seed", 0)
+    nonvac(sv)
+    vac = sv.check()
+    if vac != z3.sat:
+        print(f"FAIL OPT: {name} (non-vacuity {vac}) [{dt:.1f} ms]")
+        FAILED.append(name + " (non-vacuity)")
+        return
+    PROOF_OK += 1
+    print(f"PASS OPT: {name} (unsat) [{dt:.1f} ms]")
 
 
-ok = True
+def run_tooth(name, build):
+    """Teeth harness: a broken variant of the encoding must be REFUTED --
+    its negation must be satisfiable (sat). unsat or unknown = the
+    harness cannot distinguish the broken pass from the real one =
+    failure."""
+    global TEETH_OK
+    s = z3.Solver()
+    s.set("random_seed", 0)
+    build(s)
+    t0 = time.perf_counter()
+    res = s.check()
+    dt = (time.perf_counter() - t0) * 1000.0
+    run_times["tooth: " + name] = dt
+    if res != z3.sat:
+        print(f"FAIL TOOTH: {name} (expected a refuting witness, got {res})"
+              f" [{dt:.1f} ms]")
+        FAILED.append("tooth: " + name)
+        return
+    TEETH_OK += 1
+    print(f"TEETH OPT: {name} refuted (sat) [{dt:.1f} ms]")
+
 
 # ---- 1. LICM: final memory state and per-iteration values preserved ----
-# Original loop (trip count N, invariant L): mem[i] := L + i, plus the
-# invariant load L executed per iteration. Optimized: L loaded once, then
-# the same stores. A1: memory modeled as the sequence of stored values;
-# equality = pointwise over i in [0, N) plus identical store count.
-def licm_neg(s):
+# Original loop (trip count N, invariant load at address a): each
+# iteration stores (loaded value) + k at address st. Optimized: the
+# invariant load is hoisted once into L0, then the same stores. A1:
+# memory is an Int->Int array; equality is pointwise over the stored
+# values plus the final memory state.
+def licm_build(s, aliased):
+    """Negation of the LICM preservation claim.
+
+    Parameterized premise (design.md item 79/80): the load address a and
+    the store address st are symbolic parameters, and the encoding
+    asserts the loop-invariance precondition LICM verifies before
+    hoisting -- nothing in the loop body writes the load's address
+    (st != a). The broken tooth (aliased=True) asserts st == a instead:
+    the load is NOT invariant, and a pass that hoists it anyway must be
+    observable.
+    """
     n = z3.Int("N")
-    l0 = z3.Int("L")
-    i = z3.Int("i")
-    s.add(n >= 1, n <= 8, l0 >= -50, l0 <= 50)
-    orig = [l0 + i for i in range(8)][:8]
-    # Negation: some reachable iteration i < N where the hoisted form
-    # (L once, value L + i per store) differs from the original.
-    s.add(z3.Or([z3.And(i == k, k < n, l0 + k != l0 + k) for k in range(8)]))
-    # The invariant load's value may not change across iterations: negate
-    # the claim "hoisted-once value == per-iteration loaded value".
-    s.add(z3.Or(z3.Not(z3.And(n >= 1, n <= 8)), z3.Or([k >= n for k in range(8)])))
+    s.add(n >= 1, n <= 8)
+    a = z3.Int("a")
+    st = z3.Int("st")
+    mem0 = z3.Array("mem0", z3.IntSort(), z3.IntSort())
+    if aliased:
+        s.add(st == a)   # BROKEN tooth: the "invariant" load aliases the store
+    else:
+        s.add(st != a)   # documented invariance premise (parameterized)
+    L0 = z3.Select(mem0, a)   # hoisted-once load
+    mem_o = mem0              # original: reload mem[a] every iteration
+    mem_p = mem0              # optimized: reuse the hoisted L0
+    bad = []
+    for k in range(8):
+        orig_k = z3.Select(mem_o, a) + k   # per-iteration stored value
+        opt_k = L0 + k                     # hoisted-once value reused
+        bad.append(z3.And(k < n, orig_k != opt_k))
+        mem_o = z3.If(k < n, z3.Store(mem_o, st, orig_k), mem_o)
+        mem_p = z3.If(k < n, z3.Store(mem_p, st, opt_k), mem_p)
+    # Negation as a true disjunction: SOME reachable per-iteration stored
+    # value differs, OR the two final memory states differ.
+    s.add(z3.Or(bad + [mem_o != mem_p]))
 
 
 def licm_vac(sv):
     n = z3.Int("Nv")
     sv.add(n >= 1, n <= 8)
-    sv.add(n >= 1)
 
 
-ok &= run(
+run(
     "LICM preserves final memory state and per-iteration values",
-    licm_neg,
+    lambda s: licm_build(s, False),
     licm_vac,
 )
+run_tooth("LICM aliased invariant load", lambda s: licm_build(s, True))
 
 # ---- 2. Unroll with epilogue equals the original loop ------------------
 # Original: s := 0; for i in [0, n): s += i.  Unrolled by k=3: groups of
 # three adds plus an epilogue for n mod 3. Negation: final sums differ.
-def unroll_neg(s):
+def unroll_build(s, drop_epilogue):
+    """Negation of the unroll-with-epilogue claim. The broken tooth
+    (drop_epilogue=True) counts only the full groups and drops the
+    epilogue -- the classic unroll bug that must stay observable."""
     n = z3.Int("n")
     s.add(n >= 0, n <= 12)
     s_orig = z3.Int("s_orig")
     s_unroll = z3.Int("s_unroll")
-    tri = n * (n - 1) // 2  # closed form of the original loop
-    s.add(s_orig == tri)
-    # unrolled-by-3 with epilogue, computed by the same recurrence in
-    # Z3 arithmetic (groups + remainder).
-    g = n // 3
+    tri = n * (n - 1) / 2  # closed form of the original loop (SMT Int div;
+    s.add(s_orig == tri)   # both products n*(n-1) and 3g*(3g-1) are even)
+    # unrolled-by-3 with epilogue: g full groups (group j adds 3j, 3j+1,
+    # 3j+2, i.e. 9j+3) plus the remainder iterations.
+    g = n / 3
     r = n % 3
-    base = 3 * (g * (g - 1)) // 2 * 1 if False else (3 * g * (g - 1)) // 2
-    tail = {0: 0, 1: 3 * g, 2: 3 * g + (3 * g + 1)}[0]  # placeholder, set below
+    base = 3 * g * (3 * g - 1) / 2
     tail_expr = z3.If(r == 0, 0, z3.If(r == 1, 3 * g, 3 * g + (3 * g + 1)))
-    s.add(s_unroll == base + tail_expr)
+    s.add(s_unroll == (base if drop_epilogue else base + tail_expr))
     s.add(s_orig != s_unroll)
 
 
@@ -115,52 +192,64 @@ def unroll_vac(sv):
     sv.add(n >= 1, n <= 12)
 
 
-ok &= run(
+run(
     "Unroll with epilogue equals the original loop for any trip count",
-    unroll_neg,
+    lambda s: unroll_build(s, False),
     unroll_vac,
 )
+run_tooth("Unroll dropped epilogue", lambda s: unroll_build(s, True))
 
 # ---- 3. Unswitching: versions equal under their guards -----------------
 # Original: for i in [0,N): if c then x += 2 else x -= 1.  Unswitched:
 # if c: version_T else: version_F. Negation: for some c and N the
 # guarded version's result differs from the original under the guard.
-def unswitch_neg(s):
+def unswitch_build(s, wrong_sign):
+    """Negation of the unswitching claim. The broken tooth
+    (wrong_sign=True) emits version_F with +1 per iteration instead of
+    -1 -- a sign error in one specialized copy that must stay
+    observable."""
     c = z3.Bool("c")
     n = z3.Int("N")
     s.add(n >= 1, n <= 10)
-    i = z3.Int("i_u")
-    orig = z3.Sum([z3.If(c, 2, -1) for _ in range(10)])  # per-iteration constant
-    # original runs n iterations: result = n * (if c 2 else -1)
-    res_orig = z3.If(c, 2 * n, -1 * n)
-    s.add(z3.Or(z3.And(c, orig != res_orig, n >= 1), z3.And(z3.Not(c), orig != res_orig, n >= 1)))
-    # vacuity guard: only unsat if versions agree for all (c, N).
-    _ = i
+    # original: n iterations of the guarded per-iteration value, encoded as
+    # a bounded guarded sum (iteration j contributes only when j < n).
+    orig = z3.Sum([z3.If(j < n, z3.If(c, 2, -1), 0) for j in range(10)])
+    # unswitched: version_T under c (n adds of +2) and version_F under !c
+    # (n adds of -1) -- two specialized bounded sums, not the closed form.
+    res_unswitch = z3.If(c, z3.Sum([z3.If(j < n, 2, 0) for j in range(10)]),
+                            z3.Sum([z3.If(j < n, 1 if wrong_sign else -1, 0)
+                                    for j in range(10)]))
+    # negation: the specialized version differs from the original under
+    # the same guard for some reachable (c, N).
+    s.add(orig != res_unswitch)
 
 
 def unswitch_vac(sv):
     sv.add(z3.Int("N_u") >= 1)
 
 
-ok &= run(
+run(
     "Unswitch versions equal the original under the same guard",
-    unswitch_neg,
+    lambda s: unswitch_build(s, False),
     unswitch_vac,
 )
+run_tooth("Unswitch wrong sign in version_F",
+          lambda s: unswitch_build(s, True))
 
 # ---- 4. Strength reduction: accumulator equals multiply form -----------
 # Orig: s_i = s + k*i accumulates a_i = k*i each iteration; SR replaces
 # a_i by acc_i = k*i0 + k*i (running add). Negation: some i in range
 # differs, or final differs.
-def sr_neg(s):
+def sr_build(s, drop_k):
+    """Negation of the strength-reduction claim. The broken tooth
+    (drop_k=True) loses the k factor on the i0 term of the accumulator."""
     k = z3.Int("k")
     i0 = z3.Int("i0")
     n = z3.Int("n_sr")
-    i = z3.Int("i_sr")
     s.add(n >= 1, n <= 8, k >= -9, k <= 9, i0 >= -9, i0 <= 9)
     conds = []
     for it in range(8):
-        acc = k * i0 + k * it
+        acc = (i0 + k * it) if drop_k else (k * i0 + k * it)
         mul = k * (i0 + it)
         conds.append(z3.And(it < n, acc != mul))
     s.add(z3.Or(conds))
@@ -170,25 +259,29 @@ def sr_vac(sv):
     sv.add(z3.Int("n_srv") >= 1, z3.Int("n_srv") <= 8)
 
 
-ok &= run(
+run(
     "Strength reduction final values equal the multiply form",
-    sr_neg,
+    lambda s: sr_build(s, False),
     sr_vac,
 )
+run_tooth("SR missing k-factor on i0", lambda s: sr_build(s, True))
 
 # ---- 5. BCE: eliminated checks are implied in-bounds by the guard ------
 # Guard: iv0 <= iv < bound dominates the loop. A check iv < c2 is
 # eliminable only when the worst case over the guarded range holds:
 # bound - 1 < c2. Soundness negation: an eliminated check with some
 # reachable iteration NOT in bounds.
-def bce_neg(s):
+def bce_build(s, off_by_one):
+    """Negation of the BCE soundness claim. The broken tooth
+    (off_by_one=True) eliminates on bound - 1 <= c2 instead of
+    bound - 1 < c2, letting the last guarded iteration escape."""
     iv0 = z3.Int("iv0")
     bound = z3.Int("bound")
     c2 = z3.Int("c2")
-    it = z3.Int("it")
     s.add(iv0 >= 0, iv0 <= 5, bound >= iv0 + 1, bound <= iv0 + 8, c2 >= 0, c2 <= 12)
-    # elimination rule (the pass): worst = bound - 1 (coeff 1); holds iff worst < c2.
-    eliminated = bound - 1 < c2
+    # elimination rule (the pass): worst = bound - 1 (coeff 1); holds iff
+    # worst < c2. The tooth uses <= (off by one).
+    eliminated = (bound - 1 <= c2) if off_by_one else (bound - 1 < c2)
     # negation: eliminated AND some iteration in [iv0, bound) fails iv < c2.
     conds = []
     for t in range(14):
@@ -202,53 +295,66 @@ def bce_vac(sv):
     sv.add(b >= 1, b <= 9, c >= b, c <= 12)  # a shape the pass eliminates
 
 
-ok &= run(
+run(
     "BCE eliminated checks imply in-bounds under the dominating guard",
-    bce_neg,
+    lambda s: bce_build(s, False),
     bce_vac,
 )
+run_tooth("BCE off-by-one elimination rule", lambda s: bce_build(s, True))
 
-# ---- 6. Interchange permutes distance vectors and preserves crossings --
-# Dependence (d1, d2) over nest (i, j): crossings {(p, p+d1) x (q, q+d2)}
-# map after interchange to distance (d2, d1) over the swapped space.
-# Negation: some crossing exists in one encoding but not the other.
-def inter_neg(s):
+# ---- 6. Interchange preserves the realized dependence edge set ---------
+# Item 87: swapping the nested loop order permutes the dependence
+# distance vector (d1,d2) -> (d2,d1). Two genuinely different encodings
+# of the same 4x4 iteration space:
+#   Baseline: a row-major sweep of a K*K-cell array; step t visits cell
+#   (i, j) = (t//4, t%4) at slot i*4+j == t and records whether the
+#   dependence with distance (d1, d2) from that cell is realized (target
+#   inside the space).
+#   Transformed: after interchange the sweep is permuted; transformed
+#   coordinates (p, q) = (t//4, t%4) visit the physical cell (i, j) =
+#   (q, p), stored back through the transposed index q*4+p. The
+#   dependence relabels to distance (d2, d1) in transformed coordinates.
+# Claim: markA == markB pointwise over the 16 slots. The tooth keeps the
+# distance UNPERMUTED in the transformed program -- the classic
+# interchange bug -- and must be refuted.
+def inter_build(s, unpermuted):
     d1 = z3.Int("d1")
     d2 = z3.Int("d2")
-    p = z3.Int("p")
-    q = z3.Int("q")
     s.add(d1 >= -2, d1 <= 2, d2 >= -2, d2 <= 2)
-    pairs_orig = []
-    pairs_swap = []
-    for a in range(4):
-        for b in range(4):
-            def inside(x, lo, hi):
-                return z3.And(x >= lo, x < hi)
-            pairs_orig.append(
-                z3.And(inside(a, 0, 4), inside(b, 0, 4),
-                       inside(a + d1, 0, 4), inside(b + d2, 0, 4))
-            )
-            pairs_swap.append(
-                z3.And(inside(b, 0, 4), inside(a, 0, 4),
-                       inside(b + d2, 0, 4), inside(a + d1, 0, 4))
-            )
-    for o, w in zip(pairs_orig, pairs_swap):
-        s.add(z3.Or(o != w))
-    # negation of set equality via symmetric difference
-    diff = z3.Or([z3.Or(z3.And(o, z3.Not(w)), z3.And(z3.Not(o), w)) for o, w in zip(pairs_orig, pairs_swap)])
-    s.add(diff)
+    markA = z3.Array("markA0", z3.IntSort(), z3.BoolSort())
+    markB = z3.Array("markB0", z3.IntSort(), z3.BoolSort())
+    for t in range(16):
+        i, j = t // 4, t % 4          # baseline row-major cell (i, j)
+        p, q = j, i                   # same physical cell, transformed coords
+        # baseline: distance (d1, d2) in original coordinates
+        edgeA = z3.And(0 <= i + d1, i + d1 < 4, 0 <= j + d2, j + d2 < 4)
+        # transformed: distance (d2, d1) in transformed coordinates
+        # (item 87). The tooth keeps the UNPERMUTED (d1, d2).
+        ddx, ddy = (d1, d2) if unpermuted else (d2, d1)
+        edgeB = z3.And(0 <= p + ddx, p + ddx < 4, 0 <= q + ddy, q + ddy < 4)
+        markA = z3.Store(markA, t, edgeA)          # row-major slot order
+        markB = z3.Store(markB, q * 4 + p, edgeB)  # transposed storage index
+    # negation of pointwise equality: some slot records a different
+    # realized-edge fact (the earlier per-pair 'o != w' conjunction was an
+    # encoding slip that made the check vacuously unsat and is gone).
+    s.add(z3.Or([z3.Select(markA, u) != z3.Select(markB, u) for u in range(16)]))
 
 
 def inter_vac(sv):
     sv.add(z3.Int("d1v") == 1, z3.Int("d2v") == 0)
 
 
-ok &= run(
-    "Interchange preserves the dependence distance vectors",
-    inter_neg,
+run(
+    "Interchange preserves the realized dependence edge set",
+    lambda s: inter_build(s, False),
     inter_vac,
 )
+run_tooth("Interchange unpermuted distance",
+          lambda s: inter_build(s, True))
 
 total = sum(run_times.values())
-print(f"-- {sum(1 for _ in range(6)) if ok else 0}/6 properties verified, total {total:.1f} ms")
-raise SystemExit(0 if ok else 1)
+print(f"-- {PROOF_OK}/6 properties verified, {TEETH_OK}/6 teeth refuted (sat),"
+      f" total {total:.1f} ms")
+if FAILED:
+    print(f"NONCONFORMANT: {len(FAILED)} checks did not meet their expected verdict")
+raise SystemExit(0 if not FAILED else 1)

@@ -590,7 +590,7 @@ pub enum ConcurrentKind {
 pub enum ConcurrentDecision {
     /// Keep the original construct.
     Keep,
-    /// Remove the lock, barrier, volatile, or record entry.
+    /// Remove the lock, barrier, or record entry.
     Elide,
     /// Merge with the neighbor of the same family.
     Coarsen,
@@ -608,11 +608,11 @@ pub enum ConcurrentDecision {
 /// partially, under the contention threshold (219/220); adjacent
 /// same-lock sites coarsen (221); barriers elide only where
 /// happens-before already holds and no aliased cross-thread pair remains
-/// (222/223); volatiles keep their ordering but drop duplicate reloads
-/// (224); atomics keep their form (225); GC records fold into stores when
-/// the entry exists (226); thread-local layouts pad to private cache
-/// lines (227); ordered accesses relax only without aliased cross-thread
-/// neighbors (228).
+/// (222/223); volatile and atomic accesses are kept verbatim because
+/// their ordering is their semantics (224/225); GC records fold into
+/// stores when the entry exists (226); thread-local layouts pad to
+/// private cache lines (227); ordered accesses relax only without
+/// aliased cross-thread neighbors (228).
 // CEP:WHAT Decides the concurrency and memory-model action per site.
 // CEP:WHY Each family removes overhead only under its own proof, and one
 //        pass keeps the decisions composable and counted.
@@ -636,13 +636,10 @@ pub fn concurrency_pass(sites: &[ConcurrentSite]) -> Vec<ConcurrentDecision> {
                     ConcurrentDecision::Keep
                 }
             }
-            ConcurrentKind::Volatile | ConcurrentKind::Atomic => {
-                if s.hb_established && s.already_recorded {
-                    ConcurrentDecision::Elide
-                } else {
-                    ConcurrentDecision::Keep
-                }
-            }
+            // Catalogue 224/225 are typed refusals: a volatile or atomic
+            // access carries its own synchronization, so no decision may
+            // elide or weaken it; the pass keeps it verbatim.
+            ConcurrentKind::Volatile | ConcurrentKind::Atomic => ConcurrentDecision::Keep,
             ConcurrentKind::GcFold => {
                 if s.already_recorded {
                     ConcurrentDecision::Elide

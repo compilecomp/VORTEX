@@ -18,7 +18,7 @@
 
 use crate::eval::const_of;
 use crate::surgery::{ensure_const_int, is_husk};
-use vortex_ir::{Graph, NodeClass, NodeId, Op};
+use vortex_ir::{Graph, NodeClass, NodeId, Op, Type};
 
 /// Strategy switches for strength reduction.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -264,14 +264,18 @@ pub fn bitwise_identity(graph: &mut Graph) -> usize {
 /// Catalogue item 18: instruction combining.
 // CEP:WHAT Merges two-node chains into one node: x+x into x<<1,
 //          (x<<k)+x into x*(2^k+1), x+(-y) into x-y, x-(-y) into x+y,
-//          and ~(0-x) into x-1.
+//          and ~(0-x) into x-1. The last rule is the two's-complement
+//          identity (0-x)^-1 == ~(0-x) == x-1, proven exhaustively over
+//          all u8 values by scripts/truth_table_neg_xor.py; the earlier
+//          x-0 rewrite was a miscompile (regression JIT-a148d).
 // CEP:WHY Fewer nodes shorten every later phase.
 // CEP:STATUS complete
 // CEP:FAILURE Skips when operand shapes do not match exactly.
-// CEP:ASSUMES The merged opcode accepts the surviving operands' types.
+// CEP:ASSUMES The merged opcode accepts the surviving operands' types;
+//          wrapping two's-complement integer semantics.
 // CEP:COST O(|N|).
 // CEP:ID: JIT-a293
-// CEP:EVIDENCE cargo test -p vortex-passes-scalar
+// CEP:EVIDENCE cargo test -p vortex-passes-scalar; scripts/truth_table_neg_xor.py
 pub fn combine_pairs(graph: &mut Graph) -> usize {
     let mut applied = 0usize;
     let ids: Vec<NodeId> = graph.iter().map(|(id, _)| id).collect();
@@ -281,6 +285,8 @@ pub fn combine_pairs(graph: &mut Graph) -> usize {
             Set(Op, Vec<NodeId>),
             /// x+x style: multiply-shift with a new constant.
             MulShift(NodeId, i64),
+            /// ~(0-x)^-1: subtract one from the surviving operand.
+            SubOne(NodeId),
         }
         let neg_of = |g: &Graph, x: NodeId| -> Option<NodeId> {
             let n = g.node(x)?;
@@ -312,7 +318,10 @@ pub fn combine_pairs(graph: &mut Graph) -> usize {
                     Some((z, x))
                         if const_of(graph, z) == Some(0) && const_of(graph, b) == Some(-1) =>
                     {
-                        Some(Dec::Set(Op::ISub, vec![x, z]))
+                        // outer = (0 - x) ^ -1 == ~(0 - x) == x - 1 under
+                        // two's complement; the previous x - 0 rewrite
+                        // returned x unchanged (JIT-a148d).
+                        Some(Dec::SubOne(x))
                     }
                     _ => None,
                 }
@@ -331,6 +340,15 @@ pub fn combine_pairs(graph: &mut Graph) -> usize {
                 };
                 let c = ensure_const_int(graph, ty, m);
                 if commit(graph, id, Plan::Set(Op::IShl, vec![x, c])) {
+                    applied += 1;
+                }
+            }
+            Some(Dec::SubOne(x)) => {
+                let Some(ty) = graph.node(id).map(|n| n.ty.clone()) else {
+                    continue;
+                };
+                let c = ensure_const_int(graph, ty, 1);
+                if commit(graph, id, Plan::Set(Op::ISub, vec![x, c])) {
                     applied += 1;
                 }
             }
@@ -362,13 +380,54 @@ fn shift_add(graph: &Graph, a: NodeId, b: NodeId) -> Option<(NodeId, i64)> {
     Some((b, (1i64 << k) + 1))
 }
 
+/// The bit width of an integer type.
+// CEP:WHAT Reports the width of Int/UInt scalars.
+// CEP:WHY The cast-chain gate needs widths to refuse narrowing chains.
+// CEP:STATUS complete
+// CEP:FAILURE None for non-integer types (Bool, floats, aggregates).
+// CEP:ASSUMES The Type lattice widths of the IR (8/16/32/64).
+// CEP:COST O(1).
+// CEP:EVIDENCE cargo test -p vortex-passes-scalar
+fn int_width(ty: &Type) -> Option<u32> {
+    match ty {
+        Type::Int8 | Type::UInt8 => Some(8),
+        Type::Int16 | Type::UInt16 => Some(16),
+        Type::Int32 | Type::UInt32 => Some(32),
+        Type::Int64 | Type::UInt64 => Some(64),
+        _ => None,
+    }
+}
+
+/// The signedness of an integer type.
+// CEP:WHAT Reports signedness of Int/UInt scalars.
+// CEP:WHY Mixed-sign cast chains change values and must stay refused.
+// CEP:STATUS complete
+// CEP:FAILURE None for non-integer types.
+// CEP:ASSUMES None.
+// CEP:COST O(1).
+// CEP:EVIDENCE cargo test -p vortex-passes-scalar
+fn signedness(ty: &Type) -> Option<bool> {
+    match ty {
+        Type::Int8 | Type::Int16 | Type::Int32 | Type::Int64 => Some(true),
+        Type::UInt8 | Type::UInt16 | Type::UInt32 | Type::UInt64 => Some(false),
+        _ => None,
+    }
+}
+
 /// Catalogue item 23: sign/zero-extension elimination.
 // CEP:WHAT Removes IntCast nodes whose target equals the operand type
-//          and collapses cast chains whose inner target already matches.
+//          and collapses cast(cast(x,M),T) chains to x, but only when
+//          the inner target M is at least as wide as T and carries the
+//          same signedness (no information is lost on either hop).
+//          Narrowing chains (i64->i8->i64), mixed-sign chains, and any
+//          float or aggregate involvement are refused (regression
+//          JIT-a148e: the previous collapse fired on the original type
+//          alone and dropped the inner truncation).
 // CEP:WHY Redundant widening and narrowing waste every backend step.
 // CEP:STATUS complete
-// CEP:FAILURE Cross-signedness collapses are skipped.
-// CEP:ASSUMES Type equality implies identical width and signedness.
+// CEP:FAILURE Cross-signedness and narrowing collapses are skipped.
+// CEP:ASSUMES Type equality implies identical width and signedness;
+//          IntCast truncates or extends under two's-complement rules.
 // CEP:COST O(|N|).
 // CEP:EVIDENCE cargo test -p vortex-passes-scalar
 pub fn eliminate_ext_casts(graph: &mut Graph) -> usize {
@@ -384,7 +443,17 @@ pub fn eliminate_ext_casts(graph: &mut Graph) -> usize {
         }
         if inn.op == Op::IntCast && inn.data.len() == 1 {
             let orig = inn.data[0];
-            if g.node(orig).is_some_and(|o| o.ty == target) {
+            let same_origin = g.node(orig).is_some_and(|o| o.ty == target);
+            let widening = match (
+                int_width(&inn.ty),
+                int_width(&target),
+                signedness(&inn.ty),
+                signedness(&target),
+            ) {
+                (Some(m), Some(t), Some(sm), Some(st)) => m >= t && sm == st,
+                _ => false,
+            };
+            if same_origin && widening {
                 return Some(Plan::Id(orig));
             }
         }

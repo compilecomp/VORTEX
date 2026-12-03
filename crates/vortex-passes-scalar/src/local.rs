@@ -194,7 +194,8 @@ fn resolve_const(graph: &Graph, d: NodeId) -> Option<NodeId> {
 // CEP:WHAT Rewrites data inputs that denote a known constant so they
 //          reference the constant node directly; Full iterates to a
 //          bound and resolves Identity and identical-Phi chains, Partial
-//          pushes only direct constants into binary operands.
+//          pushes direct constants and constants sitting behind exactly
+//          one Identity hop into binary operands.
 // CEP:WHY Item 3 is the cost-driven subset: it propagates exactly where
 //          the rewrite enables further folding.
 // CEP:STATUS complete
@@ -224,6 +225,19 @@ pub fn constant_propagate(graph: &mut Graph, mode: PropMode) -> usize {
                     if is_bin {
                         match graph.node(*d).map(|n| n.op) {
                             Some(Op::ConstInt(_)) | Some(Op::ConstFloat(_)) => Some(*d),
+                            // The cost-driven subset also resolves a
+                            // constant sitting behind exactly one
+                            // Identity hop: the rewrite exposes the
+                            // operand for folding without paying a full
+                            // chain walk.
+                            Some(Op::Identity) => graph
+                                .node(*d)
+                                .and_then(|n| n.data.first().copied())
+                                .filter(|src| {
+                                    graph.node(*src).is_some_and(|sn| {
+                                        matches!(sn.op, Op::ConstInt(_) | Op::ConstFloat(_))
+                                    })
+                                }),
                             _ => None,
                         }
                     } else {

@@ -990,3 +990,116 @@ fn unroll_errors_without_an_induction_variable() {
     let err = unroll(&mut l.b.graph, l.header, 2).unwrap_err();
     assert_eq!(err, LoopError::NoInductionVariable);
 }
+
+// ---- Range fold / BCE Eq regressions (JIT-a148b, JIT-a148c) ----------
+
+// CEP:WHAT Exercises: the layer-1 range fold decides Eq on the same
+//        singleton (fold to 1) and disjoint ranges (fold to 0). Bug
+//        class: swapped decision pair folded Eq to the wrong constant.
+// CEP:WHY Every owned catalogue item needs observable end-to-end
+//        evidence; this assertion is part of that evidence.
+// CEP:STATUS complete
+// CEP:FAILURE A failing assertion aborts the test binary.
+// CEP:ASSUMES Builder inputs satisfy the verifier invariants.
+// CEP:COST O(10 builder/graph steps).
+// CEP:ID: JIT-a148c
+// CEP:EVIDENCE cargo test -p vortex-passes-loop
+#[test]
+fn range_fold_decides_eq_on_same_singleton_and_disjoint_ranges() {
+    let mut b = Builder::new(1);
+    let s = b.start(vec![]);
+    let five = pure(&mut b, Op::ConstInt(5), Type::Int64, vec![]);
+    let five2 = pure(&mut b, Op::ConstInt(5), Type::Int64, vec![]);
+    let three = pure(&mut b, Op::ConstInt(3), Type::Int64, vec![]);
+    let eight = pure(&mut b, Op::ConstInt(8), Type::Int64, vec![]);
+    let nine = pure(&mut b, Op::ConstInt(9), Type::Int64, vec![]);
+    let eq_diff = pure(&mut b, Op::Eq, Type::Bool, vec![five, three]);
+    let eq_same = pure(&mut b, Op::Eq, Type::Bool, vec![five, five2]);
+    let lt = pure(&mut b, Op::Lt, Type::Bool, vec![eight, nine]);
+    let ret = b.insert(Node {
+        op: Op::Return,
+        ty: Type::Ctrl,
+        data: vec![eq_diff, eq_same, lt],
+        ctrl: vec![s],
+        state: vec![],
+        except: vec![],
+        effects: EffectSet::PURE,
+        fp: FpSet::STRICT,
+        footprint: 0,
+    });
+    let _ = ret;
+    let mut g = b.graph;
+    let ranges = vortex_passes_loop::analyze::propagate_ranges(&mut g);
+    assert!(!ranges.is_empty(), "the range map is produced");
+    assert_eq!(
+        g.node(eq_diff).unwrap().op,
+        Op::ConstInt(0),
+        "disjoint singletons fold Eq to 0 (was folded to 1)"
+    );
+    assert_eq!(
+        g.node(eq_same).unwrap().op,
+        Op::ConstInt(1),
+        "the same singleton folds Eq to 1 (was folded to 0)"
+    );
+    assert_eq!(
+        g.node(lt).unwrap().op,
+        Op::ConstInt(1),
+        "Lt keeps its disjoint-hull fold"
+    );
+}
+
+// CEP:WHAT Exercises: bce prunes the never-taken arm of an Eq check
+//        between different constants. Bug class: the swapped Eq pair
+//        pruned the taken path (the false arm survived the fix).
+// CEP:WHY Every owned catalogue item needs observable end-to-end
+//        evidence; this assertion is part of that evidence.
+// CEP:STATUS complete
+// CEP:FAILURE A failing assertion aborts the test binary.
+// CEP:ASSUMES Builder inputs satisfy the verifier invariants.
+// CEP:COST O(8 builder/graph steps).
+// CEP:ID: JIT-a148b
+// CEP:EVIDENCE cargo test -p vortex-passes-loop
+#[test]
+fn bce_eq_prunes_the_never_taken_arm() {
+    let mut l = counted(4, 0);
+    let five = pure(&mut l.b, Op::ConstInt(5), Type::Int64, vec![]);
+    let three = pure(&mut l.b, Op::ConstInt(3), Type::Int64, vec![]);
+    let check = pure(&mut l.b, Op::Eq, Type::Bool, vec![five, three]);
+    let (_body, _iff2, _pt, _pf, farm) = l.interior(l.iff, check);
+    let rep = bce(&mut l.b.graph, l.header).expect("bce");
+    assert_eq!(rep.eliminated, 1);
+    // Eq(5, 3) is always false, so the true arm (the latch side) dies
+    // and the false arm stays on the executed path.
+    assert_ne!(
+        l.b.graph.node(farm).unwrap().ctrl,
+        vec![farm],
+        "the taken false arm survives"
+    );
+}
+
+// CEP:WHAT Exercises: bce prunes the false arm of an Eq check between
+//        equal constants (same singleton). Bug class: the swapped pair
+//        pruned the true arm instead.
+// CEP:WHY Every owned catalogue item needs observable end-to-end
+//        evidence; this assertion is part of that evidence.
+// CEP:STATUS complete
+// CEP:FAILURE A failing assertion aborts the test binary.
+// CEP:ASSUMES Builder inputs satisfy the verifier invariants.
+// CEP:COST O(8 builder/graph steps).
+// CEP:ID: JIT-a148b
+// CEP:EVIDENCE cargo test -p vortex-passes-loop
+#[test]
+fn bce_eq_same_singleton_prunes_the_false_arm() {
+    let mut l = counted(4, 0);
+    let five = pure(&mut l.b, Op::ConstInt(5), Type::Int64, vec![]);
+    let five2 = pure(&mut l.b, Op::ConstInt(5), Type::Int64, vec![]);
+    let check = pure(&mut l.b, Op::Eq, Type::Bool, vec![five, five2]);
+    let (_body, _iff2, _pt, _pf, farm) = l.interior(l.iff, check);
+    let rep = bce(&mut l.b.graph, l.header).expect("bce");
+    assert_eq!(rep.eliminated, 1);
+    assert_eq!(
+        l.b.graph.node(farm).unwrap().ctrl,
+        vec![farm],
+        "the never-taken false arm is retired"
+    );
+}

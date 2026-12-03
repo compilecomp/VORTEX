@@ -706,7 +706,8 @@ fn jit_ic_states_and_speculation() {
     assert_eq!(method_handle_plan(2, 2, true), HandleKind::DirectCall);
 }
 
-// CEP:WHAT Exercises: jit traces slp and parallelism.
+// CEP:WHAT Exercises: jit traces slp parallelism and the corrected
+//        equal-stride Diophantine distance of the dependence test.
 // CEP:WHY Every owned catalogue item needs observable end-to-end
 //        evidence; this assertion is part of that evidence.
 // CEP:STATUS complete
@@ -731,7 +732,12 @@ fn jit_traces_slp_and_parallelism() {
         dependence_direction(16, 0, 8, 8),
         Some((1, Direction::Flow))
     );
-    assert_eq!(dependence_direction(8, 0, 8, 16), None);
+    // Equal strides s = 8 divide the offset difference 0 - 16: the
+    // Diophantine distance is (0 - 16) / 8 = -2, sink before source.
+    assert_eq!(
+        dependence_direction(8, 0, 8, 16),
+        Some((-2, Direction::Anti))
+    );
     let leg = loop_vectorization_legality(&[], true, 64, 8);
     assert_eq!(leg, VecLegality::Vectorize(8));
     let leg2 = loop_vectorization_legality(&[(1, Direction::Flow)], true, 64, 8);
@@ -793,4 +799,221 @@ fn hidden_classes_and_modref_contexts() {
     }]
         .mods
         .contains(&LocId(1)));
+}
+
+// CEP:WHAT Exercises: equal-stride Diophantine dependence distances.
+// CEP:WHY Every owned catalogue item needs observable end-to-end
+//        evidence; this assertion is part of that evidence.
+// CEP:STATUS complete
+// CEP:FAILURE A failing assertion aborts the test binary.
+// CEP:ASSUMES Affine accesses share one induction variable.
+// CEP:COST O(1).
+// CEP:ID: JIT-a293
+// CEP:EVIDENCE cargo test -p vortex-passes-memory
+#[test]
+fn dependence_direction_equal_stride_diophantine() {
+    // s = 8 divides the offset difference 0 - 16: d = -2, sink first.
+    assert_eq!(
+        dependence_direction(8, 0, 8, 16),
+        Some((-2, Direction::Anti))
+    );
+    assert_eq!(
+        dependence_direction(8, 16, 8, 0),
+        Some((2, Direction::Flow))
+    );
+    // s = 8 does not divide 4: no integer distance exists.
+    assert_eq!(dependence_direction(8, 0, 8, 4), None);
+    // Negative stride: s = -4 divides (8 - 0), d = -2.
+    assert_eq!(
+        dependence_direction(-4, 8, -4, 0),
+        Some((-2, Direction::Anti))
+    );
+    // Zero strides: loop-invariant addresses collide only when equal.
+    assert_eq!(dependence_direction(0, 5, 0, 5), Some((0, Direction::Equal)));
+    assert_eq!(dependence_direction(0, 5, 0, 7), None);
+}
+
+// CEP:WHAT Exercises: per-context Mod/Ref summaries are stored and
+//        transitive through call sites.
+// CEP:WHY Every owned catalogue item needs observable end-to-end
+//        evidence; this assertion is part of that evidence.
+// CEP:STATUS complete
+// CEP:FAILURE A failing assertion aborts the test binary.
+// CEP:ASSUMES Formals are numbered from FORMAL_BASE upward.
+// CEP:COST O(3 call-graph nodes).
+// CEP:ID: JIT-a294
+// CEP:EVIDENCE cargo test -p vortex-passes-memory
+#[test]
+fn modref_context_summaries_are_stored_and_transitive() {
+    let leaf = CgNode {
+        formals: vec![LocId(FORMAL_BASE)],
+        direct_mod: [LocId(FORMAL_BASE)].into(),
+        direct_ref: [].into(),
+        calls: vec![],
+    };
+    // mid has no direct effects: its summary is purely transitive, so a
+    // downgraded (direct-only) fallback would leave it empty.
+    let mid = CgNode {
+        formals: vec![LocId(FORMAL_BASE)],
+        direct_mod: [].into(),
+        direct_ref: [].into(),
+        calls: vec![CallSite {
+            callee: 0,
+            actuals: vec![LocId(FORMAL_BASE)],
+            results: vec![],
+        }],
+    };
+    let caller = CgNode {
+        formals: vec![],
+        direct_mod: [].into(),
+        direct_ref: [].into(),
+        calls: vec![CallSite {
+            callee: 1,
+            actuals: vec![LocId(9)],
+            results: vec![],
+        }],
+    };
+    let all = context_sensitive_summaries(&[leaf, mid, caller]);
+    let ctx = ContextKey {
+        callee: 1,
+        actuals: vec![9],
+    };
+    assert!(all.contains_key(&ctx), "per-context key must be stored");
+    assert!(
+        all[&ctx].mods.contains(&LocId(FORMAL_BASE)),
+        "context entry holds the full fixpoint value"
+    );
+    let caller_key = ContextKey {
+        callee: 2,
+        actuals: vec![],
+    };
+    assert!(
+        all[&caller_key].mods.contains(&LocId(9)),
+        "transitive mod reaches the caller through the context entry"
+    );
+}
+
+// CEP:WHAT Exercises: Incl re-fires inside the fixpoint after loads.
+// CEP:WHY Every owned catalogue item needs observable end-to-end
+//        evidence; this assertion is part of that evidence.
+// CEP:STATUS complete
+// CEP:FAILURE A failing assertion aborts the test binary.
+// CEP:ASSUMES Programs are type-safe constraint programs.
+// CEP:COST O(4 constraints x ANDERSEN_ROUNDS).
+// CEP:ID: JIT-a295
+// CEP:EVIDENCE cargo test -p vortex-passes-memory
+#[test]
+fn andersen_inclusion_reaches_fixpoint_after_loads() {
+    let mut p = PointsToProgram::new();
+    // pt(1) = {10} and pt(10) = {11}: the load reads 11 through 1.
+    p.push(Constraint::Base {
+        var: LocId(1),
+        target: LocId(10),
+    });
+    p.push(Constraint::Base {
+        var: LocId(10),
+        target: LocId(11),
+    });
+    // The load grows pt(2) inside the fixpoint rounds.
+    p.push(Constraint::Load {
+        lhs: LocId(2),
+        base: LocId(1),
+        offset: None,
+    });
+    // The copy must re-fire after the load to reach the fixpoint.
+    p.push(Constraint::Incl {
+        src: LocId(2),
+        dst: LocId(3),
+    });
+    let f = solve_andersen(&p);
+    assert!(f
+        .pt
+        .get(&(LocId(2), None))
+        .is_some_and(|s| s.contains(&(LocId(11), None))));
+    assert!(andersen_may_alias(
+        &f,
+        (LocId(3), None),
+        (LocId(11), None)
+    ));
+    assert!(!f.truncated);
+}
+
+// CEP:WHAT Exercises: store-blocker-load forwarding refusals.
+// CEP:WHY Every owned catalogue item needs observable end-to-end
+//        evidence; this assertion is part of that evidence.
+// CEP:STATUS complete
+// CEP:FAILURE A failing assertion aborts the test binary.
+// CEP:ASSUMES Builder inputs satisfy the verifier invariants.
+// CEP:COST O(7 builder/graph steps).
+// CEP:EVIDENCE cargo test -p vortex-passes-memory
+fn store_blocker_load(blocker: Op) -> (Builder, NodeId, NodeId) {
+    let mut b = Builder::new(1);
+    b.start(vec![]);
+    let addr = b.pure(Op::ConstInt(4096), Type::Int64, vec![]);
+    let val = b.pure(Op::ConstInt(7), Type::Int64, vec![]);
+    let _st = b.effectful(Op::Store, Type::Tuple(vec![]), vec![addr, val], &[0], 1 << 0);
+    let _blk = b.effectful(blocker, Type::Tuple(vec![]), vec![], &[0], 1 << 0);
+    let ld = b.effectful(Op::Load, Type::Int64, vec![addr], &[0], 1 << 0);
+    (b, addr, ld)
+}
+
+// CEP:WHAT Exercises: forwarding never crosses call or collector ops.
+// CEP:WHY Every owned catalogue item needs observable end-to-end
+//        evidence; this assertion is part of that evidence.
+// CEP:STATUS complete
+// CEP:FAILURE A failing assertion aborts the test binary.
+// CEP:ASSUMES Builder inputs satisfy the verifier invariants.
+// CEP:COST O(9 builder/graph steps).
+// CEP:ID: JIT-a296
+// CEP:EVIDENCE cargo test -p vortex-passes-memory
+#[test]
+fn forwarding_never_crosses_call_or_collector_ops() {
+    // Op::Invoke is the call form of this IR; Allocate and Safepoint are
+    // the collector-side ops whose state effects block forwarding.
+    let blockers = [Op::Invoke, Op::Allocate, Op::Safepoint];
+    for blocker in blockers {
+        let (mut b, _addr, ld) = store_blocker_load(blocker);
+        let esc = escape_facts_for_graph(&b.graph);
+        let facts = assign_graph(&b.graph, Level::L2, &esc);
+        let promoted = store_to_load_forwarding(&mut b.graph, &facts);
+        assert_eq!(promoted, 0, "{blocker:?} must block forwarding");
+        let ln = b.graph.node(ld).expect("load node");
+        assert_eq!(ln.op, Op::Load, "{blocker:?} keeps the load a load");
+    }
+}
+
+// CEP:WHAT Exercises: volatile and atomic accesses are kept verbatim.
+// CEP:WHY Every owned catalogue item needs observable end-to-end
+//        evidence; this assertion is part of that evidence.
+// CEP:STATUS complete
+// CEP:FAILURE A failing assertion aborts the test binary.
+// CEP:ASSUMES Site facts over-approximate the runtime truth.
+// CEP:COST O(2 sites).
+// CEP:ID: JIT-a297
+// CEP:EVIDENCE cargo test -p vortex-passes-memory
+#[test]
+fn concurrency_keeps_volatile_and_atomic_accesses() {
+    // Both sites carry the exact facts the pre-fix arm used to elide on
+    // (hb established and already recorded): the pass must still keep them.
+    let sites = [
+        ConcurrentSite {
+            kind: ConcurrentKind::Volatile,
+            thread_local: false,
+            contention: 0.0,
+            hb_established: true,
+            aliased_cross_thread: false,
+            already_recorded: true,
+        },
+        ConcurrentSite {
+            kind: ConcurrentKind::Atomic,
+            thread_local: false,
+            contention: 0.9,
+            hb_established: true,
+            aliased_cross_thread: true,
+            already_recorded: true,
+        },
+    ];
+    let d = concurrency_pass(&sites);
+    assert_eq!(d[0], ConcurrentDecision::Keep);
+    assert_eq!(d[1], ConcurrentDecision::Keep);
 }

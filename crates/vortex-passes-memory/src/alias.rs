@@ -123,11 +123,9 @@ pub struct PtFacts {
     pub truncated: bool,
 }
 
-/// Union-find over term nodes with the classic two-field cascade: value
-/// nodes carry the term of one location, points-to nodes the term of its
-/// dereference, double-deref nodes close the depth. Unifying two terms
-/// merges their matching fields, which is Steensgaard's structural
-/// unification in flat form.
+/// Union-find over term nodes with the two-field cascade: value nodes,
+/// points-to nodes, and terminal double-deref nodes. Unifying two terms
+/// merges their matching fields (Steensgaard unification in flat form).
 #[derive(Debug, Clone)]
 struct Uf {
     parent: Vec<usize>,
@@ -251,10 +249,9 @@ pub fn solve_steensgaard(program: &PointsToProgram) -> PtFacts {
 }
 
 /// Whether two locations may alias under the equality-based facts. The
-/// class key of a location is its dereference term, so two pointer
-/// accesses through `a` and `b` alias exactly when the unifier tied their
-/// target terms together; value-term equality implies deref equality
-/// through the field cascade, so this single comparison is complete.
+/// class key is the dereference term, so two accesses alias exactly when
+/// the unifier tied their target terms together; value-term equality
+/// implies deref equality through the cascade, so one comparison suffices.
 // CEP:WHAT Answers the MayAlias query between two locations.
 // CEP:WHY Consumers must only trust over-approximate alias answers.
 // CEP:STATUS complete
@@ -290,13 +287,13 @@ fn max_loc(program: &PointsToProgram) -> u32 {
 }
 
 /// Catalogue item 171 (L2) and 173 (field sensitivity): the inclusion-based
-/// solver over offset-indexed cells, run to a fixed point within the
-/// bounded-round budget (design 6.4). Round-budget exhaustion freezes the
-/// result: remaining constraint effects only widen sets, which the
-/// truncated flag records.
+/// solver over offset-indexed cells. Base constraints seed the sets once;
+/// every fixpoint round re-fires Incl, Load, and Store until a round adds
+/// no new edge, so copies track sets grown in earlier rounds (design 6.4).
+/// Budget exhaustion freezes the result; the truncated flag records it.
 // CEP:WHAT Solves the constraint system with bounded-round Andersen.
 // CEP:WHY L2 needs field-sensitive inclusion facts within the class-2
-//        budget; bounded rounds make the cost deterministic (design 6.4).
+//        budget; re-firing Incl every round lets copies follow grown sets.
 // CEP:STATUS complete
 // CEP:FAILURE Cannot fail; exhaustion sets truncated and facts widen.
 // CEP:ASSUMES Locations mentioned by constraints are numbered densely.
@@ -304,28 +301,23 @@ fn max_loc(program: &PointsToProgram) -> u32 {
 // CEP:ID: JIT-a201
 // CEP:EVIDENCE cargo test -p vortex-passes-memory
 pub fn solve_andersen(program: &PointsToProgram) -> PtFacts {
-    let _n = max_loc(program) as usize + 1;
     let mut pt: BTreeMap<Cell, BTreeSet<Cell>> = BTreeMap::new();
-    // Seeds: Base and Incl over base cells fire once up front.
+    // Seed phase: Base constraints fire once, before any propagation.
     for c in program.constraints() {
-        match *c {
-            Constraint::Base { var, target } => {
-                pt.entry((var, None)).or_default().insert((target, None));
-            }
-            Constraint::Incl { src, dst } => {
-                let s = pt.get(&(src, None)).cloned().unwrap_or_default();
-                let d = pt.entry((dst, None)).or_default();
-                d.extend(s);
-            }
-            // Unhandled location kinds carry no points-to edges.
-            _ => {} // no-op: kind has no points-to edges
+        if let Constraint::Base { var, target } = *c {
+            pt.entry((var, None)).or_default().insert((target, None));
         }
     }
     let mut truncated = false;
-    for _round in 0..ANDERSEN_ROUNDS {
+    let mut round = 0;
+    while round < ANDERSEN_ROUNDS {
+        round += 1;
         let mut changed = false;
         for c in program.constraints() {
             match *c {
+                // Incl re-fires every round: copies track sets that Load
+                // and Store grew in this or an earlier round.
+                Constraint::Incl { src, dst } => changed |= apply_incl(&mut pt, src, dst),
                 Constraint::Load { lhs, base, offset } => {
                     let bases: Vec<Cell> = pt
                         .get(&(base, None))
@@ -352,15 +344,14 @@ pub fn solve_andersen(program: &PointsToProgram) -> PtFacts {
                         changed |= dst.len() != before;
                     }
                 }
-                // Load/other constraints carry no points-to transfer here.
-                _ => {} // no-op: constraint class adds no edges
+                Constraint::Base { .. } => {} // no-op: seed-only, fired above
             }
         }
-        if !changed {
-            break;
-        }
-        if _round + 1 == ANDERSEN_ROUNDS {
-            truncated = true;
+        if changed {
+            // No budget left after growth: freeze mid-propagation.
+            truncated = round == ANDERSEN_ROUNDS;
+        } else {
+            break; // a full round added no edge: converged
         }
     }
     PtFacts {
@@ -370,11 +361,20 @@ pub fn solve_andersen(program: &PointsToProgram) -> PtFacts {
     }
 }
 
+/// Fires one Incl constraint at the base cells: `pt(dst)` must contain
+/// `pt(src)`. Returns whether the destination set grew.
+fn apply_incl(pt: &mut BTreeMap<Cell, BTreeSet<Cell>>, src: LocId, dst: LocId) -> bool {
+    let s = pt.get(&(src, None)).cloned().unwrap_or_default();
+    let d = pt.entry((dst, None)).or_default();
+    let before = d.len();
+    d.extend(s);
+    d.len() != before
+}
+
 /// Whether one points-to cell may reach another: same location follows
-/// the field rule (distinct known offsets of one object are distinct
-/// cells, unknown offset overlaps everything), different locations
-/// compare their reachability sets for a compatible shared cell
-/// (catalogue item 173 field sensitivity).
+/// the field rule (distinct known offsets are distinct cells, unknown
+/// offset overlaps everything); different locations compare their reach
+/// sets for a compatible shared cell (catalogue item 173 field sensitivity).
 // CEP:WHAT Answers the MayAlias query between two cells.
 // CEP:WHY Downstream passes reorder memory only on sound no-alias facts.
 // CEP:STATUS complete
@@ -468,9 +468,7 @@ pub fn flow_sensitive(base: &PtFacts, ops: &[FlowOp]) -> FlowFacts {
                 let bases = flow_pts(&env, base, (b, None));
                 let rhs_set = flow_pts(&env, base, (rhs, None));
                 // A definite store over a singleton base is a strong
-                // update; every other shape (including a definite store
-                // over an ambiguous base) weakly extends all targets.
-                // The iterator match keeps the extraction panic-free.
+                // update; every other shape weakly extends all targets.
                 if definite && bases.len() == 1 {
                     if let Some(&single) = bases.iter().next() {
                         let (l, boff) = single;
@@ -671,15 +669,57 @@ fn formal_to_actual(l: LocId, actuals: &[LocId]) -> Option<LocId> {
     None
 }
 
+/// Collects every key summaries are stored under: the context-free key of
+/// each function plus the calling-context key of each call site (design
+/// 6.7 depth-1 call strings).
+fn context_keys(nodes: &[CgNode]) -> BTreeSet<ContextKey> {
+    let mut keys = BTreeSet::new();
+    for (fi, f) in nodes.iter().enumerate() {
+        keys.insert(ContextKey { callee: fi as u32, actuals: Vec::new() });
+        for site in &f.calls {
+            keys.insert(ContextKey {
+                callee: site.callee,
+                actuals: site.actuals.iter().map(|l| l.0).collect(),
+            });
+        }
+    }
+    keys
+}
+
+/// Upper bound on the distinct locations any one summary can hold: every
+/// location mentioned by formals, direct effects, or call-site bindings.
+/// The iteration budget multiplies it by the context count because each
+/// budget step performs at most one monotone one-element growth.
+fn location_bound(nodes: &[CgNode]) -> usize {
+    let mut locs: BTreeSet<u32> = BTreeSet::new();
+    for f in nodes {
+        for l in f.formals.iter() {
+            locs.insert(l.0);
+        }
+        for l in f.direct_mod.iter().chain(f.direct_ref.iter()) {
+            locs.insert(l.0);
+        }
+        for site in &f.calls {
+            for l in site.actuals.iter().chain(site.results.iter()) {
+                locs.insert(l.0);
+            }
+        }
+    }
+    locs.len()
+}
+
 /// Catalogue items 173 and 174: context-sensitive Mod/Ref summaries. The
 /// call graph is processed to a fixed point in the given node order;
-/// recursion terminates because effects only grow over bounded location
-/// sets. Summaries are memoized per context key at depth 1.
+/// effects only grow over bounded location sets. Every summary is stored
+/// under the context-free key AND under every calling-context key
+/// collected from call sites, so a depth-1 lookup always reads the full
+/// fixpoint value, never a downgraded one.
 // CEP:WHAT Computes per-function, per-context Mod/Ref summaries.
 // CEP:WHY Barrier elimination and safepoint maps consume Mod; CAMT and the
 //        vectorizer consume Ref (design 6.7 consumers).
 // CEP:STATUS complete
-// CEP:FAILURE Cannot fail; the fixed point is monotone over finite sets.
+// CEP:FAILURE Cannot fail; the fixed point is monotone over finite sets
+//        and the iteration budget bounds the rounds.
 // CEP:ASSUMES Formal locations are numbered 1_000_000 and above so the
 //        projection distinguishes them from caller locals.
 // CEP:COST O(V * (E + n) * |sets|) over the bounded fixed point.
@@ -687,12 +727,13 @@ fn formal_to_actual(l: LocId, actuals: &[LocId]) -> Option<LocId> {
 // CEP:EVIDENCE cargo test -p vortex-passes-memory
 pub fn context_sensitive_summaries(nodes: &[CgNode]) -> BTreeMap<ContextKey, ModRefSummary> {
     let mut summaries: BTreeMap<ContextKey, ModRefSummary> = BTreeMap::new();
+    let keys = context_keys(nodes);
+    let mut guard = keys.len().saturating_mul(location_bound(nodes)) + 1;
     let key_of = |callee: u32, actuals: &[LocId]| ContextKey {
         callee,
         actuals: actuals.iter().map(|l| l.0).collect(),
     };
     let mut changed = true;
-    let mut guard = nodes.len().saturating_mul(nodes.len()) + 1;
     while changed && guard > 0 {
         changed = false;
         guard -= 1;
@@ -709,12 +750,15 @@ pub fn context_sensitive_summaries(nodes: &[CgNode]) -> BTreeMap<ContextKey, Mod
                     .unwrap_or_else(|| bottom_of(nodes, site.callee));
                 project(&callee_sum, site, &mut sum);
             }
-            let key = key_of(fi as u32, &[]);
-            let entry = summaries.entry(key).or_default();
-            if !sum.mods.is_subset(&entry.mods) || !sum.refs.is_subset(&entry.refs) {
-                entry.mods.extend(sum.mods);
-                entry.refs.extend(sum.refs);
-                changed = true;
+            // Store under the context-free key and every calling-context
+            // key of this callee: contexts read the full fixpoint value.
+            for key in keys.iter().filter(|k| k.callee == fi as u32) {
+                let entry = summaries.entry(key.clone()).or_default();
+                if !sum.mods.is_subset(&entry.mods) || !sum.refs.is_subset(&entry.refs) {
+                    entry.mods.extend(sum.mods.iter().copied());
+                    entry.refs.extend(sum.refs.iter().copied());
+                    changed = true;
+                }
             }
         }
     }

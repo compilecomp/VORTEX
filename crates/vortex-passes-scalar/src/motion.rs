@@ -48,9 +48,14 @@ pub struct MotionOutcome {
 // CEP:STATUS complete
 // CEP:FAILURE Returns MissingStart for graphs without Start and
 //          UnsupportedShape when a candidate's need regions are not all on
-//          the dominator tree; in both cases the graph is untouched.
+//          the dominator tree; in both cases the graph is untouched. A
+//          loser whose need regions are not all dominated by the elected
+//          representative's home region (the dominator-tree LCA of the
+//          representative's need regions) is skipped, so arm-local
+//          representatives never break invariant 5 schedulability.
 // CEP:ASSUMES Equal expression keys denote equal values on every path.
-// CEP:COST O(|N|^2) worst case; one dominator computation per run.
+// CEP:COST O(|N|^2) worst case; one dominator computation and one
+//          RPO-membership set per run.
 // CEP:EVIDENCE cargo test -p vortex-passes-scalar
 // CEP:ID: JIT-a266
 pub fn partial_code_motion(
@@ -62,6 +67,11 @@ pub fn partial_code_motion(
     }
     let need = analysis::need_fixpoint(graph);
     let dom = Dominators::compute(graph);
+    // Membership index over the dominator RPO: `order` is a traversal
+    // order, not sorted by id, so binary search misses members (Law 3:
+    // the on-tree check must be a real set test, not an ordered-slice
+    // search over an unsorted sequence).
+    let on_tree: BTreeSet<NodeId> = dom.order.iter().copied().collect();
     let mut seen: HashMap<NodeId, bool> = HashMap::new();
     let mut groups: HashMap<String, Vec<NodeId>> = HashMap::new();
     for (id, n) in graph.iter() {
@@ -85,9 +95,9 @@ pub fn partial_code_motion(
             let regions = need.get(m).cloned().unwrap_or_default();
             let mut cost = 0usize;
             for r in &regions {
-                match dom.order.binary_search(r) {
-                    Ok(_) => cost += dom.depth(*r),
-                    Err(_) => {
+                match on_tree.contains(r) {
+                    true => cost += dom.depth(*r),
+                    false => {
                         return Err(PassError::UnsupportedShape {
                             pass: "partial_code_motion",
                             detail: "need region is off the dominator tree",
@@ -112,7 +122,24 @@ pub fn partial_code_motion(
     }
     let mut out = MotionOutcome::default();
     for (rep, losers) in plans {
+        // Dominance gate (invariant 5): the representative's home region
+        // is the dominator-tree LCA of its need regions; every region
+        // where a loser's value is read becomes a read of the
+        // representative after the merge, so a loser with any read
+        // region outside the home region is left untouched.
+        let rep_reads = need.get(&rep).cloned().unwrap_or_default();
+        let rep_home = crate::hoisting::dom_tree_lca(&dom, &rep_reads);
         for m in losers {
+            let reads_dominated = match &rep_home {
+                None => false,
+                Some(home) => need
+                    .get(&m)
+                    .map(|rs| rs.iter().all(|r| dom.dominates(*home, *r)))
+                    .unwrap_or(true),
+            };
+            if !reads_dominated {
+                continue;
+            }
             out.moved += rewrite_inputs(graph, m, rep);
             if graph.consumers(m).is_empty() {
                 blank(graph, m);

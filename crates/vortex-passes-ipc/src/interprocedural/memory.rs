@@ -305,7 +305,9 @@ pub fn scalar_replacement(graph: &mut Graph, allocs: &BTreeSet<NodeId>) -> SraSt
             continue;
         };
         let bits = n.footprint;
-        if bits == 0 || (bits & (bits - 1)) != 0 || bits.leading_zeros() != 63 {
+        // Exactly one footprint bit: the power-of-two test is
+        // class-generic, and trailing_zeros reads the region class.
+        if bits == 0 || (bits & (bits - 1)) != 0 {
             continue;
         }
         let r = bits.trailing_zeros();

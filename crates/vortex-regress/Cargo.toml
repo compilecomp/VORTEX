@@ -1,0 +1,26 @@
+# CEP:FILE crates/vortex-regress/Cargo.toml
+# CEP:WHAT Package manifest for the regression-matrix crate: two 50-test
+#        matrices (catalogue ledger drift, pipeline family wiring) plus
+#        the shared quota harness.
+# CEP:WHY 61.3 demands exactly 50 regression tests per confirmed bug and
+#        61.4 caps the happy path; the matrices live in their own
+#        test-only crate so the workspace build carries no runtime cost.
+# CEP:CLASS CEP-2 (Test Harness)
+# CEP:STATUS complete
+# CEP:FAILURE Manifest errors surface at build time.
+# CEP:ASSUMES Workspace package metadata (version 0.1.0) and lints come
+#        from the root manifest; only vortex-passes-driver and vortex-ir
+#        are on the dependency surface.
+# CEP:COST None (test-only crate).
+# CEP:EVIDENCE cargo test -p vortex-regress
+[package]
+name = "vortex-regress"
+version.workspace = true
+edition = "2021"
+
+[lints]
+workspace = true
+
+[dependencies]
+vortex-ir = { path = "../vortex-ir" }
+vortex-passes-driver = { path = "../vortex-passes-driver" }

@@ -411,6 +411,9 @@ dependencies = [
  "vortex-nv1",
  "vortex-opt",
  "vortex-passes-driver",
+ "vortex-passes-loop",
+ "vortex-passes-memory",
+ "vortex-passes-scalar",
  "vortex-phoenix",
  "vortex-runtime",
  "vortex-t0",
@@ -470,10 +473,6 @@ version = "0.1.0"
 dependencies = [
  "vortex-ir",
  "vortex-opt",
- "vortex-passes-ipc",
- "vortex-passes-loop",
- "vortex-passes-memory",
- "vortex-passes-scalar",
 ]
 
 [[package]]
@@ -512,6 +511,14 @@ dependencies = [
  "vortex-ir",
  "vortex-tier",
  "vortex-ugb",
+]
+
+[[package]]
+name = "vortex-regress"
+version = "0.1.0"
+dependencies = [
+ "vortex-ir",
+ "vortex-passes-driver",
 ]
 
 [[package]]

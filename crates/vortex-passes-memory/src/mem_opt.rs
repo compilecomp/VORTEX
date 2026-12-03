@@ -140,8 +140,9 @@ fn redirect(graph: &mut Graph, user: NodeId, slot: vortex_ir::EdgeSlot, old: Nod
 /// Catalogue items 179 and 180 (store-to-load forwarding promotion):
 /// promotes a Load into a register-to-register move of the value of the
 /// nearest dominating same-region Store when the address expressions are
-/// the same node, the stored type matches the load type, and no other
-/// write to the region sits between them on the region's state chain.
+/// the same node, the stored type matches the load type, and no
+/// intervening write, call (`Op::Invoke`), allocation, or collector
+/// safepoint sits between them on the region's state chain.
 /// The load's state consumers are spliced onto the store so the chain
 /// stays connected; returns the number of promoted loads.
 // CEP:WHAT Rewrites forwarded loads into Identity moves.
@@ -202,10 +203,12 @@ fn prev_region_map(graph: &Graph) -> BTreeMap<(u32, usize), NodeId> {
 }
 
 /// Walks the chain backward from the load to the nearest same-region
-/// store, requiring the same address expression and no intervening write.
+/// store, requiring the same address expression and no intervening write,
+/// call, allocation, or safepoint.
 // CEP:WHAT Finds the forwarding source of a load along the prev chain.
 // CEP:WHY Store-to-load forwarding is only sound when the address
-//        expression matches and no other write intervenes.
+//        expression matches and no intervening write, call (Op::Invoke),
+//        allocation, or safepoint breaks the chain.
 // CEP:STATUS complete
 // CEP:FAILURE None when the shape does not match; the caller keeps the
 //        load.
@@ -228,9 +231,16 @@ fn forward_source(
                 let same = n.data.first() == Some(&addr);
                 return same.then_some((cur, addr, value));
             }
-            Op::Store | Op::AtomicStore | Op::AtomicRmw | Op::CompareExchange | Op::Invoke => {
-                return None;
-            }
+            // A write, the call form (this IR has no Op::Call), an
+            // allocation, or a safepoint between the store and the load
+            // can change the loaded value, so forwarding refuses.
+            Op::Store
+            | Op::AtomicStore
+            | Op::AtomicRmw
+            | Op::CompareExchange
+            | Op::Invoke
+            | Op::Allocate
+            | Op::Safepoint => return None,
             _ => {
                 cur = prev.get(&(region, cur.0)).copied()?;
             }

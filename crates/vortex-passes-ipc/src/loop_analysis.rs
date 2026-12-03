@@ -227,12 +227,12 @@ pub fn dependence_distances(accesses: &[AffineAccess], bound: Option<i64>) -> Ve
 }
 
 /// The Diophantine core of the dependence test: dispatches on equal or
-/// opposite strides, returning `Some(Some(d))` for a uniform distance,
+/// distinct strides, returning `Some(Some(d))` for a uniform distance,
 /// `Some(None)` for non-uniform solutions, and None when no solution
 /// exists in range.
 // CEP:WHAT Dispatches the dependence equation to the stride cases.
-// CEP:WHY Equal, opposite, and general strides have different solution
-//        shapes; each case stays small enough to audit.
+// CEP:WHY Equal and distinct strides have different solution shapes;
+//        each case stays small enough to audit.
 // CEP:STATUS complete
 // CEP:FAILURE Cannot fail.
 // CEP:ASSUMES Integer element arithmetic; checked ops reject overflow
@@ -247,13 +247,15 @@ fn solve_distance(s1: i64, o1: i64, s2: i64, o2: i64, bound: Option<i64>) -> Opt
 }
 
 /// Solves `s1*i + o1 == s2*j + o2` for `s1 == s2`: the solutions form
-/// `j - i == d` for a single `d` (or none, or all-j when s1 == 0).
+/// `j - i == d` for a single `d`, or no solution when `s1 == 0` with a
+/// non-zero delta or when the delta is not divisible by the stride.
 // CEP:WHAT Solves the equal-stride dependence equation.
 // CEP:WHY Equal strides give one uniform distance, the vectorization
 //        and interchange gate.
 // CEP:STATUS complete
 // CEP:FAILURE Cannot fail.
-// CEP:ASSUMES Checked subtraction; bound filters i and j.
+// CEP:ASSUMES Checked subtraction, remainder, division, and negation;
+//        bound filters i and j.
 // CEP:COST O(1).
 // CEP:EVIDENCE cargo test -p vortex-passes-ipc
 fn same_stride_distance(s1: i64, o1: i64, o2: i64, bound: Option<i64>) -> Option<Option<i64>> {
@@ -262,11 +264,16 @@ fn same_stride_distance(s1: i64, o1: i64, o2: i64, bound: Option<i64>) -> Option
     if delta == 0 {
         return Some(Some(0));
     }
-    if s1 == 0 || delta % s1 != 0 {
-        return if s1 == 0 { None } else { Some(None) };
+    if s1 == 0 {
+        return None;
     }
-    let d = delta / s1;
-    let i = if d >= 0 { 0 } else { -d };
+    if delta.checked_rem(s1)? != 0 {
+        // s*(i - j) == delta with a non-divisible delta has no integer
+        // solution: no dependence, not a non-uniform one.
+        return None;
+    }
+    let d = delta.checked_div(s1)?;
+    let i = if d >= 0 { 0 } else { d.checked_neg()? };
     let j = i.checked_add(d)?;
     if in_range(i, j) {
         Some(Some(d))
@@ -275,17 +282,24 @@ fn same_stride_distance(s1: i64, o1: i64, o2: i64, bound: Option<i64>) -> Option
     }
 }
 
-/// Solves the distinct-stride dependence equation: opposite strides
-/// factor to the opposite-stride case, otherwise a fixed `j` solves the
-/// equation and the distance is non-uniform.
-// CEP:WHAT Solves the distinct-stride dependence equation.
-// CEP:WHY Distinct strides fix one side of the equation; the distance
-//        is uniform only when strides cancel.
+/// Solves the distinct-stride dependence equation `s1*i + o1 ==
+/// s2*j + o2` for `s1 != s2`: an extended-gcd solve of `s1*i - s2*j ==
+/// o2 - o1` whose parameter range is read off the `i, j >= 0` and
+/// `< bound` constraints. A single in-range parameter value gives a
+/// uniform distance; a whole range, or an unbounded parameter, gives
+/// non-uniform distances.
+// CEP:WHAT Solves the distinct-stride dependence equation exactly.
+// CEP:WHY Distinct strides need the full Diophantine solve; gcd
+//        divisibility, the particular solution, and the parameter
+//        range decide existence and uniformity.
 // CEP:STATUS complete
-// CEP:FAILURE Cannot fail.
-// CEP:ASSUMES Checked subtraction and multiplication reject overflow as
-//        no-solution.
-// CEP:COST O(1).
+// CEP:FAILURE Checked arithmetic turns overflow into no-solution; a
+//        divisibility failure or an empty parameter range means no
+//        dependence.
+// CEP:ASSUMES Strides are not both zero (the dispatch sends equal
+//        strides to same_stride_distance).
+// CEP:COST O(1): the extended gcd is bounded by the 64-bit width.
+// CEP:ID: JIT-a374
 // CEP:EVIDENCE cargo test -p vortex-passes-ipc
 fn cross_stride_distance(
     s1: i64,
@@ -294,45 +308,152 @@ fn cross_stride_distance(
     o2: i64,
     bound: Option<i64>,
 ) -> Option<Option<i64>> {
-    let in_range = |j: i64| j >= 0 && bound.is_none_or(|b| j < b);
-    if s1.checked_neg() == Some(s2) {
-        return opposite_stride_distance(s1, o1, o2, bound);
-    }
     let rhs = o2.checked_sub(o1)?;
-    if rhs % s2 != 0 {
+    let (g, u, v) = ext_gcd(s1, s2.checked_neg()?)?;
+    if g == 0 {
         return None;
     }
-    let j = rhs / s2;
-    let solves = in_range(j) && o1 == s2.checked_mul(j)?.checked_add(o2)?;
-    if solves {
-        Some(None)
+    if rhs.checked_rem(g)? != 0 {
+        return None;
+    }
+    let q = rhs.checked_div(g)?;
+    let i0 = u.checked_mul(q)?;
+    let j0 = v.checked_mul(q)?;
+    let di = s2.checked_neg()?.checked_div(g)?;
+    let dj = s1.checked_neg()?.checked_div(g)?;
+    let ub = match bound {
+        Some(b) => Some(b.checked_sub(1)?),
+        None => None,
+    };
+    // The solution family is i == i0 + t*di, j == j0 + t*dj; clamp t
+    // from both members' range constraints.
+    let params = [(i0, di), (j0, dj)];
+    let mut lo: Option<i64> = None;
+    let mut hi: Option<i64> = None;
+    for &(x0, dx) in params.iter() {
+        if dx == 0 {
+            if x0 < 0 {
+                return None;
+            }
+        } else if dx > 0 {
+            let need = ceil_div_pos(x0.checked_neg()?, dx);
+            lo = Some(match lo {
+                Some(l) => l.max(need),
+                None => need,
+            });
+        } else {
+            let cap = floor_div_pos(x0, dx.checked_neg()?);
+            hi = Some(match hi {
+                Some(h) => h.min(cap),
+                None => cap,
+            });
+        }
+        if let Some(ubv) = ub {
+            if dx == 0 {
+                if x0 > ubv {
+                    return None;
+                }
+            } else if dx > 0 {
+                let cap = floor_div_pos(ubv.checked_sub(x0)?, dx);
+                hi = Some(match hi {
+                    Some(h) => h.min(cap),
+                    None => cap,
+                });
+            } else {
+                let need = ceil_div_pos(x0.checked_sub(ubv)?, dx.checked_neg()?);
+                lo = Some(match lo {
+                    Some(l) => l.max(need),
+                    None => need,
+                });
+            }
+        }
+    }
+    if let (Some(l), Some(h)) = (lo, hi) {
+        if l > h {
+            return None;
+        }
+        if l == h {
+            let i = i0.checked_add(l.checked_mul(di)?)?;
+            let j = j0.checked_add(l.checked_mul(dj)?)?;
+            return Some(Some(j.checked_sub(i)?));
+        }
+    }
+    Some(None)
+}
+
+/// Floor division by a positive divisor (rounds toward -infinity).
+// CEP:WHAT Computes floor(a / b) for b > 0.
+// CEP:WHY The Diophantine parameter range needs floor bounds on t.
+// CEP:STATUS complete
+// CEP:FAILURE Cannot fail: division by a positive divisor cannot
+//        overflow, and the correction step cannot leave the range.
+// CEP:ASSUMES b > 0.
+// CEP:COST O(1).
+// CEP:EVIDENCE cargo test -p vortex-passes-ipc
+fn floor_div_pos(a: i64, b: i64) -> i64 {
+    let q = a / b;
+    if a % b < 0 {
+        q - 1
     } else {
-        None
+        q
     }
 }
 
-/// Solves `s*i + o1 == -s*j + o2`: `i + j` is fixed, so any in-range
-/// split is a solution and the distance is non-uniform.
-// CEP:WHAT Solves the opposite-stride dependence equation.
-// CEP:WHY Opposite strides trade iterations between i and j; several
-//        in-range splits exist, which is exactly non-uniformity.
+/// Ceiling division by a positive divisor (rounds toward +infinity).
+// CEP:WHAT Computes ceil(a / b) for b > 0.
+// CEP:WHY The Diophantine parameter range needs ceil bounds on t.
 // CEP:STATUS complete
-// CEP:FAILURE Cannot fail.
-// CEP:ASSUMES Checked subtraction rejects overflow as no-solution.
+// CEP:FAILURE Cannot fail: division by a positive divisor cannot
+//        overflow, and the correction step cannot leave the range.
+// CEP:ASSUMES b > 0.
 // CEP:COST O(1).
 // CEP:EVIDENCE cargo test -p vortex-passes-ipc
-fn opposite_stride_distance(s1: i64, o1: i64, o2: i64, bound: Option<i64>) -> Option<Option<i64>> {
-    let sum = o2.checked_sub(o1)?;
-    if sum % s1 != 0 {
-        return None;
-    }
-    let ij = sum / s1;
-    let inb = ij >= 0 && bound.is_none_or(|b| ij < b);
-    if inb {
-        Some(None)
+fn ceil_div_pos(a: i64, b: i64) -> i64 {
+    let q = a / b;
+    if a % b > 0 {
+        q + 1
     } else {
-        None
+        q
     }
+}
+
+/// The extended gcd with Bezout coefficients, using truncated division
+/// exactly like the language's `/`. The returned `g` is non-negative
+/// and satisfies `a*u + b*v == g`.
+// CEP:WHAT Computes (g, u, v) with a*u + b*v == g and g >= 0.
+// CEP:WHY The distinct-stride solve needs the particular solution of
+//        s1*i - s2*j == rhs.
+// CEP:STATUS complete
+// CEP:FAILURE Overflow in any step (reachable only at extreme
+//        quotients such as i64::MIN / -1) reports None.
+// CEP:ASSUMES Truncated division matches the verified model.
+// CEP:COST O(log(min(|a|, |b|))) steps, bounded by the 64-bit width.
+// CEP:ID: JIT-a395
+// CEP:EVIDENCE cargo test -p vortex-passes-ipc
+fn ext_gcd(a: i64, b: i64) -> Option<(i64, i64, i64)> {
+    let (mut old_r, mut r) = (a, b);
+    let (mut old_u, mut u) = (1i64, 0i64);
+    let (mut old_v, mut v) = (0i64, 1i64);
+    while r != 0 {
+        let q = old_r.checked_div(r)?;
+        let nr = old_r.checked_sub(q.checked_mul(r)?)?;
+        let nu = old_u.checked_sub(q.checked_mul(u)?)?;
+        let nv = old_v.checked_sub(q.checked_mul(v)?)?;
+        old_r = r;
+        r = nr;
+        old_u = u;
+        u = nu;
+        old_v = v;
+        v = nv;
+    }
+    if old_r < 0 {
+        return Some((
+            old_r.checked_neg()?,
+            old_u.checked_neg()?,
+            old_v.checked_neg()?,
+        ));
+    }
+    Some((old_r, old_u, old_v))
 }
 
 /// Iterative post-order finish order of a depth-first sweep (pass one of

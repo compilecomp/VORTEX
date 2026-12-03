@@ -20,7 +20,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use vortex_ir::{Graph, Node, NodeId, Op, Type};
+use vortex_ir::{EffectSet, Graph, Node, NodeId, Op, Type};
 
 use crate::analyze::prune_if_arm;
 use crate::cfgbase::{
@@ -239,12 +239,18 @@ pub fn remove_empty_blocks(graph: &mut Graph) -> usize {
 //        If I2 hangs off an empty arm block of If I1 and both tests name
 //        the same condition node, I2's same-direction arm target is
 //        rewired under I1's projection, skipping the intermediate test.
-//        `min_benefit` gates the partial variant: threading applies only
-//        when the threaded target has a single consumer (a branch is
-//        actually eliminated).
+//        `min_benefit` selects the variant: 0 is the full variant (no
+//        benefit gate); any value above 0 is the partial variant, which
+//        requires the threaded target to have exactly one ctrl consumer
+//        so a branch is actually eliminated. Self-edges (the inner If
+//        being the outer If itself) are refused: threading would only
+//        rewire a block onto its own projection (regression JIT-a148f:
+//        the previous equality gate skipped the documented
+//        single-consumer shape whenever min_benefit was 2 or more).
 // CEP:WHY Threaded jumps remove redundant branch evaluations.
 // CEP:STATUS complete
-// CEP:FAILURE Skips when arms carry phis or the conditions differ.
+// CEP:FAILURE Skips when arms carry phis, the conditions differ, or the
+//        inner If is the outer If (self-edge).
 // CEP:ASSUMES The arm convention of cfgbase.
 // CEP:COST O(N * E).
 // CEP:EVIDENCE cargo test -p vortex-passes-loop
@@ -275,6 +281,12 @@ pub fn jump_threading(graph: &mut Graph, min_benefit: usize) -> usize {
                     continue;
                 }
                 let inner = succs[0].to;
+                // Self-edge guard: threading through the outer If itself
+                // would rewire the arm block onto the outer projection
+                // (a no-op counted as a rewrite).
+                if inner == id {
+                    continue;
+                }
                 let inn = match graph.node(inner) {
                     Some(x) if x.op == Op::If => x,
                     _ => continue,
@@ -292,7 +304,7 @@ pub fn jump_threading(graph: &mut Graph, min_benefit: usize) -> usize {
                         continue;
                     }
                     let consumers = ctrl_consumers(graph, target).len();
-                    if consumers != min_benefit.max(1) {
+                    if min_benefit > 0 && consumers != 1 {
                         continue;
                     }
                     plan.push((id, inner, target, arm));
@@ -323,15 +335,59 @@ pub fn jump_threading(graph: &mut Graph, min_benefit: usize) -> usize {
     threaded
 }
 
+/// Whether any node anchored at `block` carries a non-PURE effect set.
+// CEP:WHAT Reports effectful content anchored at a block.
+// CEP:WHY Cloning a control shell must not strand effectful placement.
+// CEP:STATUS complete
+// CEP:FAILURE Cannot fail.
+// CEP:ASSUMES Anchoring is a node's first ctrl entry.
+// CEP:COST O(N).
+// CEP:EVIDENCE cargo test -p vortex-passes-loop
+fn block_has_effects(graph: &Graph, block: NodeId) -> bool {
+    graph.iter().any(|(id, n)| {
+        id != block && n.effects != EffectSet::PURE && n.ctrl.first() == Some(&block)
+    })
+}
+
+/// Whether any non-control node is anchored at `block`.
+// CEP:WHAT Reports data content anchored at a block.
+// CEP:WHY Shell-only duplication refuses blocks with anchored content.
+// CEP:STATUS complete
+// CEP:FAILURE Cannot fail.
+// CEP:ASSUMES Control blocks are Start/Region/If/Return/Stop; phis are
+//        content only for blocks that keep them.
+// CEP:COST O(N).
+// CEP:EVIDENCE cargo test -p vortex-passes-loop
+fn block_has_content(graph: &Graph, block: NodeId) -> bool {
+    graph.iter().any(|(id, n)| {
+        id != block
+            && !crate::cfgbase::is_block(n)
+            && !matches!(n.op, Op::Phi | Op::StatePhi)
+            && n.ctrl.first() == Some(&block)
+    })
+}
+
 /// Catalogue items 64 and 65: tail duplication (full and partial).
-// CEP:WHAT Duplicates a small philess successor block shared across
-//        paths into one branch arm: the arm's edge is retargeted to the
-//        clone, decoupling the arm from the shared merge. `max_blocks`
-//        bounds the duplicated tail (the partial variant's size gate).
+// CEP:WHAT Duplicates a small philess successor chain shared across
+//        paths into one branch arm: the philess single-successor chain
+//        starting at the arm's successor (bounded by `max_blocks`, the
+//        partial variant's size gate) is cloned as control shells, the
+//        arm's edge is retargeted to the clone chain, and the tail's
+//        successor re-enters as an extra (philess-checked) predecessor.
+//        The shared tail keeps its other predecessors and its own
+//        continuation, so nothing is orphaned. Chain blocks must be
+//        content-free and effect-free Region blocks; loop headers are
+//        excluded via the dominators analysis (regression JIT-a148g:
+//        the previous implementation cloned one empty Region and
+//        rewired every consumer of the successor onto it, orphaning the
+//        tail and disconnecting the shared merge).
 // CEP:WHY Duplicated tails let each path place its own copy.
 // CEP:STATUS complete
-// CEP:FAILURE Skips arms whose target or successor carries phis.
-// CEP:ASSUMES None.
+// CEP:FAILURE Skips arms whose chain or stop block carries phis,
+//        content, effects, or a loop header; skips when the shared tail
+//        would lose its last remaining predecessor.
+// CEP:ASSUMES The arm convention of cfgbase; Region ctrl entries name
+//        predecessor blocks directly.
 // CEP:COST O(N) per duplication.
 // CEP:EVIDENCE cargo test -p vortex-passes-loop
 // CEP:ID: JIT-a132
@@ -339,58 +395,117 @@ pub fn tail_duplication(graph: &mut Graph, max_blocks: usize) -> usize {
     if max_blocks == 0 {
         return 0;
     }
-    let cfg = match build_cfg(graph) {
-        Some(c) => c,
+    let (cfg, doms) = match build_cfg(graph) {
+        Some(c) => {
+            let d = dominators(&c);
+            (c, d)
+        }
         None => return 0,
     };
-    let mut plan: Vec<(NodeId, NodeId, NodeId)> = Vec::new();
+    // Cloneability gate shared by the arm block and the chain members.
+    let clonable = |id: NodeId| -> bool {
+        graph.node(id).is_some_and(|bn| bn.op == Op::Region)
+            && is_philess(graph, id)
+            && !block_has_effects(graph, id)
+            && !block_has_content(graph, id)
+            && !is_loop_header(&cfg, &doms, id)
+    };
+    let mut plan: Vec<(NodeId, NodeId, Vec<NodeId>, NodeId)> = Vec::new();
     for (id, n) in graph.iter() {
         if n.op != Op::If {
             continue;
         }
         for arm in [true, false] {
             for (region, _) in arm_slots(graph, id, arm) {
+                if !clonable(region) {
+                    continue;
+                }
                 let succ = match single_successor(&cfg, region) {
                     Some(s) => s,
                     None => continue,
                 };
-                let preds = preds_of(&cfg, succ);
-                if preds.len() < 2
-                    || !is_philess(graph, succ)
-                    || !is_philess(graph, region)
-                    || max_blocks < 1
-                {
+                // The shared tail needs at least one predecessor besides
+                // this arm, or the retarget orphans it.
+                let other_preds = preds_of(&cfg, succ)
+                    .iter()
+                    .filter(|(p, _)| *p != region)
+                    .count();
+                if other_preds == 0 {
                     continue;
                 }
-                plan.push((id, region, succ));
+                // The clonable chain: succ plus its philess
+                // single-successor continuation, bounded by max_blocks.
+                let mut chain: Vec<NodeId> = Vec::new();
+                let mut cur = succ;
+                loop {
+                    if chain.len() >= max_blocks || !clonable(cur) {
+                        break;
+                    }
+                    chain.push(cur);
+                    let next = match single_successor(&cfg, cur) {
+                        Some(s) => s,
+                        None => break,
+                    };
+                    if chain.contains(&next) {
+                        break;
+                    }
+                    cur = next;
+                }
+                let Some(last) = chain.last().copied() else {
+                    continue;
+                };
+                let stop = match single_successor(&cfg, last) {
+                    Some(s) => s,
+                    None => continue,
+                };
+                // The stop block gains the clone as an extra predecessor;
+                // phi arity surgery is out of scope, so it must be
+                // philess and outside the cloned chain.
+                if !is_philess(graph, stop) || chain.contains(&stop) {
+                    continue;
+                }
+                plan.push((id, region, chain, stop));
             }
         }
     }
     let mut dup = 0usize;
-    for (_, region, succ) in plan {
-        let succ_next = {
-            let cfg2 = match build_cfg(graph) {
-                Some(c) => c,
-                None => continue,
-            };
-            single_successor(&cfg2, succ)
+    for (_, region, chain, stop) in plan {
+        let succ = match chain.first().copied() {
+            Some(s) => s,
+            None => continue,
         };
-        let clone = graph.insert(Node {
-            op: Op::Region,
-            ty: Type::Ctrl,
-            data: Vec::new(),
-            ctrl: vec![region],
-            state: Vec::new(),
-            except: Vec::new(),
-            effects: vortex_ir::EffectSet::PURE,
-            fp: vortex_ir::FpSet::STRICT,
-            footprint: 0,
-        });
-        let _ = succ_next;
-        for (c, _) in ctrl_consumers(graph, succ) {
-            rewire_ctrl(graph, c, succ, clone);
+        // Apply-time guards: earlier rewrites may have consumed the
+        // shared tail's other predecessors or the arm edge.
+        let kept = graph
+            .node(succ)
+            .map(|n| n.ctrl.iter().filter(|c| **c != region).count())
+            .unwrap_or(0);
+        if kept == 0 || !is_philess(graph, stop) {
+            continue;
         }
-        let _ = region;
+        // Clone the chain shells; the first clone hangs off the arm
+        // block, each further clone off the previous one.
+        let mut prev = region;
+        for _ in &chain {
+            let clone = graph.insert(Node {
+                op: Op::Region,
+                ty: Type::Ctrl,
+                data: Vec::new(),
+                ctrl: vec![prev],
+                state: Vec::new(),
+                except: Vec::new(),
+                effects: EffectSet::PURE,
+                fp: FpSet::STRICT,
+                footprint: 0,
+            });
+            prev = clone;
+        }
+        // Retarget the arm's edge to the clone chain.
+        drop_ctrl(graph, succ, region);
+        // Re-enter the tail's successor as an extra predecessor.
+        if let Some(sn) = graph.node_mut(stop) {
+            sn.ctrl.push(prev);
+        }
         dup += 1;
     }
     dup
@@ -400,14 +515,22 @@ pub fn tail_duplication(graph: &mut Graph, max_blocks: usize) -> usize {
 /// formation, and block reordering for locality.
 // CEP:WHAT Greedy hottest-path trace selection from the entry (66): each
 //        step follows the most frequent successor not already on the
-//        trace and not a back edge. With `form_superblocks`, trace blocks
-//        with side entries are duplicated into the trace path (67). The
-//        returned layout places frequently-executed blocks adjacently
-//        (74); code layout consumes it at emission.
+//        trace; successors dominating the current block are skipped so
+//        the trace never closes a cycle (back-edge guard, JIT-a148h).
+//        With `form_superblocks`, trace blocks with side entries are
+//        duplicated into the trace path (67): the twin takes over the
+//        trace edge, the block keeps its side entries and its consumers,
+//        and every (philess Region) successor gains the twin as an
+//        extra predecessor. The returned layout places frequently
+//        executed blocks adjacently (74); code layout consumes it at
+//        emission.
 // CEP:WHY Traces and superblocks expose straight-line scheduling scope.
 // CEP:STATUS complete
-// CEP:FAILURE Unreached blocks follow in frequency order in the layout.
-// CEP:ASSUMES Frequencies are non-negative; missing entries count zero.
+// CEP:FAILURE Unreached blocks follow in frequency order in the layout;
+//        twin formation skips blocks whose successors are not philess
+//        Regions or that would lose their last remaining input.
+// CEP:ASSUMES Frequencies are non-negative; missing entries inherit the
+//        owning entry's frequency (the closure below).
 // CEP:COST O(B^2).
 // CEP:EVIDENCE cargo test -p vortex-passes-loop
 // CEP:ID: JIT-a133
@@ -416,27 +539,34 @@ pub fn trace_schedule(
     freqs: &BTreeMap<NodeId, u64>,
     form_superblocks: bool,
 ) -> (Vec<NodeId>, usize) {
-    let mut cfg = match build_cfg(graph) {
+    let cfg = match build_cfg(graph) {
         Some(c) => c,
         None => return (Vec::new(), 0),
     };
+    let doms = dominators(&cfg);
+    // The frequency closure drives selection: blocks without their own
+    // entry inherit the frequency of the owning CFG entry.
     let freq = |id: NodeId| -> u64 {
         freqs
             .get(&id)
             .copied()
             .unwrap_or(freqs.get(&cfg_entry(&cfg, id)).copied().unwrap_or(0))
     };
-    let _ = freq;
     let mut trace: Vec<NodeId> = vec![cfg.entry];
     loop {
         let cur = *trace.last().expect("non-empty trace");
         let edges = cfg.succs.get(&cur).cloned().unwrap_or_default();
         let mut best: Option<(u64, NodeId)> = None;
         for e in edges {
-            let f = freqs.get(&e.to).copied().unwrap_or(0);
+            // Back-edge guard: a successor that dominates the current
+            // block closes a cycle and must not extend the trace.
+            if doms.dominates(e.to, cur) {
+                continue;
+            }
             if trace.contains(&e.to) {
                 continue;
             }
+            let f = freq(e.to);
             if best.is_none() || best.is_some_and(|(bf, _)| f > bf) {
                 best = Some((f, e.to));
             }
@@ -467,25 +597,74 @@ pub fn trace_schedule(
             {
                 continue;
             }
+            // The trace edge: the ctrl entries of `block` owned by
+            // `prev` (the block itself or one of its arm projections).
+            let owned: Vec<NodeId> = match graph.node(block) {
+                Some(bn) => bn
+                    .ctrl
+                    .iter()
+                    .filter(|c| {
+                        **c == prev
+                            || graph.node(**c).is_some_and(|cn| {
+                                cn.op == Op::Identity
+                                    && cn.ty == Type::Ctrl
+                                    && cn.ctrl.first() == Some(&prev)
+                            })
+                    })
+                    .copied()
+                    .collect(),
+                None => continue,
+            };
+            if owned.is_empty() {
+                continue;
+            }
+            // The block must keep a control input besides the trace edge.
+            let kept = graph
+                .node(block)
+                .map(|bn| bn.ctrl.iter().filter(|c| !owned.contains(c)).count())
+                .unwrap_or(0);
+            if kept == 0 {
+                continue;
+            }
+            // Successors keep the block and gain the twin as an extra
+            // predecessor, so each must be a philess Region; every check
+            // runs before the first mutation.
+            let mut succs: Vec<NodeId> = Vec::new();
+            for (sid, sn) in graph.iter() {
+                if sid != block
+                    && sn.op == Op::Region
+                    && sn.ctrl.contains(&block)
+                    && is_philess(graph, sid)
+                    && !succs.contains(&sid)
+                {
+                    succs.push(sid);
+                }
+            }
+            if succs.is_empty() {
+                continue;
+            }
             let twin = graph.insert(Node {
                 op: Op::Region,
                 ty: Type::Ctrl,
                 data: Vec::new(),
-                ctrl: vec![prev],
+                ctrl: owned.clone(),
                 state: Vec::new(),
                 except: Vec::new(),
-                effects: vortex_ir::EffectSet::PURE,
-                fp: vortex_ir::FpSet::STRICT,
+                effects: EffectSet::PURE,
+                fp: FpSet::STRICT,
                 footprint: 0,
             });
-            for (c, _) in ctrl_consumers(graph, block) {
-                rewire_ctrl(graph, c, block, twin);
+            for e in &owned {
+                drop_ctrl(graph, block, *e);
             }
-            let _ = cfg2;
+            for s in &succs {
+                if let Some(sn) = graph.node_mut(*s) {
+                    sn.ctrl.push(twin);
+                }
+            }
             cloned += 1;
         }
     }
-    let _ = &mut cfg;
     (layout, cloned)
 }
 
@@ -520,13 +699,22 @@ pub fn form_hyperblock(graph: &mut Graph) -> usize {
 /// partial).
 // CEP:WHAT Rewrites the boolean-select idiom: a diamond whose merge phi
 //        selects constant 1 on the true arm and 0 on the false arm is
-//        exactly the condition value, so phi uses become the condition
-//        and the branch linearizes away. `partial` selects item 70's
-//        guarded variant, which additionally requires empty arms (the
-//        misprediction-cost gate of this IR's abstraction level).
+//        exactly the condition value, so phi uses become the condition,
+//        the select phi is husked to an Identity pass-through, and the
+//        branch linearizes away. The merge phi input positions are read
+//        from the merge's ctrl order (phi input order matches Region
+//        ctrl order, design 6.5). `partial` selects item 70's guarded
+//        variant, which additionally requires empty arms (the
+//        misprediction-cost gate of this IR's abstraction level); both
+//        modes refuse effectful arm content because linearization
+//        retires the arm blocks. The previous partial gate keyed on the
+//        merge being philess, which can never hold because the select
+//        phi names the merge, so the variant never fired (JIT-a148i).
 // CEP:WHY cmov-style rewrites remove unpredictable branches.
 // CEP:STATUS complete
-// CEP:FAILURE Skips phis whose arm inputs are not the 1/0 constants.
+// CEP:FAILURE Skips phis whose arm inputs are not the 1/0 constants;
+//        refuses effectful arms in both modes and non-empty arms in the
+//        partial mode.
 // CEP:ASSUMES Conditions produce 0/1 booleans.
 // CEP:COST O(N^2).
 // CEP:EVIDENCE cargo test -p vortex-passes-loop
@@ -552,18 +740,36 @@ pub fn branchless_selects(graph: &mut Graph, partial: bool) -> usize {
             None => continue,
         };
         let (t_arm, f_arm, merge) = parts;
+        if block_has_effects(graph, t_arm) || block_has_effects(graph, f_arm) {
+            continue;
+        }
+        if partial && (block_has_content(graph, t_arm) || block_has_content(graph, f_arm)) {
+            continue;
+        }
         let phis: Vec<NodeId> = graph
             .iter()
             .filter(|(_, pn)| matches!(pn.op, Op::Phi) && pn.ctrl.first() == Some(&merge))
             .map(|(pid, _)| pid)
             .collect();
-        if phis.len() != 1 || partial && !is_philess(graph, merge) {
+        if phis.len() != 1 {
             continue;
         }
         let phi = phis[0];
         let data = match graph.node(phi) {
             Some(p) => p.data.clone(),
             None => continue,
+        };
+        // The select phi's arm inputs are indexed by the merge's ctrl
+        // order, not by the arms' own slot positions.
+        let mc: Vec<NodeId> = match graph.node(merge) {
+            Some(mn) => mn.ctrl.clone(),
+            None => continue,
+        };
+        let (Some(tp), Some(fp)) = (
+            mc.iter().position(|c| *c == t_arm),
+            mc.iter().position(|c| *c == f_arm),
+        ) else {
+            continue;
         };
         let zero = graph.iter().find_map(|(z, zn)| match zn.op {
             Op::ConstInt(0) => Some(z),
@@ -577,18 +783,17 @@ pub fn branchless_selects(graph: &mut Graph, partial: bool) -> usize {
             (Some(z), Some(o)) => (z, o),
             _ => continue,
         };
-        let t_slots = arm_slots(graph, id, true);
-        let f_slots = arm_slots(graph, id, false);
-        let (tp, fp) = match (t_slots.first(), f_slots.first()) {
-            (Some((_, ts)), Some((_, fs))) if ts.len() == 1 && fs.len() == 1 => (ts[0], fs[0]),
-            _ => continue,
-        };
         if tp >= data.len() || fp >= data.len() || data[tp] != one || data[fp] != zero {
             continue;
         }
         crate::cfgbase::replace_uses(graph, phi, cond);
+        // Husk the select phi to a pass-through so linearize_diamond
+        // sees agreeing merge values (if_convert's commit shape).
+        if let Some(pn) = graph.node_mut(phi) {
+            pn.op = Op::Identity;
+            pn.data = vec![cond];
+        }
         if linearize_diamond(graph, id) {
-            let _ = (t_arm, f_arm);
             converted += 1;
         }
     }

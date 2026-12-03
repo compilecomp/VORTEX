@@ -253,7 +253,9 @@ fn scalar_replacement_covers_field_traffic() {
     assert_eq!(stats.stores_bypassed, 2);
 }
 
-// CEP:WHAT Propagates the 7/5 constants through the lattice and flags const and specialization-enabling formals.
+// CEP:WHAT Propagates the 7/5 constants through the lattice, checks the
+//        absorbing conflict collapse in both site orders, and flags
+//        const and specialization-enabling formals.
 // CEP:WHY Catalogue 115 must prove const formals so specialization can clone the adder.
 // CEP:STATUS complete
 // CEP:FAILURE A failed assert aborts the test binary.
@@ -269,19 +271,51 @@ fn ipcp_lattice_and_specialization_enabling() {
     assert_eq!(res.lattice.get(&(1, 1)), Some(&LatticeCell::Const(5)));
     assert!(res.const_formals.contains(&(1, 0)));
     assert!(res.specialization_enabling.contains(&(1, 1)));
-    let mut m2 = Module::new();
-    let mut cb = Builder::new(0);
-    let cstart = cb.start(vec![]);
-    let c1 = cb.pure(Op::ConstInt(1), int(), vec![]);
-    let c2 = cb.pure(Op::ConstInt(2), int(), vec![]);
-    let call_a = invoke(&mut cb, 1, &[c1]);
-    let call_b = invoke(&mut cb, 1, &[c2]);
-    let pick = cb.pure(Op::IAdd, int(), vec![call_a, call_b]);
-    ret_node(&mut cb, cstart, pick);
-    m2.push("conflict", cb.graph, true);
-    m2.push("id", adder_graph(), false);
-    let res2 = ipcp(&m2, 16);
-    assert_eq!(res2.lattice.get(&(1, 0)), Some(&LatticeCell::Top));
+    // Conflicting actuals collapse to the absorbing Top in either site
+    // order, and Top is not a constant formal.
+    for order in 0..2 {
+        let mut cb = Builder::new(0);
+        let cstart = cb.start(vec![]);
+        let c1 = cb.pure(Op::ConstInt(1), int(), vec![]);
+        let c2 = cb.pure(Op::ConstInt(2), int(), vec![]);
+        let (first, second) = if order == 0 { (c1, c2) } else { (c2, c1) };
+        let call_a = invoke(&mut cb, 1, &[first]);
+        let call_b = invoke(&mut cb, 1, &[second]);
+        let pick = cb.pure(Op::IAdd, int(), vec![call_a, call_b]);
+        ret_node(&mut cb, cstart, pick);
+        let mut m2 = Module::new();
+        m2.push("conflict", cb.graph, true);
+        m2.push("id", adder_graph(), false);
+        let res2 = ipcp(&m2, 16);
+        assert_eq!(
+            res2.lattice.get(&(1, 0)),
+            Some(&LatticeCell::Top),
+            "conflict must collapse to Top in site order {order}"
+        );
+        assert!(!res2.const_formals.contains(&(1, 0)));
+    }
+    // Equal actuals agree on Const(3) in either site order.
+    for order in 0..2 {
+        let mut cb = Builder::new(0);
+        let cstart = cb.start(vec![]);
+        let c3a = cb.pure(Op::ConstInt(3), int(), vec![]);
+        let c3b = cb.pure(Op::ConstInt(3), int(), vec![]);
+        let (first, second) = if order == 0 { (c3a, c3b) } else { (c3b, c3a) };
+        let call_a = invoke(&mut cb, 1, &[first]);
+        let call_b = invoke(&mut cb, 1, &[second]);
+        let pick = cb.pure(Op::IAdd, int(), vec![call_a, call_b]);
+        ret_node(&mut cb, cstart, pick);
+        let mut m3 = Module::new();
+        m3.push("equal", cb.graph, true);
+        m3.push("id", adder_graph(), false);
+        let res3 = ipcp(&m3, 16);
+        assert_eq!(
+            res3.lattice.get(&(1, 0)),
+            Some(&LatticeCell::Const(3)),
+            "equal actuals must stay Const(3) in site order {order}"
+        );
+        assert!(res3.const_formals.contains(&(1, 0)));
+    }
 }
 
 // CEP:WHAT Clones the adder under the 7/5 constant map and runs partial evaluation over the clone.

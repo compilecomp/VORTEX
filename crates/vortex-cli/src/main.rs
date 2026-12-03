@@ -1,7 +1,8 @@
 // CEP:FILE crates/vortex-cli/src/main.rs
 // CEP:WHAT The VORTEX driver: demo (end-to-end tier walkthrough),
-//        assemble, verify, run, optimize, and tiers subcommands, plus
-//        the Part IV subsystem exercises (subsystem, subsystems).
+//        assemble, verify, run, optimize, the pass-family pipeline, and
+//        tiers subcommands, plus the Part IV subsystem exercises
+//        (subsystem, subsystems).
 // CEP:WHY CI requires `vortex-cli -- demo`; operators drive the engine
 //        through this binary.
 // CEP:CLASS CEP-2
@@ -16,6 +17,7 @@ use vortex_nv1::Value;
 use vortex_ugb::{assemble, verify, CapReq, Constant, Method, Program};
 
 mod catalogue_cmd;
+mod pipeline_cmd;
 mod subsystems;
 
 fn main() {
@@ -39,11 +41,12 @@ fn run(args: &[String]) -> i32 {
         Some("assemble") => cmd_assemble(args),
         Some("run") => cmd_run(args),
         Some("optimize") => cmd_optimize(args),
+        Some("pipeline") => pipeline_cmd::cmd_pipeline(args),
         Some("subsystems") => cmd_subsystems(),
         Some("subsystem") => cmd_subsystem(args),
         _ => {
             eprintln!(
-                "usage: vortex-cli catalogue|demo|assemble|run|optimize|subsystem|subsystems"
+                "usage: vortex-cli catalogue|demo|assemble|run|optimize|pipeline|subsystem|subsystems"
             );
             2
         }
@@ -135,7 +138,9 @@ fn build_demo_program() -> Program {
 // CEP:WHY The CI gate runs this; it proves the tiers compose.
 // CEP:STATUS complete
 // CEP:FAILURE Exits 1 when any stage disagrees.
-// CEP:ASSUMES None.
+// CEP:ASSUMES The demo keeps its own inline ET-SoN graph: the shared
+//        build_demo_graph carries Identity chains that T4 has no
+//        lowering for, so the demo walks T4 over its minimal fold shape.
 // CEP:COST O(demo work).
 // CEP:ID: CS-a02
 // CEP:EVIDENCE cargo run -p vortex-cli -- demo
@@ -255,25 +260,62 @@ fn cmd_run(_args: &[String]) -> i32 {
     }
 }
 
-// CEP:WHAT Runs the optimizer over the demo-shaped graph.
-// CEP:WHY Pass counters show the pipeline working end to end.
+// CEP:WHAT Builds the shared demo graph: the optimize shape (a foldable
+//        2+3 add plus the live ConstInt(9) Return slot) extended with
+//        the sites the pass families need - a const-rooted 2-deep
+//        Identity chain whose inner Identity also feeds
+//        ISub(Identity(13), Not) so constant propagation fires three
+//        times, a non-const 2-deep Identity chain over the Not leaves so
+//        copy propagation fires, the duplicate-add pair
+//        IAdd(Not(7), Not(6)) vs IAdd(Identity(Not(7)), Not(6)) whose
+//        keys stay distinct at GVN time and only merge under CSE after
+//        copy propagation, and IAdd(ConstInt(4), Not(8)) for
+//        reassociation.
+// CEP:WHY optimize and pipeline exercise the same graph so their
+//        counters stay comparable run over run.
 // CEP:STATUS complete
-// CEP:FAILURE Exits 1 on verifier failure.
-// CEP:ASSUMES None.
-// CEP:ID: CS-a03
+// CEP:FAILURE Panics only on internal builder misuse.
+// CEP:ASSUMES The graph is returned unverified together with its Return
+//        node id; callers run vortex_ir::verify before mutating passes
+//        (both consumers do). ConstInt(9) stays consumed by the Return
+//        so optimize keeps its folded: 1, dead: 2 baseline.
+// CEP:ID: CS-a30
 // CEP:COST O(nodes).
-// CEP:EVIDENCE cargo run -p vortex-cli -- optimize
-fn cmd_optimize(_args: &[String]) -> i32 {
+// CEP:EVIDENCE cargo run -p vortex-cli -- pipeline
+fn build_demo_graph() -> (vortex_ir::Graph, vortex_ir::NodeId) {
     let mut b = vortex_ir::Builder::new(1);
     let start = b.start(vec![]);
     let a = b.pure(vortex_ir::Op::ConstInt(2), vortex_ir::Type::Int64, vec![]);
     let c = b.pure(vortex_ir::Op::ConstInt(3), vortex_ir::Type::Int64, vec![]);
     let add = b.pure(vortex_ir::Op::IAdd, vortex_ir::Type::Int64, vec![a, c]);
-    let dead = b.pure(vortex_ir::Op::ConstInt(9), vortex_ir::Type::Int64, vec![]);
+    let nine = b.pure(vortex_ir::Op::ConstInt(9), vortex_ir::Type::Int64, vec![]);
+    // Const-rooted 2-deep Identity chain; the inner Identity also feeds
+    // the ISub site, giving constant propagation its three rewrite edges.
+    let c13 = b.pure(vortex_ir::Op::ConstInt(13), vortex_ir::Type::Int64, vec![]);
+    let inner = b.pure(vortex_ir::Op::Identity, vortex_ir::Type::Int64, vec![c13]);
+    let outer = b.pure(vortex_ir::Op::Identity, vortex_ir::Type::Int64, vec![inner]);
+    // Non-const Not leaves with the sites hanging off them.
+    let c7 = b.pure(vortex_ir::Op::ConstInt(7), vortex_ir::Type::Int64, vec![]);
+    let n7 = b.pure(vortex_ir::Op::Not, vortex_ir::Type::Int64, vec![c7]);
+    let c6 = b.pure(vortex_ir::Op::ConstInt(6), vortex_ir::Type::Int64, vec![]);
+    let n6 = b.pure(vortex_ir::Op::Not, vortex_ir::Type::Int64, vec![c6]);
+    let c8 = b.pure(vortex_ir::Op::ConstInt(8), vortex_ir::Type::Int64, vec![]);
+    let n8 = b.pure(vortex_ir::Op::Not, vortex_ir::Type::Int64, vec![c8]);
+    let isub = b.pure(vortex_ir::Op::ISub, vortex_ir::Type::Int64, vec![inner, n8]);
+    // Duplicate-add pair: distinct GVN keys, identical after copy
+    // propagation, so CSE merges it and GVN does not.
+    let dup_a = b.pure(vortex_ir::Op::IAdd, vortex_ir::Type::Int64, vec![n7, n6]);
+    let copy_n7 = b.pure(vortex_ir::Op::Identity, vortex_ir::Type::Int64, vec![n7]);
+    let dup_b = b.pure(vortex_ir::Op::IAdd, vortex_ir::Type::Int64, vec![copy_n7, n6]);
+    // Non-const 2-deep Identity chain over the Not leaf.
+    let chain_in = b.pure(vortex_ir::Op::Identity, vortex_ir::Type::Int64, vec![n6]);
+    let chain_out = b.pure(vortex_ir::Op::Identity, vortex_ir::Type::Int64, vec![chain_in]);
+    let c4 = b.pure(vortex_ir::Op::ConstInt(4), vortex_ir::Type::Int64, vec![]);
+    let reassoc = b.pure(vortex_ir::Op::IAdd, vortex_ir::Type::Int64, vec![c4, n8]);
     let ret = b.insert(vortex_ir::Node {
         op: vortex_ir::Op::Return,
         ty: vortex_ir::Type::Ctrl,
-        data: vec![add, dead],
+        data: vec![add, nine, outer, isub, dup_a, dup_b, reassoc, chain_out],
         ctrl: vec![start],
         state: vec![],
         except: vec![],
@@ -281,11 +323,25 @@ fn cmd_optimize(_args: &[String]) -> i32 {
         fp: vortex_ir::FpSet::STRICT,
         footprint: 0,
     });
-    if vortex_ir::verify(&b.graph).is_err() {
+    (b.graph, ret)
+}
+
+// CEP:WHAT Runs the optimizer over the demo-shaped graph.
+// CEP:WHY Pass counters show the pipeline working end to end.
+// CEP:STATUS complete
+// CEP:FAILURE Exits 1 on verifier failure.
+// CEP:ASSUMES The shared build_demo_graph passes verification (checked
+//        before the run).
+// CEP:ID: CS-a03
+// CEP:COST O(nodes).
+// CEP:EVIDENCE cargo run -p vortex-cli -- optimize
+fn cmd_optimize(_args: &[String]) -> i32 {
+    let (mut graph, ret) = build_demo_graph();
+    if vortex_ir::verify(&graph).is_err() {
         eprintln!("graph invalid");
         return 1;
     }
-    let stats = vortex_opt::passes::run_pipeline(&mut b.graph);
+    let stats = vortex_opt::passes::run_pipeline(&mut graph);
     println!("{stats:?} (return node {})", ret.0);
     0
 }

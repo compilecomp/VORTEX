@@ -2953,5 +2953,15 @@
     "domain": "JIT",
     "function": "scheduling_is_semantically_neutral",
     "path": "crates/vortex-passes-driver/tests/driver.rs"
+  },
+  "CS-a30": {
+    "domain": "CS",
+    "function": "build_demo_graph",
+    "path": "crates/vortex-cli/src/main.rs"
+  },
+  "CS-a31": {
+    "domain": "CS",
+    "function": "cmd_pipeline",
+    "path": "crates/vortex-cli/src/pipeline_cmd.rs"
   }
 }

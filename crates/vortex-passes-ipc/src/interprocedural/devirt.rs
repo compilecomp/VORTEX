@@ -185,12 +185,17 @@ pub type TypeFacts = BTreeMap<NodeId, BTreeSet<u32>>;
 
 /// Catalogue 122: infers the nominal class sets of values. Allocate
 /// nodes of nominal type seed their class; the sets flow through
-/// Identity copies and merge at Phis; everything else is opaque.
+/// Identity copies and merge at Phis, where any untracked or
+/// already-collapsed input collapses the merge to the empty
+/// known-unknown set (absorbing); everything else is opaque.
 // CEP:WHAT Propagates receiver class sets over data edges.
 // CEP:WHY VTI facts feed RTA-filtered devirtualization (catalogue 122).
 // CEP:STATUS complete
-// CEP:FAILURE Non-nominal values carry no facts; cannot fail.
-// CEP:ASSUMES Allocation types name one class each; Phis merge unions.
+// CEP:FAILURE Non-nominal values carry no facts; a phi over an unknown
+//        input carries the empty known-unknown set, never a fabricated
+//        union; cannot fail.
+// CEP:ASSUMES Allocation types name one class each; phi merges collapse
+//        to the empty set on any untracked or empty input.
 // CEP:COST O(rounds * |E|), rounds bounded by chain depth.
 // CEP:ID: JIT-a175
 // CEP:EVIDENCE cargo test -p vortex-passes-ipc
@@ -210,19 +215,43 @@ pub fn vti_types(graph: &Graph) -> TypeFacts {
             if !matches!(n.op, Op::Identity | Op::Phi) {
                 continue;
             }
-            let merged: BTreeSet<u32> = n
-                .data
-                .iter()
-                .filter_map(|d| facts.get(d).cloned())
-                .reduce(|a, b| a.union(&b).copied().collect())
-                .unwrap_or_default();
-            if !merged.is_empty() && facts.get(&nid) != Some(&merged) {
-                facts.insert(nid, merged);
-                changed = true;
+            if let Some(merged) = merge_receiver_sets(n.data.iter().map(|d| facts.get(d))) {
+                if facts.get(&nid) != Some(&merged) {
+                    facts.insert(nid, merged);
+                    changed = true;
+                }
             }
         }
     }
     facts
+}
+
+/// Merges the receiver class sets of one Phi/Identity's inputs. An
+/// untracked input (`None`) or an input already collapsed to the empty
+/// set makes the merge unknown: the result is the empty set, which then
+/// absorbs every further merge at consumers. Unioning only the tracked
+/// inputs would fabricate a fact the untracked input can contradict.
+// CEP:WHAT Merges VTI receiver sets over tracked and unknown inputs.
+// CEP:WHY A phi over one tracked and one unknown receiver is unknown;
+//        unioning the tracked side alone fabricates a type fact.
+// CEP:STATUS complete
+// CEP:FAILURE Cannot fail.
+// CEP:ASSUMES None.
+// CEP:COST O(inputs * set size).
+// CEP:EVIDENCE cargo test -p vortex-passes-ipc
+fn merge_receiver_sets<'a>(
+    inputs: impl Iterator<Item = Option<&'a BTreeSet<u32>>>,
+) -> Option<BTreeSet<u32>> {
+    let mut acc = BTreeSet::new();
+    for got in inputs {
+        match got {
+            Some(set) if !set.is_empty() => acc.extend(set.iter().copied()),
+            // Untracked or already-collapsed input: absorbing unknown.
+            _ => return Some(BTreeSet::new()),
+        }
+    }
+    // No inputs at all: no merge happened, so no fact is produced.
+    (!acc.is_empty()).then_some(acc)
 }
 
 /// Reads a constant through the shared loop-analysis helper.

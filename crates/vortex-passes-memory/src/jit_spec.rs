@@ -92,7 +92,12 @@ pub fn ic_update(seen: &[u32], target: u32) -> (Vec<u32>, IcKind) {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum SpecDecision {
     /// Take the speculative form with a receiver guard.
-    GuardedInline { receiver: u32, freq: f64 },
+    GuardedInline {
+        /// The profiled receiver class id the guard checks.
+        receiver: u32,
+        /// The observed frequency that cleared the threshold.
+        freq: f64,
+    },
     /// Keep the generic form.
     Generic,
 }
@@ -353,46 +358,59 @@ pub enum Direction {
     Anti,
 }
 
-/// Catalogue item 214 (dependence analysis): the classic single-IV
-/// distance test for affine accesses src[i] with stride and offset:
-/// a dependence exists when the strides and offsets admit an integer
-/// iteration distance, and its sign gives the direction.
-// CEP:WHAT Tests one affine access pair for a loop-carried dependence.
-// CEP:WHY Vectorization and parallelization legality key on it.
-// CEP:STATUS complete
-// CEP:FAILURE Cannot fail; non-integer distances and any arithmetic
-//        overflow report no dependence (the conservative answer).
-// CEP:ASSUMES Single induction variable, constant strides.
-// CEP:COST O(1).
-// CEP:EVIDENCE cargo test -p vortex-passes-memory
-pub fn dependence_direction(sa: i64, oa: i64, sb: i64, ob: i64) -> Option<(i64, Direction)> {
-    let denom = sb.checked_sub(sa)?;
-    let num = oa.checked_sub(ob)?;
-    if denom == 0 {
-        return if oa == ob {
-            Some((0, Direction::Equal))
-        } else {
-            None
-        };
-    }
-    // i64::MIN % -1 overflows, so exclude it up front; the distance of
-    // that pair is not representable and the safe verdict is no proof.
+/// Exact signed division for distance solving: `None` on division by
+/// zero, on overflow (`i64::MIN / -1` is unrepresentable), or on an
+/// inexact quotient.
+fn divide_distance(num: i64, den: i64) -> Option<i64> {
     if num == i64::MIN {
         return None;
     }
-    let rem = num.checked_rem(denom)?;
-    if rem != 0 {
+    if num.checked_rem(den)? != 0 {
         return None;
     }
-    let d = num.checked_div(denom)?;
-    let dir = if d > 0 {
+    num.checked_div(den)
+}
+
+/// The direction of a dependence distance: its sign orders the pair.
+fn direction_of(d: i64) -> Direction {
+    if d > 0 {
         Direction::Flow
     } else if d < 0 {
         Direction::Anti
     } else {
         Direction::Equal
-    };
-    Some((d, dir))
+    }
+}
+
+/// Catalogue item 214 (dependence analysis): the single-IV Diophantine
+/// distance test for affine accesses `sa*i + oa` and `sb*j + ob`. Equal
+/// strides `s` reduce to the one equation `s*(j - i) = oa - ob`, so a
+/// dependence exists exactly when `s` divides the offset difference and
+/// the distance is `d = (oa - ob) / s`; the sign of `d` gives the
+/// direction. Unequal strides keep the same-iteration meeting point
+/// `(oa - ob) / (sb - sa)` as the reported distance.
+// CEP:WHAT Tests one affine access pair for an integer dependence distance.
+// CEP:WHY Vectorization and parallelization legality key on it.
+// CEP:STATUS complete
+// CEP:FAILURE Cannot fail; overflow and non-integer distances report no
+//        dependence (the conservative answer).
+// CEP:ASSUMES Single induction variable, constant strides.
+// CEP:COST O(1).
+// CEP:EVIDENCE cargo test -p vortex-passes-memory
+pub fn dependence_direction(sa: i64, oa: i64, sb: i64, ob: i64) -> Option<(i64, Direction)> {
+    let num = oa.checked_sub(ob)?;
+    let denom = sb.checked_sub(sa)?;
+    if denom == 0 {
+        if sa == 0 {
+            // Both addresses are loop invariants: they collide only when
+            // equal, at distance 0.
+            return (num == 0).then_some((0, Direction::Equal));
+        }
+        let d = divide_distance(num, sa)?;
+        return Some((d, direction_of(d)));
+    }
+    let d = divide_distance(num, denom)?;
+    Some((d, direction_of(d)))
 }
 
 /// Vectorization legality verdicts (catalogue 210 output).
@@ -530,7 +548,10 @@ pub fn simd_intrinsic_lowering(form: SimdForm) -> SimdTarget {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum VersionPlan {
     /// Vector plus scalar variants with an aliasing runtime check.
-    VectorScalar { align_check: bool },
+    VectorScalar {
+        /// True when a runtime alignment check guards the vector variant.
+        align_check: bool,
+    },
     /// Single scalar variant.
     ScalarOnly,
 }

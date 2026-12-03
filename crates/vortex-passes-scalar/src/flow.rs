@@ -216,9 +216,9 @@ fn addr_of(graph: &Graph, id: NodeId) -> Option<NodeId> {
 //          Trivial handles the adjacent same-address pair, Global walks
 //          the straight state chain per region class stopping at readers
 //          and footprint-overlapping stores, and Partial additionally
-//          treats a StatePhi whose other incoming chain starts at a
-//          same-address store as an overwrite (the path-sensitive
-//          subset).
+//          lets the walk cross a StatePhi whose every incoming class-r
+//          chain head is a same-address footprint-overlapping Store or
+//          AtomicStore (the path-sensitive subset).
 // CEP:WHY Dead stores waste bandwidth and defeat load forwarding.
 // CEP:STATUS complete
 // CEP:FAILURE Conservative barriers: any reader, any footprint-
@@ -254,7 +254,11 @@ pub fn dead_store_elim(graph: &mut Graph, mode: DseMode) -> usize {
 // CEP:WHAT The per-store legality check for DSE.
 // CEP:WHY The mode switches select the walk's stopping rules.
 // CEP:STATUS complete
-// CEP:FAILURE False whenever a rule cannot prove the overwrite.
+// CEP:FAILURE False whenever a rule cannot prove the overwrite; in
+//          Partial mode a StatePhi is crossed only when every incoming
+//          class-r chain head is a same-address footprint-overlapping
+//          Store or AtomicStore, so a sibling-path overwrite alone never
+//          kills a store whose own path still carries its value.
 // CEP:ASSUMES Single-successor chains; fan-out chains are skipped.
 // CEP:COST O(chain length).
 // CEP:EVIDENCE cargo test -p vortex-passes-scalar
@@ -288,21 +292,36 @@ fn dead_on_chain(graph: &Graph, s: NodeId, r: u32, mode: &DseMode) -> bool {
                 }
             }
             Op::StatePhi => {
-                if *mode == DseMode::Partial {
-                    let other = n
-                        .state
-                        .iter()
-                        .find(|(sr, p)| *sr == r && *p != s)
-                        .map(|(_, p)| *p);
-                    if let Some(o) = other {
-                        if graph.node(o).is_some_and(|on| on.op == Op::Store)
-                            && addr_of(graph, o) == s_addr
-                        {
-                            return true;
-                        }
-                    }
+                if *mode != DseMode::Partial {
+                    return false;
                 }
-                return false;
+                // Fall through past the merge only when every incoming
+                // class-r chain head is a same-address, footprint-
+                // overlapping Store or AtomicStore: each path into the
+                // merge must end in an overwrite of the tracked address,
+                // so the merged chain's later overwrite proves s dead on
+                // its own path too. A sibling-path overwrite alone (`*p=1;
+                // if(c){*p=2} else {}`) proves nothing about the arm that
+                // still carries s's value.
+                let heads: Vec<NodeId> = n
+                    .state
+                    .iter()
+                    .filter(|(sr, _)| *sr == r)
+                    .map(|(_, p)| *p)
+                    .collect();
+                if heads.is_empty() {
+                    return false;
+                }
+                let every_head_overwrites = heads.iter().all(|h| {
+                    graph
+                        .node(*h)
+                        .is_some_and(|hn| matches!(hn.op, Op::Store | Op::AtomicStore))
+                        && addr_of(graph, *h) == s_addr
+                        && graph.node(*h).is_some_and(|hn| hn.footprint & s_foot != 0)
+                });
+                if !every_head_overwrites {
+                    return false;
+                }
             }
             op if is_reader(op) => return false,
             _ => {

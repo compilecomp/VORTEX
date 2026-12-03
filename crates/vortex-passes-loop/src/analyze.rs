@@ -397,7 +397,9 @@ fn decides(f1: &CorrFact, f2: &CorrFact) -> Option<bool> {
 /// propagation.
 // CEP:WHAT Two layers over one range engine: (1) a global min/max range
 ///        per pure value (item 56) computed to a fixpoint in arena
-///        order, folding comparisons whose operand ranges are disjoint;
+///        order, folding comparisons whose operand ranges decide them
+///        (Lt on disjoint hulls; Eq on the same singleton or disjoint
+///        ranges);
 ///        (2) branch-correlated facts (item 55): conditions of
 ///        dominating If arms imply or contradict dependent branch
 ///        conditions (after `if (x > 0)`, a test `x < 0` folds to
@@ -475,12 +477,16 @@ pub fn propagate_ranges(graph: &mut Graph) -> BTreeMap<NodeId, Range> {
         let definitely = if op == Op::Lt {
             a.hi < b.lo
         } else {
-            a.lo == a.hi && b.lo == b.hi && a.lo != b.lo
+            // Eq folds to 1 only when both ranges are the SAME singleton;
+            // the previous arms swapped the pair and folded to the wrong
+            // constant (regression JIT-a148c).
+            a.lo == a.hi && b.lo == b.hi && a.lo == b.lo
         };
         let definitely_not = if op == Op::Lt {
             a.lo >= b.hi
         } else {
-            a.lo == a.hi && b.lo == b.hi && a.lo == b.lo
+            // Disjoint ranges: no value pair satisfies the equality.
+            a.hi < b.lo || a.lo > b.hi
         };
         if definitely || definitely_not {
             make_const(graph, *id, definitely as i64);

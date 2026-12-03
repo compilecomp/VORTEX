@@ -11,7 +11,12 @@
 // CEP:ASSUMES Programs are verified before interpretation.
 // CEP:COST Test-only; runtime cost irrelevant.
 // CEP:EVIDENCE cargo test -p vortex-t0
-#![allow(clippy::expect_used, clippy::unwrap_used)]
+// CEP:ASSUMES This shared module is compiled once per regression-matrix
+//        binary, so per-binary dead-code liveness cannot see cross-target
+//        usage: every helper here is used by at least one matrix binary,
+//        and a helper dead across all matrices must be deleted, not kept
+//        by this allow.
+#![allow(clippy::expect_used, clippy::unwrap_used, dead_code)]
 
 pub use vortex_nv1::Value;
 pub use vortex_t0::{InlineCache, Interp, Outcome, Rewriter};

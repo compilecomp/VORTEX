@@ -1,4 +1,12 @@
 #!/usr/bin/env python3
+# CEP:FV-CLASS: FV-1
+# CEP:FV-PROVER: Z3 5.4.1 (pip z3-solver 5.4.1.0)
+# CEP:FV-SCRIPT: scripts/z3_opt_ipc.py
+# CEP:FV-SORRY-COUNT: N/A (SMT)
+# CEP:FV-REFINEMENT: Symbolic heap is a 3-node flow graph, 8-bit values, reachability closure depth bounded by node count; bridged by the vortex-passes-ipc crate tests.
+# CEP:FV-AXIOMS: none (bounded encodings only; design.md 6.3/6.7 + catalogue citations in docstring)
+# CEP:FV-TIMEOUT: 60000 ms per check; a timeout or 'unknown' is
+#   UNPROVEN, never false (standard.md 54.5.2); the run exits non-zero.
 """Z3 formal verification: Interprocedural & Affine pass family (OPT/JIT).
 
 Source of truth: design.md chapters 6.3 and 6.7 plus the catalogue items
@@ -53,9 +61,13 @@ import time
 import z3
 
 z3.set_param("smt.random_seed", 0)
+z3.set_param("timeout", 60000)  # bounded per-check budget, ms
 DOM = "OPT"
 
 run_times = {}
+
+
+FAILED = []
 
 
 def run(name, build, nonvac=None):
@@ -65,6 +77,9 @@ def run(name, build, nonvac=None):
     res = s.check()
     dt = (time.perf_counter() - t0) * 1000.0
     run_times[name] = dt
+    expected = z3.sat if ("INFO non-vacuity" in name or "stage 1" in name) else z3.unsat
+    if res != expected:
+        FAILED.append(name)
     if res == z3.unsat:
         print(f"PASS {DOM}: {name} (unsat) [{dt:.1f} ms]")
     elif res == z3.sat:
@@ -78,6 +93,8 @@ def run(name, build, nonvac=None):
         r2 = s2.check()
         tag = "non-vacuous (witness exists)" if r2 == z3.sat else "VACUOUS-HAZARD"
         print(f"    INFO non-vacuity: {tag} [{r2}]")
+        if r2 != z3.sat:
+            FAILED.append(name + " (non-vacuity)")
     return res
 
 
@@ -266,7 +283,8 @@ def main():
     run("IPCP specialization soundness", p5_ipcp_specialization_soundness, p5_nonvac)
     total = sum(run_times.values())
     print(f"SUMMARY OPT: 5 properties, {total:.1f} ms total solver time")
+    return 1 if FAILED else 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

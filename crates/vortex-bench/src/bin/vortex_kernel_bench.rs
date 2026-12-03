@@ -17,6 +17,16 @@
 // CEP:COST O(dynamic instructions) per execution plus O(code) planning.
 // CEP:EVIDENCE scripts/bench/run_bench.sh archived raw results in
 //        docs/audit/benchmark_raw.json.
+//! Kernel benchmark runner. Kernel set: fib, sumvar, and parse (the
+//! timed cross-language kernels) plus fp_probe, array_probe, and
+//! heap_probe (the feature-gap probes). Each kernel program is built
+//! in-process, verified, and executed on both public JIT entry points,
+//! T0 (interpreter reference) and T1 (copy-and-patch), one process per
+//! kernel/tier pair. Checksum contract: a timed run prints
+//! `<checksum> <internal_ns>` on stdout, where the checksum is the
+//! kernel's deterministic result word and must agree across tiers and
+//! across the language implementations in scripts/bench; a failed run
+//! prints the typed error instead and never invents a checksum.
 use vortex_runtime::{Heap, HeapConfig};
 use vortex_t0::{Interp, Outcome};
 use vortex_t1::{classify, plan_method, Executor};

@@ -1,4 +1,12 @@
 #!/usr/bin/env python3
+# CEP:FV-CLASS: FV-1
+# CEP:FV-PROVER: Z3 5.4.1 (pip z3-solver 5.4.1.0)
+# CEP:FV-SCRIPT: scripts/z3_opt_memory.py
+# CEP:FV-SORRY-COUNT: N/A (SMT)
+# CEP:FV-REFINEMENT: 4 abstract locations, field offsets {-1(unknown),0,8}, 2-thread bounded histories; bridged by the Rust memory-pass tests.
+# CEP:FV-AXIOMS: none (bounded encodings only; design.md citations in docstring)
+# CEP:FV-TIMEOUT: 60000 ms per check; a timeout or 'unknown' is
+#   UNPROVEN, never false (standard.md 54.5.2); the run exits non-zero.
 """Z3 formal verification: the vortex-passes-memory optimization family.
 
 Source of truth: /home/z/my-project/design.md, Alias Analysis Subsystem
@@ -49,6 +57,9 @@ DOM = "OPT"
 run_times = {}
 
 
+FAILED = []
+
+
 def run(name, build, nonvac=None):
     s = z3.Solver()
     build(s)
@@ -56,6 +67,9 @@ def run(name, build, nonvac=None):
     res = s.check()
     dt = (time.perf_counter() - t0) * 1000.0
     run_times[name] = dt
+    expected = z3.sat if ("INFO non-vacuity" in name or "stage 1" in name) else z3.unsat
+    if res != expected:
+        FAILED.append(name)
     if res == z3.unsat:
         print(f"PASS OPT: {name} (unsat) [{dt:.1f} ms]")
     elif res == z3.sat:
@@ -69,6 +83,8 @@ def run(name, build, nonvac=None):
         r2 = s2.check()
         tag = "non-vacuous (witness exists)" if r2 == z3.sat else "VACUOUS-HAZARD"
         print(f"    INFO non-vacuity: {tag} [{r2}]")
+        if r2 != z3.sat:
+            FAILED.append(name + " (non-vacuity)")
     return res
 
 
@@ -313,7 +329,7 @@ def main():
         nonvac=opt6_negative_control)
     total = sum(run_times.values())
     print(f"DONE z3_opt_memory.py total_solver_ms={total:.1f}")
-    return 0
+    return 1 if FAILED else 0
 
 
 if __name__ == "__main__":

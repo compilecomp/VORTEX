@@ -8,8 +8,10 @@
 //        contract every consumer shares.
 // CEP:CLASS CEP-1
 // CEP:STATUS complete
-// CEP:FAILURE Conflicting constants collapse to Top; the sweep is
-//        bounded and deterministic.
+// CEP:FAILURE Conflicting constants collapse to Top, which absorbs
+//        further observations and never rises back to a constant; an
+//        unobserved cell is the Unknown bottom, not a conflict. The
+//        sweep is bounded and deterministic.
 // CEP:ASSUMES Actual evaluation walks ConstInt, the pure integer ops,
 //        and TupleExtract formal reads only.
 // CEP:COST O(rounds * sites * args), rounds = 2 * functions + 2.
@@ -24,13 +26,17 @@ use vortex_ir::Op;
 /// Extra fixpoint sweeps beyond one pass over the functions.
 const IPCP_ROUND_SLACK: usize = 2;
 
-/// The per-(function, formal) constant lattice cell.
+/// The per-(function, formal) constant lattice cell. The cell order is
+/// Unknown (bottom) < Const(v) < Top (top): cells only descend, so a
+/// collapsed Top can never rise back to a constant.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LatticeCell {
-    /// No constant knowledge.
-    Top,
-    /// All sites agree on this constant.
+    /// Bottom: no observation has reached this cell yet.
+    Unknown,
+    /// Every site observed so far agrees on this constant.
     Const(i64),
+    /// Top: conflicting observations collapsed here; absorbing.
+    Top,
 }
 
 /// Parameter lattice alias used by downstream passes.
@@ -59,7 +65,8 @@ pub struct IpcpResult {
 // CEP:WHY Constants across calls feed cloning, evaluation, and dead
 //        code removal (catalogues 123, 124).
 // CEP:STATUS complete
-// CEP:FAILURE Conflicting constants collapse to Top; the sweep is
+// CEP:FAILURE Conflicting constants collapse to Top, which absorbs
+//        further observations and never rises back; the sweep is
 //        bounded and deterministic (rounds = 2 * functions + 2).
 // CEP:ASSUMES Actual evaluation walks ConstInt, the pure integer ops,
 //        and TupleExtract formal reads only.
@@ -80,11 +87,18 @@ pub fn ipcp(module: &Module, inline_size: usize) -> IpcpResult {
                     continue;
                 };
                 let key = (callee, i);
-                let cell = lattice.get(&key).copied().unwrap_or(LatticeCell::Top);
+                // An absent cell is the Unknown bottom: the first
+                // observation seeds a constant, agreeing observations
+                // keep it, and any conflict (or an already-collapsed
+                // Top) absorbs, never rising back.
+                let cell = lattice
+                    .get(&key)
+                    .copied()
+                    .unwrap_or(LatticeCell::Unknown);
                 let merged = match cell {
-                    LatticeCell::Top => LatticeCell::Const(v),
+                    LatticeCell::Unknown => LatticeCell::Const(v),
                     LatticeCell::Const(old) if old == v => cell,
-                    _ => LatticeCell::Top,
+                    LatticeCell::Const(_) | LatticeCell::Top => LatticeCell::Top,
                 };
                 if merged != cell {
                     lattice.insert(key, merged);

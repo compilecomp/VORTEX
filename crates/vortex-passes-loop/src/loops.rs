@@ -518,9 +518,13 @@ pub fn bce(graph: &mut Graph, header: NodeId) -> Result<BceReport, LoopError> {
         let (definitely, definitely_not) = if cc.0 == Op::Lt {
             (a.hi < b.lo, a.lo >= b.hi)
         } else {
+            // Eq is decidable only on same singletons (always true) or
+            // disjoint ranges (always false); anything else stays unfolded.
+            // Regression JIT-a148b: the previous arms swapped the pair and
+            // pruned the taken path.
             (
-                a.lo == a.hi && b.lo == b.hi && a.lo != b.lo,
                 a.lo == a.hi && b.lo == b.hi && a.lo == b.lo,
+                a.hi < b.lo || a.lo > b.hi,
             )
         };
         if definitely {

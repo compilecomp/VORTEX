@@ -1,4 +1,12 @@
 #!/usr/bin/env python3
+# CEP:FV-CLASS: FV-1
+# CEP:FV-PROVER: Z3 5.4.1 (pip z3-solver 5.4.1.0)
+# CEP:FV-SCRIPT: scripts/z3_phoenix.py
+# CEP:FV-SORRY-COUNT: N/A (SMT)
+# CEP:FV-REFINEMENT: Bounded frame/class model; bridged by the Rust Phoenix test suite.
+# CEP:FV-AXIOMS: none (bounded encodings only; design.md citations in docstring)
+# CEP:FV-TIMEOUT: 60000 ms per check; a timeout or 'unknown' is
+#   UNPROVEN, never false (standard.md 54.5.2); the run exits non-zero.
 """Z3 formal verification: Live Hot Code Swapping Subsystem (Phoenix).
 
 Source of truth: design.md lines 10032-10213 ("Live Hot Code Swapping
@@ -37,9 +45,13 @@ import time
 import z3
 
 z3.set_param("smt.random_seed", 0)
+z3.set_param("timeout", 60000)  # bounded per-check budget, ms
 DOM = "PHOENIX"
 
 run_times = {}
+
+
+FAILED = []
 
 
 def run(name, build):
@@ -49,6 +61,9 @@ def run(name, build):
     res = s.check()
     dt = (time.perf_counter() - t0) * 1000.0
     run_times[name] = dt
+    expected = z3.sat if ("INFO non-vacuity" in name or "stage 1" in name) else z3.unsat
+    if res != expected:
+        FAILED.append(name)
     if res == z3.unsat:
         print(f"PASS {DOM}: {name} (unsat) [{dt:.1f} ms]")
         return "PASS"
@@ -200,7 +215,7 @@ def main():
     run("swap serialization with drain (6.8)", p3_swap_serialization)
     total = sum(run_times.values())
     print(f"DONE z3_phoenix.py total_solver_ms={total:.1f}")
-    return 0
+    return 1 if FAILED else 0
 
 
 if __name__ == "__main__":

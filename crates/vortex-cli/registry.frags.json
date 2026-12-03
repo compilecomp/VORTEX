@@ -78,5 +78,15 @@
     "domain": "CS",
     "function": "dice_derived_diff",
     "path": "crates/vortex-cli/src/subsystems/phoenix.rs"
+  },
+  "CS-a30": {
+    "domain": "CS",
+    "function": "build_demo_graph",
+    "path": "crates/vortex-cli/src/main.rs"
+  },
+  "CS-a31": {
+    "domain": "CS",
+    "function": "cmd_pipeline",
+    "path": "crates/vortex-cli/src/pipeline_cmd.rs"
   }
 }
