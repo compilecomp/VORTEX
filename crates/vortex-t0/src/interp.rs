@@ -33,7 +33,7 @@ use vortex_ugb::{CmpKind, Instr, Operand, Program};
 // CEP:COST O(1).
 // CEP:EVIDENCE cargo test -p vortex-t0
 pub(crate) use crate::frames::Step;
-pub(crate) use crate::frames::{count_of, decode_offset, imm_const, local, reg, target, type_tag};
+pub(crate) use crate::frames::{count_of, decode_offset, icmp, imm_const, local, reg, target, type_tag};
 pub use crate::frames::{
     CacheEntry, CacheState, DeoptState, Dst, Frame, HotEvent, InlineCache, Outcome, ProfileSlots,
     Thresholds,
@@ -147,8 +147,11 @@ impl Interp {
     }
 
     /// Executes one instruction.
-    // CEP:WHAT Decodes and executes the instruction at the PC.
-    // CEP:WHY The dispatch loop is the hot path of T0.
+    // CEP:WHAT Decodes and executes the instruction at the PC with a
+    //        zero-allocation dispatch prologue (bytecode, caps, and
+    //        operands are borrowed; the owned Instr carries no clones).
+    // CEP:WHY The dispatch loop is the hot path of T0: cloning the whole
+    //        method body per step made dispatch O(|code|) per instruction.
     // CEP:STATUS complete
     // CEP:FAILURE Typed Trap per fault class; Deopt on guard failure.
     // CEP:ASSUMES Verified bytecode.
@@ -161,29 +164,38 @@ impl Interp {
         stack: &mut Vec<Frame>,
         rewriter: &mut Rewriter,
     ) -> RtResult<Step> {
-        let code = self
+        // Hot-path discipline: this prologue allocates nothing. The
+        // method bytecode is borrowed for decode (the returned Instr is
+        // owned), the environment caps are checked against the same
+        // borrowed method, and operands stay a slice of the owned
+        // instruction. Cloning all three per step made dispatch
+        // O(|code|) per instruction on top of three heap allocations.
+        let m = self
             .program
             .method(frame.method)
-            .map(|m| m.code.clone())
-            .unwrap_or_default();
-        let (instr, size) = Instr::decode(&code, frame.pc).map_err(|e| Trap::InvalidEncoding {
+            .ok_or(Trap::InvalidEncoding { offset: 0 })?;
+        let (instr, size) = Instr::decode(&m.code, frame.pc).map_err(|e| Trap::InvalidEncoding {
             offset: frame.pc + decode_offset(&e),
         })?;
         let pc = frame.pc;
         self.record_types(frame, &instr);
-        let env_caps = self
-            .program
-            .method(frame.method)
-            .map(|m| m.env_caps.clone())
-            .unwrap_or_default();
-        for cap in instr.op.info().caps {
-            if !env_caps.contains(cap) {
-                return Err(Trap::CapabilityViolation {
-                    perm: cap.ordinal(),
-                });
-            }
+        // Second lookup is infallible here: decode already proved the
+        // method exists and the program is immutable between lookups.
+        let caps_missing = self.program.method(frame.method).and_then(|m| {
+            instr
+                .op
+                .info()
+                .caps
+                .iter()
+                .find(|c| !m.env_caps.contains(c))
+                .copied()
+        });
+        if let Some(cap) = caps_missing {
+            return Err(Trap::CapabilityViolation {
+                perm: cap.ordinal(),
+            });
         }
-        let ops = instr.operands.clone();
+        let ops = instr.operands.as_slice();
         if matches!(
             instr.op,
             UOp::LoadLocal | UOp::AddImm | UOp::StoreLocal | UOp::Cmp | UOp::JumpIfTrue
@@ -363,13 +375,14 @@ impl Interp {
                 };
                 let count = count_of(&ops);
                 let dst = reg(&ops, 0);
-                let args: Vec<Value> = frame.regs[..count.min(frame.regs.len())].to_vec();
                 // Inline cache update for the caller's site (T0 6.5).
                 let caller_method = frame.method;
                 let cache = self.caches.entry((caller_method, pc)).or_default();
                 cache.lookup(callee);
                 self.bump_calls(callee, self.thresholds);
-                self.enter_callee(frame, stack, callee, &args, Dst::Reg(dst), pc + size)?;
+                // Arguments copy straight out of the caller's registers
+                // inside enter_callee: no per-call argument Vec.
+                self.enter_callee(frame, stack, callee, count, Dst::Reg(dst), pc + size)?;
                 return Ok(Step::Continue);
             }
             UOp::Return => {
@@ -488,9 +501,10 @@ impl Interp {
                     }
                 };
                 let count = count_of(&ops);
-                let args: Vec<Value> = frame.regs[..count.min(frame.regs.len())].to_vec();
                 self.bump_calls(callee, self.thresholds);
-                self.enter_callee(frame, stack, callee, &args, Dst::Local(l), pc + size)?;
+                // No per-call argument Vec: enter_callee reads the
+                // caller's registers directly.
+                self.enter_callee(frame, stack, callee, count, Dst::Local(l), pc + size)?;
                 return Ok(Step::Continue);
             }
             UOp::SuperCmpBranch => {
@@ -522,22 +536,39 @@ impl Interp {
     }
 
     /// Pushes the caller frame and installs the callee frame.
-    // CEP:WHAT Transfers control into a callee with a pending destination.
-    // CEP:WHY Calls, direct calls, and super calls share one path.
+    // CEP:WHAT Transfers control into a callee with a pending destination,
+    //        copying call arguments straight from the caller's registers.
+    // CEP:WHY Calls, direct calls, and super calls share one path, with no
+    //        per-call argument vector: the caller's register window is read
+    //        before it moves to the stack via mem::take (no clones).
     // CEP:STATUS complete
     // CEP:FAILURE Trap::InvalidEncoding for unknown callees.
     // CEP:ASSUMES Args fit the callee's registers.
-    // CEP:COST O(frame size).
+    // CEP:COST O(frame size); one allocation per new callee frame.
     // CEP:EVIDENCE cargo test -p vortex-t0
     fn enter_callee(
         &mut self,
         frame: &mut Frame,
         stack: &mut Vec<Frame>,
         callee: u32,
-        args: &[Value],
+        count: usize,
         dst: Dst,
         return_pc: usize,
     ) -> RtResult<()> {
+        let m = self
+            .program
+            .method(callee)
+            .ok_or(Trap::InvalidEncoding { offset: 0 })?;
+        let (reg_count, local_count) = (m.reg_count as usize, m.local_count as usize);
+        let mut new_frame = Frame {
+            method: callee,
+            regs: vec![Value::undefined(); reg_count],
+            locals: vec![Value::undefined(); local_count],
+            pc: 0,
+            pending_dst: Dst::Reg(0),
+        };
+        let n = count.min(frame.regs.len()).min(new_frame.regs.len());
+        new_frame.regs[..n].copy_from_slice(&frame.regs[..n]);
         stack.push(Frame {
             method: frame.method,
             regs: std::mem::take(&mut frame.regs),
@@ -545,22 +576,6 @@ impl Interp {
             pc: return_pc,
             pending_dst: dst,
         });
-        let m = self
-            .program
-            .method(callee)
-            .ok_or(Trap::InvalidEncoding { offset: 0 })?;
-        let mut new_frame = Frame {
-            method: callee,
-            regs: vec![Value::undefined(); m.reg_count as usize],
-            locals: vec![Value::undefined(); m.local_count as usize],
-            pc: 0,
-            pending_dst: Dst::Reg(0),
-        };
-        for (i, a) in args.iter().enumerate() {
-            if i < new_frame.regs.len() {
-                new_frame.regs[i] = *a;
-            }
-        }
         *frame = new_frame;
         Ok(())
     }
@@ -774,24 +789,5 @@ impl Interp {
         if *c == thresholds.loop_iters {
             self.hot_events.push(HotEvent::Loop(method, pc));
         }
-    }
-}
-
-/// Applies a comparison kind to two immediate integers.
-// CEP:WHAT Selects the integer predicate of a comparison kind.
-// CEP:WHY CMP and CMP_BRANCH share one integer selector table.
-// CEP:STATUS complete
-// CEP:FAILURE Cannot fail.
-// CEP:ASSUMES None.
-// CEP:COST O(1).
-// CEP:EVIDENCE cargo test -p vortex-t0
-fn icmp(kind: CmpKind, x: i64, y: i64) -> bool {
-    match kind {
-        CmpKind::Eq => x == y,
-        CmpKind::Ne => x != y,
-        CmpKind::Lt => x < y,
-        CmpKind::Le => x <= y,
-        CmpKind::Gt => x > y,
-        CmpKind::Ge => x >= y,
     }
 }

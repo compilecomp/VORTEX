@@ -18,7 +18,7 @@
 use std::collections::HashMap;
 use vortex_nv1::{Classification, Value};
 use vortex_runtime::{Heap, HeapConfig};
-use vortex_ugb::{Operand, Program};
+use vortex_ugb::{CmpKind, Operand, Program};
 
 use crate::interp::Interp;
 
@@ -449,5 +449,26 @@ impl Interp {
             exec_counts: HashMap::new(),
             program,
         }
+    }
+}
+
+/// Applies a comparison kind to two immediate integers.
+// CEP:WHAT Selects the integer predicate of a comparison kind.
+// CEP:WHY CMP and CMP_BRANCH share one integer selector table; moved here
+//        from interp.rs (atomic-file split) so the dispatch loop stays
+//        under the CEP-1 file limit after the zero-allocation hot path.
+// CEP:STATUS complete
+// CEP:FAILURE Cannot fail.
+// CEP:ASSUMES None.
+// CEP:COST O(1).
+// CEP:EVIDENCE cargo test -p vortex-t0
+pub(crate) fn icmp(kind: CmpKind, x: i64, y: i64) -> bool {
+    match kind {
+        CmpKind::Eq => x == y,
+        CmpKind::Ne => x != y,
+        CmpKind::Lt => x < y,
+        CmpKind::Le => x <= y,
+        CmpKind::Gt => x > y,
+        CmpKind::Ge => x >= y,
     }
 }
