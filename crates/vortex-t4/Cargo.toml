@@ -12,3 +12,10 @@ workspace = true
 [dependencies]
 vortex-ir = { path = "../vortex-ir" }
 vortex-opt = { path = "../vortex-opt" }
+vortex-t2 = { path = "../vortex-t2" }
+
+[dev-dependencies]
+vortex-ugb = { path = "../vortex-ugb" }
+vortex-runtime = { path = "../vortex-runtime" }
+vortex-t0 = { path = "../vortex-t0" }
+vortex-t1 = { path = "../vortex-t1" }

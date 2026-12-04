@@ -1,20 +1,25 @@
 // CEP:FILE crates/vortex-t4/src/compile.rs
 // CEP:WHAT The T4 compilation pipeline: the T2/T3 pass set iterated with
 //        full GVN equivalence (Class 2) under the tier's node budget,
-//        with work accounting and early capping (tier design 6.3-6.5).
+//        with work accounting and early capping (tier design 6.3-6.5),
+//        plus the executable path that lowers the optimized graph to
+//        UGB code through the tier's shared emit step.
 // CEP:WHY T4 applies O(n^2) passes only for hot code; the budget bounds
-//        the cost and capping preserves progress.
+//        the cost and capping preserves progress. Design 6.2 makes
+//        compiled code C_k the codomain of every tier, so the pipeline
+//        also ends in code the T0/T1 executors run.
 // CEP:CLASS CEP-1
 // CEP:STATUS complete
 // CEP:FAILURE Budget overrun caps the tier at the current level rather
-//        than exceeding the documented bound.
+//        than exceeding the documented bound; out-of-shape graphs are
+//        typed T4ExecError entries.
 // CEP:ASSUMES The graph passed verification.
 // CEP:COST O(|IR|^2) work units bounded by the budget.
 // CEP:EVIDENCE cargo test -p vortex-t4
 //! T4 compilation pipeline.
 
 use std::fmt;
-use vortex_ir::Graph;
+use vortex_ir::{verify, Graph, VerifyError};
 use vortex_opt::passes::run_pipeline;
 
 /// T4 configuration (tier design 6.5: B_4 = 2 us per node).
@@ -122,4 +127,82 @@ pub fn compile_t4(graph: &mut Graph, config: T4Config) -> T4Stats {
         let _ = before;
     }
     stats
+}
+
+/// Failures of the executable compile path.
+// CEP:WHAT Wraps the verifier and the shared shape/lowering failures.
+// CEP:WHY The executable pipeline must report which stage rejected the
+//        graph; the bench prints the typed reason verbatim.
+// CEP:STATUS complete
+// CEP:FAILURE Cannot fail.
+// CEP:ASSUMES None.
+// CEP:COST O(1).
+// CEP:EVIDENCE cargo test -p vortex-t4
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum T4ExecError {
+    /// The graph failed Valid_IR verification.
+    InvalidIr(VerifyError),
+    /// The optimized graph is outside the supported kernel shape.
+    Shape(vortex_t2::ShapeError),
+}
+
+impl fmt::Display for T4ExecError {
+    // CEP:WHAT Renders the typed failure with its stage.
+    // CEP:WHY Diagnostics must name the rejecting stage and rule.
+    // CEP:STATUS complete
+    // CEP:FAILURE Formatter errors only.
+    // CEP:ASSUMES None.
+    // CEP:COST O(1).
+    // CEP:EVIDENCE cargo test -p vortex-t4
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            T4ExecError::InvalidIr(e) => write!(f, "invalid IR: {e}"),
+            T4ExecError::Shape(e) => write!(f, "graph outside the supported kernel shape: {e}"),
+        }
+    }
+}
+
+impl std::error::Error for T4ExecError {}
+
+/// The executable artifact of one T4 compile: pipeline statistics plus
+/// the lowered UGB method.
+// CEP:WHAT Carries what the Class-2 rounds did and the code produced.
+// CEP:WHY A working tier reports both halves: rewrites and executable
+//        output.
+// CEP:STATUS complete
+// CEP:FAILURE Cannot fail.
+// CEP:ASSUMES None.
+// CEP:COST O(1).
+// CEP:EVIDENCE cargo test -p vortex-t4
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct T4Executable {
+    /// Counters from the iterated pipeline.
+    pub stats: T4Stats,
+    /// The lowered, assemblable UGB method.
+    pub method: vortex_t2::LoweredMethod,
+}
+
+/// Compiles a graph at tier T4 and lowers the result to executable UGB
+/// code: verify, run the Class-2 iterated pipeline under the tier
+/// budget, then emit through the shared kernel-shape emit step (tier
+/// monotonicity: T4 builds on the T2 tier's lowering, Passes(T2) is a
+/// subset of Passes(T4)).
+// CEP:WHAT Runs compile_t4 and the T2 emit step as one typed pipeline.
+// CEP:WHY The tier contract ends in code: the bench assembles this
+//        output, verifies it with the UGB verifier, and executes it on
+//        T0/T1 against the reference checksum pins.
+// CEP:STATUS complete
+// CEP:FAILURE Typed T4ExecError for invalid IR and out-of-shape graphs.
+// CEP:ASSUMES The graph satisfies Valid_IR on entry and exit.
+// CEP:COST O(|IR|^2) passes + O(|IR|) emission.
+// CEP:EVIDENCE cargo test -p vortex-t4
+// CEP:ID: JIT-a488
+pub fn compile_t4_executable(
+    graph: &mut Graph,
+    config: T4Config,
+) -> Result<T4Executable, T4ExecError> {
+    verify(graph).map_err(T4ExecError::InvalidIr)?;
+    let stats = compile_t4(graph, config);
+    let method = vortex_t2::lower_graph(graph).map_err(T4ExecError::Shape)?;
+    Ok(T4Executable { stats, method })
 }

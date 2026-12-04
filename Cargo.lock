@@ -557,6 +557,10 @@ name = "vortex-t2"
 version = "0.1.0"
 dependencies = [
  "vortex-ir",
+ "vortex-runtime",
+ "vortex-t0",
+ "vortex-t1",
+ "vortex-ugb",
 ]
 
 [[package]]
@@ -565,6 +569,11 @@ version = "0.1.0"
 dependencies = [
  "vortex-ir",
  "vortex-opt",
+ "vortex-runtime",
+ "vortex-t0",
+ "vortex-t1",
+ "vortex-t2",
+ "vortex-ugb",
 ]
 
 [[package]]

@@ -1,11 +1,16 @@
 // CEP:FILE crates/vortex-t2/src/lib.rs
-// CEP:WHAT T2 tier pipeline: all Class-0 (O(1) per node) passes in one
-//        scan each under the B_2 = 100 ns/node compilation budget.
-// CEP:WHY Tier taxonomy 6.3: T2 applies every O(1)-complexity pass once,
-//        never iterating to a fixed point, in O(|IR|) total.
+// CEP:WHAT T2 tier: the Class-0 (O(1) per node) pass pipeline in one
+//        scan each under the B_2 budget, plus the tier's executable
+//        contract — kernel-shape analysis, graph-to-UGB emission, and a
+//        concrete evaluator that prove and produce working code.
+// CEP:WHY Tier taxonomy 6.3: T2 applies every O(1)-complexity pass once
+//        in O(|IR|); design 6.2 makes compiled code C_k the tier's
+//        codomain, so the tier also lowers verified kernel graphs to
+//        UGB artifacts the T0/T1 executors run.
 // CEP:CLASS CEP-1
 // CEP:STATUS complete
-// CEP:FAILURE Budget exhaustion caps optimization at the current pass.
+// CEP:FAILURE Budget exhaustion caps optimization at the current pass;
+//        out-of-shape graphs are typed T2ExecError/ShapeError.
 // CEP:ASSUMES Graphs pass Valid_IR before compilation.
 // CEP:COST O(|IR|) per pass, one pass each; B_2 = 100 ns per node.
 // CEP:EVIDENCE cargo test -p vortex-t2
@@ -16,13 +21,29 @@
 //! second (rewrites redundant casts), peephole third (rewires identity
 //! chains), single-pass DCE last (sweeps what became dead). Each pass
 //! visits every node a constant number of times.
+//!
+//! Executable contract (design 6.2: every tier's codomain is compiled
+//! code C_k with ⟦C_k⟧ = ⟦f⟧): beyond the pass statistics, the tier
+//! lowers verified kernel graphs to UGB code (`emit`) that the T0
+//! interpreter and the T1 executor run, and evaluates graphs concretely
+//! (`eval`) so pass application is provably semantics-preserving.
+//! `kernel` ships the pinned verification kernels.
 
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
+pub mod emit;
+pub mod eval;
+pub mod kernel;
 pub mod passes;
+pub mod shape;
 
-use vortex_ir::Graph;
+use std::fmt;
+use vortex_ir::{verify, Graph, VerifyError};
+
+pub use emit::{lower_graph, lower_shape, LoweredMethod};
+pub use eval::{eval_graph, eval_shape, EVAL_ITERATION_BOUND};
+pub use shape::{analyze, LoopShape, PhiPair, ShapeError};
 
 /// T2 policy and budget parameters.
 // CEP:WHAT Holds the B_2 budget model and pass toggles.
@@ -134,6 +155,79 @@ pub fn compile_t2(graph: &mut Graph, config: T2Config) -> T2Stats {
     }
     stats.budget_exhausted = exhausted;
     stats
+}
+
+/// Failures of the executable compile path.
+// CEP:WHAT Wraps the verifier and the shape/lowering failure types.
+// CEP:WHY Executable compiles must report which stage rejected the
+//        graph; callers print the typed reason verbatim.
+// CEP:STATUS complete
+// CEP:FAILURE Cannot fail.
+// CEP:ASSUMES None.
+// CEP:COST O(1).
+// CEP:EVIDENCE cargo test -p vortex-t2
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum T2ExecError {
+    /// The graph failed Valid_IR verification.
+    InvalidIr(VerifyError),
+    /// The graph is outside the supported kernel shape.
+    Shape(ShapeError),
+}
+
+impl fmt::Display for T2ExecError {
+    // CEP:WHAT Renders the typed failure with its stage.
+    // CEP:WHY The bench prints these reasons in its cells.
+    // CEP:STATUS complete
+    // CEP:FAILURE Formatter errors only.
+    // CEP:ASSUMES None.
+    // CEP:COST O(1).
+    // CEP:EVIDENCE cargo test -p vortex-t2
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            T2ExecError::InvalidIr(e) => write!(f, "invalid IR: {e}"),
+            T2ExecError::Shape(e) => write!(f, "graph outside the supported kernel shape: {e}"),
+        }
+    }
+}
+
+impl std::error::Error for T2ExecError {}
+
+/// The executable artifact of one T2 compile: pass statistics plus the
+/// lowered UGB method.
+// CEP:WHAT Carries what the passes did and the code they produced.
+// CEP:WHY A working tier reports both halves: rewrites and executable
+//        output.
+// CEP:STATUS complete
+// CEP:FAILURE Cannot fail.
+// CEP:ASSUMES None.
+// CEP:COST O(1).
+// CEP:EVIDENCE cargo test -p vortex-t2
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct T2Executable {
+    /// Counters from the T2 pass pipeline.
+    pub stats: T2Stats,
+    /// The lowered, assemblable UGB method.
+    pub method: LoweredMethod,
+}
+
+/// Compiles a graph at tier T2 and lowers the result to executable UGB
+/// code: verify, run the Class-0 pass pipeline under the B_2 budget,
+/// then emit through the documented kernel shape.
+// CEP:WHAT Runs compile_t2 and lower_graph as one typed pipeline.
+// CEP:WHY The tier contract ends in code: the bench assembles this
+//        output, verifies it with the UGB verifier, and executes it on
+//        T0/T1, comparing the result word against the reference pins.
+// CEP:STATUS complete
+// CEP:FAILURE Typed T2ExecError for invalid IR and out-of-shape graphs.
+// CEP:ASSUMES The graph satisfies Valid_IR on entry and exit.
+// CEP:COST O(|IR|) passes + O(|IR|) emission.
+// CEP:EVIDENCE cargo test -p vortex-t2
+// CEP:ID: JIT-a487
+pub fn compile_t2_executable(graph: &mut Graph, config: T2Config) -> Result<T2Executable, T2ExecError> {
+    verify(graph).map_err(T2ExecError::InvalidIr)?;
+    let stats = compile_t2(graph, config);
+    let method = lower_graph(graph).map_err(T2ExecError::Shape)?;
+    Ok(T2Executable { stats, method })
 }
 
 pub use passes::fold_fp_constants;

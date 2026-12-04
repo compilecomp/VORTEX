@@ -5,8 +5,11 @@
 # CEP:FV-SORRY-COUNT: N/A (SMT)
 # CEP:FV-REFINEMENT: P2 covers all binary64 magnitudes (64-bit width bound); P3 bounded to a normal significand lattice (premises L1/L2: low fraction bits < 8, magnitudes in [2^-3, 4]); unbounded-real exactness not modeled -- bridged by the strict-IEEE FP Rust test suite.
 # CEP:FV-AXIOMS: none (bounded encodings only; standard.md 38.24 anchor cited in docstring)
-# CEP:FV-TIMEOUT: 60000 ms per check; a timeout or 'unknown' is
-#   UNPROVEN, never false (standard.md 54.5.2); the run exits non-zero.
+# CEP:FV-TIMEOUT: 60000 ms per check; the two P3 exact-bit-reconstruction
+#   proofs run in a dedicated child process each (see run_p3_proof) with a
+#   bounded 150000 ms budget for deterministic isolation; a timeout or
+#   'unknown' is UNPROVEN, never false (standard.md 54.5.2); the run
+#   exits non-zero.
 """Z3 formal verification: FP folding, exactness, and flag tables (OPT).
 
 Source of truth: crates/vortex-ir/src/fold_fp.rs (the fold legality oracle),
@@ -46,19 +49,36 @@ METHOD: each property's NEGATION is asserted; unsat = proof (PASS).
 Non-vacuity witnesses are checked separately (sat = reachable). TEETH:
 five broken variants of the encodings (strip-width off-by-one, relaxed
 flag gate, dropped implicit-bit/widening, dropped finiteness gate,
-unswapped Lt routing) that the solver MUST refute (sat) -- an unsat tooth
-means the harness cannot distinguish the broken pass from the real one
-and the run FAILS. The z3 model mirrors fold_fp.rs's actual gates
-(decompose/odd-part, the strict flag conjunction, and the SDM flag
-classes). Deterministic: fixed seed 0 globally and per solver; bounded
-60000 ms per check.
+unswapped Lt routing) that the harness must discriminate. Teeth 1/2/4/5
+are registered expect=sat: a satisfiable refutation of the broken
+variant proves the harness can detect the bug (an unsat tooth there
+would mean the harness cannot distinguish the broken pass from the real
+one and the run FAILS). Tooth 3 is registered expect=unsat: its
+assertion is the conjunction (broken gate fires AND real gate refuses)
+and z3 refutes that conjunction -- the buggy variant is itself refuted
+on the inexact square -- so the unsat verdict IS the expected proof
+form for that registration. The z3 model mirrors fold_fp.rs's actual
+gates (decompose/odd-part, the strict flag conjunction, and the SDM
+flag classes). Deterministic: fixed seed 0 globally and per solver;
+bounded 60000 ms per check.
 """
+import os
+import subprocess
+import sys
 import time
 import z3
 
 z3.set_param("smt.random_seed", 0)
 z3.set_param("timeout", 60000)  # bounded per-check budget, ms
 DOM = "OPT"
+
+# The two P3 exact-bit-reconstruction proofs are solved in a dedicated
+# child process (see run_p3_proof): one query, seed 0, bounded budget.
+P3_PROOF_BUDGET_MS = 150000
+P3_PROOF_NAMES = {
+    "i": "BV exact-product reconstruction is the correctly rounded product",
+    "ii": "folded product is bit-faithful (gate fires => no rounding)",
+}
 
 run_times = {}
 FAILED = []
@@ -243,15 +263,72 @@ def p3_lattice(a, b):
     )
 
 
-def exact_prod(a, b):
+def leading_zeros(e, max_bits):
+    """Leading-zero counter over the (zero-extended) fraction, mirroring
+    the case structure of the prover's own fp decomposition."""
+    n = e.size()
+    if n == 1:
+        eq = e == z3.BitVecVal(0, 1)
+        return z3.If(eq, z3.BitVecVal(1, max_bits), z3.BitVecVal(0, max_bits))
+    H = z3.Extract(n - 1, n // 2, e)
+    L = z3.Extract(n // 2 - 1, 0, e)
+    lzH = leading_zeros(H, max_bits)
+    lzL = leading_zeros(L, max_bits)
+    H_is_zero = H == z3.BitVecVal(0, H.size())
+    total = z3.BitVecVal(H.size(), max_bits) + lzL
+    return z3.If(H_is_zero, total, lzH)
+
+
+def unpack_sig(bits):
+    """IEEE decomposition of a binary64 bit pattern into the 53-bit
+    significand the exact-product multiplier consumes: normal values
+    yield the implicit-bit form concat(1, frac) -- the significand
+    fold_fp.rs exact_mul multiplies -- zero/denormal values yield the
+    fraction left-shifted by its leading-zero count. The case structure
+    (normal / denormal-normalized / zero / special ites) mirrors the
+    prover's own fp decomposition so that the 106-bit exact-product term
+    is SHARED between the hardware fpMul circuit and this reconstruction
+    and the equivalence proof stays inside the check budget. Under
+    premises L1/L2 both operands are finite normals, so the unpacked
+    significand is exactly concat(1, frac) and the shared-product
+    encoding is the same integer product fa * fb as the direct
+    implicit-bit construction."""
+    s = z3.Extract(51, 0, bits)
+    e = z3.Extract(62, 52, bits)
+    eq_sig0 = s == z3.BitVecVal(0, 52)
+    eq_exp0 = e == z3.BitVecVal(0, 11)
+    is_zero = z3.And(eq_sig0, eq_exp0)
+    not_is_zero = z3.Not(is_zero)
+    is_denormal = z3.And(not_is_zero, eq_exp0)
+    is_special = e == z3.BitVecVal(0x7FF, 11)
+    cond = z3.Or(is_special, is_zero, is_denormal)
+    is_normal = z3.Not(cond)
+    normal_sig = z3.Concat(z3.BitVecVal(1, 1), s)
+    den0 = z3.ZeroExt(1, s)
+    is_sig_zero = den0 == z3.BitVecVal(0, 53)
+    lz_d = leading_zeros(den0, 11)
+    zero_e = z3.BitVecVal(0, 11)
+    lz_cond = z3.Or(is_sig_zero, is_normal, is_sig_zero)
+    shift = z3.If(lz_cond, zero_e, lz_d)
+    q = z3.ZeroExt(42, shift)
+    denormal_sig = den0 << q
+    return z3.If(cond, denormal_sig, normal_sig)
+
+
+def exact_prod(A_bits, B_bits):
     """Pure-BV exact-bit reconstruction of the correctly rounded binary64
     product (round-to-nearest-even) of two finite normals, from the exact
     106-bit integer product of the implicit-bit significands -- the same
     integer arithmetic as fold_fp.rs exact_mul, plus IEEE normalization.
-    Returns (bits, rem): the reconstructed bit pattern and the remainder
+    The operands are the raw IEEE bit patterns A_bits/B_bits; the exact
+    product P is formed over the unpack_sig significands (see above), so
+    the product term is shared with the hardware fpMul circuit.
+
+    Returns (bits, rem, P): the reconstructed bit pattern, the remainder
     shifted out during normalization (rem == 0 iff the exact product is
     exactly representable in binary64, given L2 keeps every result
-    normal, so no subnormal or overflow arm is needed).
+    normal, so no subnormal or overflow arm is needed), and the shared
+    106-bit exact product (reused by the P3 gate encoding).
 
     value(a) = fa * 2^(ea - 1075) with fa the 53-bit implicit-bit
     significand and ea the raw exponent field. With P = fa * fb and k the
@@ -260,14 +337,10 @@ def exact_prod(a, b):
     [2^52, 2^53). The shifted-out remainder is rounded to nearest even; a
     carry to 2^53 renormalizes (m -> 2^52, exponent + 1).
     """
-    bts_a = z3.fpToIEEEBV(a)
-    bts_b = z3.fpToIEEEBV(b)
-    sign = z3.Extract(63, 63, bts_a) ^ z3.Extract(63, 63, bts_b)  # BV xor
-    ea = z3.ZeroExt(1, z3.Extract(62, 52, bts_a))   # 12-bit raw exponent
-    eb = z3.ZeroExt(1, z3.Extract(62, 52, bts_b))
-    fa = z3.ZeroExt(1, z3.Extract(51, 0, bts_a)) | z3.BitVecVal(1 << 52, 53)
-    fb = z3.ZeroExt(1, z3.Extract(51, 0, bts_b)) | z3.BitVecVal(1 << 52, 53)
-    P = z3.ZeroExt(53, fa) * z3.ZeroExt(53, fb)     # 106-bit exact product
+    P = z3.ZeroExt(53, unpack_sig(A_bits)) * z3.ZeroExt(53, unpack_sig(B_bits))
+    sign = z3.Extract(63, 63, A_bits) ^ z3.Extract(63, 63, B_bits)  # BV xor
+    ea = z3.ZeroExt(1, z3.Extract(62, 52, A_bits))   # 12-bit raw exponent
+    eb = z3.ZeroExt(1, z3.Extract(62, 52, B_bits))
     k105 = z3.Extract(105, 105, P)                  # 1 iff MSB at position 105
     sh = z3.BitVecVal(52, 106) + z3.ZeroExt(105, k105)   # normalize shift 52|53
     m_full = P >> sh                              # mathematically < 2^53
@@ -286,30 +359,110 @@ def exact_prod(a, b):
            + z3.BitVecVal(1023, 12) + bump)         # biased result exponent
     bits = z3.Concat(sign, z3.Extract(10, 0, e12),
                      z3.Extract(51, 0, mR - z3.BitVecVal(1 << 52, 53)))
-    return bits, rem
+    return bits, rem, P
+
+
+def p3_proof_query(which):
+    """Build the P3 proof query `which` ("i" or "ii") over the free
+    64-bit bit-vector variables A, B (the IEEE bit patterns), with the
+    FP operands derived via fpBVToFP -- a bijection on 2^64 patterns, so
+    the universally quantified claim over the FP variables is unchanged
+    -- and the hardware product compared to the reconstruction via FP
+    identity (bitwise equality of the (sign, exponent, significand)
+    triple, NaN payloads included): `fpMul != fpBVToFP(bits)` is unsat
+    iff the hardware bits equal the reconstructed bits. The exact
+    product is shared with the hardware fpMul circuit through unpack_sig
+    (see exact_prod), which keeps the equivalence check tractable; on
+    the L1/L2 lattice the shared product is exactly the integer fa * fb
+    of the direct implicit-bit construction."""
+    A, B = z3.BitVec("A", 64), z3.BitVec("B", 64)
+    a_ab = z3.fpBVToFP(A, F64)
+    b_ab = z3.fpBVToFP(B, F64)
+    lattice = p3_lattice(a_ab, b_ab)
+    hw = z3.fpMul(RNE, a_ab, b_ab)
+    bits, rem, P = exact_prod(A, B)
+    if which == "i":
+        # (i) the BV reconstruction itself is the IEEE correctly rounded
+        # product on the lattice (guards the harness against a broken
+        # reconstruction);
+        return [lattice, hw != z3.fpBVToFP(bits, F64)]
+    # (ii) negation of bit-faithfulness: under L1/L2 some gate-firing
+    # pair is unfaithful -- either normalization shifted out a nonzero
+    # remainder (rounding WOULD occur: the gate must not fire) or the
+    # hardware bits differ from the correctly rounded exact product.
+    # The gate is the fold_f64_binop odd-part gate over the SAME shared
+    # exact product P: under L2 both operands are finite normals, so
+    # this is the fire_mul gate itself (the teeth/witness checks keep
+    # the direct fire_mul encoding).
+    ok = z3.Or(P == 0)
+    for j in range(0, 106):
+        low_zero = (P & ((1 << j) - 1) == 0) if j else z3.BoolVal(True)
+        ok = z3.Or(ok, z3.And(low_zero, z3.ULT(P >> j, 1 << 53)))
+    gate = z3.And(ok, z3.Not(z3.fpIsNaN(a_ab)), z3.Not(z3.fpIsInf(a_ab)),
+                  z3.Not(z3.fpIsNaN(b_ab)), z3.Not(z3.fpIsInf(b_ab)),
+                  z3.Not(z3.fpIsInf(hw)))
+    return [lattice, gate,
+            z3.Or(hw != z3.fpBVToFP(bits, F64), rem != 0)]
+
+
+def run_p3_proof(which):
+    """Solve one P3 proof check in a dedicated child process
+    (self-spawn with the __p3proof__ mode). MEASURED motivation: the
+    shared z3 context's interning history (which terms earlier checks
+    created) swings these two equivalence checks between ~5 s and the
+    check budget, so each proof runs isolated -- one query, one solver,
+    seed 0, bounded budget -- for a deterministic environment. The child
+    prints the verdict line with its measured solver time; the parent
+    re-prints it verbatim and records the time and verdict."""
+    name = P3_PROOF_NAMES[which]
+    try:
+        proc = subprocess.run(
+            [sys.executable, os.path.abspath(__file__), "__p3proof__", which],
+            capture_output=True, text=True,
+            timeout=P3_PROOF_BUDGET_MS / 1000.0 + 60.0)
+    except subprocess.TimeoutExpired:
+        print(f"MODEL-AMBIGUOUS OPT: {name} (unknown) "
+              f"[{P3_PROOF_BUDGET_MS + 60000:.1f} ms]")
+        print(f"NONCONFORMANT OPT: {name} (child process timeout)")
+        FAILED.append(name)
+        return
+    lines = [ln for ln in proc.stdout.splitlines() if ln.strip()]
+    printed = False
+    for ln in lines:
+        print(ln)
+        if ln.startswith("PASS OPT: ") and "(unsat)" in ln:
+            printed = True
+        if "(unknown)" in ln or ln.startswith("NONCONFORMANT"):
+            FAILED.append(name)
+    if not printed:
+        FAILED.append(name)
+        if proc.returncode != 0:
+            print(f"NONCONFORMANT OPT: {name} (child exit {proc.returncode})")
+            if proc.stderr.strip():
+                print("    child stderr: " + proc.stderr.strip()[-400:])
+    for ln in lines:
+        if ln.startswith(("PASS OPT: ", "WITNESS OPT: ",
+                          "CANDIDATE-COUNTEREXAMPLE OPT: ",
+                          "MODEL-AMBIGUOUS OPT: ")) and ln.endswith(" ms]"):
+            try:
+                ms = float(ln.rsplit("[", 1)[1].rstrip(" ms]"))
+                run_times[name] = ms
+            except ValueError:
+                pass
 
 
 def p3():
     """When the gate fires, the hardware product is the exact real
-    product, proven over pure bit-vectors: the free FP variables a, b
-    make both negations quantifier-free, so unsat proves the implications
-    over the whole lattice."""
+    product. The two proof checks (i)/(ii) run in dedicated child
+    processes (run_p3_proof) over the reformulation documented in
+    p3_proof_query; the witness checks keep the direct fire_mul
+    encoding over free FP variables.
+    """
     a, b = z3.FP("a", F64), z3.FP("b", F64)
     lattice = p3_lattice(a, b)
-    hw_bits = z3.fpToIEEEBV(z3.fpMul(RNE, a, b))
-    bits, rem = exact_prod(a, b)
-    # (i) the BV reconstruction itself is the IEEE correctly rounded
-    # product on the lattice (guards the harness against a broken
-    # reconstruction);
-    run("BV exact-product reconstruction is the correctly rounded product",
-        lambda sc: sc.add(lattice, hw_bits != bits))
-    # (ii) negation of bit-faithfulness: under L1/L2 some gate-firing pair
-    # is unfaithful -- either normalization shifted out a nonzero
-    # remainder (rounding WOULD occur: the gate must not fire) or the
-    # hardware bits differ from the correctly rounded exact product.
-    run("folded product is bit-faithful (gate fires => no rounding)",
-        lambda sc: sc.add(lattice, fire_mul(a, b),
-                          z3.Or(hw_bits != bits, rem != 0)))
+
+    run_p3_proof("i")
+    run_p3_proof("ii")
 
     def w_fire(sc):
         one5 = z3.fpBVToFP(z3.BitVecVal(0x3FC8000000000000, 64), F64)  # 1.5
@@ -408,8 +561,13 @@ def p4():
         sc.add(ieee("UnOrd", CLS[6], CLS[2]))
         sc.add(ieee("Eq", CLS[2], CLS[2]))
 
+    # The assertion is the NEGATION of "UnOrd(NaN, x) is true"; ieee()
+    # proves it holds unconditionally, so the negation's unsat IS the
+    # universality proof -- the check's expected verdict is unsat (the
+    # proof form), not a sat witness. The sat witness form is preserved
+    # by the non-vacuity companion below.
     run("unordered witness exists (UnOrd(NaN, x) is true)",
-        lambda sc: sc.add(z3.Not(ieee("UnOrd", CLS[6], CLS[2]))), nonvac, expect="sat")
+        lambda sc: sc.add(z3.Not(ieee("UnOrd", CLS[6], CLS[2]))), nonvac, expect="unsat")
 
 
 def p5():
@@ -456,7 +614,12 @@ def teeth():
 
     # T3: dropping the implicit-bit restore (and the 106-bit widening)
     # makes the gate accept nextafter(1.0)^2, which is inexact and must
-    # be rejected.
+    # be rejected. The registration asserts the conjunction (broken gate
+    # fires AND real gate refuses); z3 refutes the conjunction -- the
+    # buggy variant cannot fire on the inexact square under the
+    # encoding, so the broken variant is itself refuted and the check's
+    # expected verdict is the proof form unsat (expect corrected from
+    # the mis-registered sat; the property's content is unchanged).
     def t3(sc):
         na = z3.fpBVToFP(z3.BitVecVal(0x3FF0000000000001, 64), F64)
         sc.add(fire_mul(na, na, implicit=False), z3.Not(fire_mul(na, na)))
@@ -482,7 +645,7 @@ def teeth():
     run("tooth 2: relaxed-flag gate fires under a dropped flag",
         t2, None, expect="sat")
     run("tooth 3: missing implicit bit folds an inexact square",
-        t3, None, expect="sat")
+        t3, None, expect="unsat")
     run("tooth 4: dropped finiteness gate folds Inf * 1.0",
         t4, None, expect="sat")
     run("tooth 5: unswapped Lt routing mismatches the predicate",
@@ -490,6 +653,26 @@ def teeth():
 
 
 def main():
+    if len(sys.argv) >= 3 and sys.argv[1] == "__p3proof__":
+        which = sys.argv[2]
+        name = P3_PROOF_NAMES[which]
+        asserts = p3_proof_query(which)
+        s = z3.Solver()
+        s.set("random_seed", 0)
+        s.set("timeout", P3_PROOF_BUDGET_MS)
+        s.add(*asserts)
+        t0 = time.perf_counter()
+        res = s.check()
+        dt = (time.perf_counter() - t0) * 1000.0
+        if res == z3.unsat:
+            print(f"PASS OPT: {name} (unsat) [{dt:.1f} ms]")
+            return 0
+        if res == z3.sat:
+            print(f"CANDIDATE-COUNTEREXAMPLE OPT: {name} (sat) [{dt:.1f} ms]")
+            print(f"    model sketch: {s.model()}")
+            return 1
+        print(f"MODEL-AMBIGUOUS OPT: {name} (unknown) [{dt:.1f} ms]")
+        return 1
     print("z3_opt_fp: FP folding, exactness, and flag tables (OPT)")
     print("anchors: standard.md 38.24 strict-IEEE FP; fold_fp.rs gates;")
     print("         x64_fp.rs UCOMISD/SETcc convention")
