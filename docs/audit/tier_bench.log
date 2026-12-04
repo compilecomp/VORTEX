@@ -1,0 +1,71 @@
+VORTEX five-tier benchmark (release profile, fixed iteration counts, median of 5 samples)
+machine: containerized Linux; std::time::Instant wall clock; absolute numbers are indicative
+checksum contract: identical result words across tiers that execute; T2/T4/pipeline are compile-cost cells (stats-only)
+fib t0 832040 1 2219261629 2219261629
+sum t0 500000500000 1 486806424 486806424
+sumvar t0 327643746624 1 5186864068 5186864068
+parse t0 NOT-EXECUTABLE TypeMismatch { expected: "int", word: 18445618173802709048 } 0 0 0
+fib t1 832040 3 506774538 1520323614 plan_ns=23465
+sum t1 500000500000 20 88261538 1765230760 plan_ns=10060
+sumvar t1 327643746624 5 1293991850 6469959250 plan_ns=10951
+parse t1 NOT-EXECUTABLE TypeMismatch { expected: "int", word: 18445618173802709048 } 0 0 0
+checksum agreement: fib=832040==832040;sum=500000500000==500000500000;sumvar=327643746624==327643746624;parse=None/None (not both executable, no contract);
+graph t2 stats-only 200 820 164000 nodes=23 folded=6 specialized=0 peepholed=5 dead=0 budget_used_ns=2300
+graph t4 stats-only 200 4584 916800 rounds=2 folded=1 algebraic=0 bitwise=0 dead=2 work=184 trace: hot_sites=3 guards=3 disabled_after_deopt_limit=1 guard_still_enabled=false
+graph pipeline stats-only 200 20901 4180200 stages=19 rewrites=12 micros=67 families=scalar-local,global-ssa,scalar-crate,loop-cfg,memory-alias
+  stage fold_constants item 1 rewrites 1 micros 0
+  stage algebraic_simplify item 10 rewrites 0 micros 0
+  stage bitwise_identity item 22 rewrites 0 micros 0
+  stage dead_code_elim item 6 rewrites 2 micros 0
+  stage gvn item 25 rewrites 1 micros 30
+  stage family stage item 2 rewrites 3 micros 2
+  stage family stage item 4 rewrites 3 micros 2
+  stage family stage item 8 rewrites 1 micros 2
+  stage family stage item 13 rewrites 0 micros 2
+  stage family stage item 14 rewrites 0 micros 2
+  stage family stage item 19 rewrites 1 micros 2
+  stage family stage item 20 rewrites 0 micros 2
+  stage family stage item 30 rewrites 0 micros 2
+  stage family stage item 41 rewrites 0 micros 2
+  stage family stage item 57 rewrites 0 micros 5
+  stage family stage item 59 rewrites 0 micros 5
+  stage family stage item 60 rewrites 0 micros 5
+  stage family stage item 175 rewrites 0 micros 2
+  stage family stage item 179 rewrites 0 micros 2
+pass sweep: 27 entries over sweep graph
+  sweep fold_constants scalar rewrites 139 ns_per_call 19910 iters 100
+  sweep constant_propagate scalar rewrites 0 ns_per_call 29386 iters 100
+  sweep copy_propagate scalar rewrites 64 ns_per_call 96784 iters 100
+  sweep dead_code_elim scalar rewrites 120 ns_per_call 1019386 iters 100
+  sweep peephole scalar rewrites 0 ns_per_call 17623 iters 100
+  sweep common_subexpr_elim scalar rewrites 173 ns_per_call 302050 iters 100
+  sweep algebraic_simplify scalar rewrites 132 ns_per_call 21021 iters 100
+  sweep bitwise_identity scalar rewrites 0 ns_per_call 18008 iters 100
+  sweep reassociate scalar rewrites 1 ns_per_call 17963 iters 100
+  sweep flag_eliminate scalar rewrites 0 ns_per_call 17603 iters 100
+  sweep global_value_number scalar rewrites 254 ns_per_call 7635199 iters 100
+  sweep redundant_load_elim scalar rewrites 0 ns_per_call 17753 iters 100
+  sweep fold_branches scalar rewrites 0 ns_per_call 17833 iters 100
+  sweep dead_store_elim scalar rewrites 0 ns_per_call 17597 iters 100
+  sweep eliminate_unreachable scalar rewrites 120 ns_per_call 57445 iters 100
+  sweep sccp scalar rewrites 328 ns_per_call 157770 iters 100
+  sweep merge_blocks loop-cfg rewrites 0 ns_per_call 19889 iters 100
+  sweep remove_empty_blocks loop-cfg rewrites 0 ns_per_call 20965 iters 100
+  sweep jump_threading loop-cfg rewrites 0 ns_per_call 20402 iters 100
+  sweep split_blocks loop-cfg rewrites 0 ns_per_call 20057 iters 100
+  sweep tail_duplication loop-cfg rewrites 0 ns_per_call 21227 iters 100
+  sweep form_hyperblock loop-cfg rewrites 0 ns_per_call 18181 iters 100
+  sweep branchless_selects loop-cfg rewrites 0 ns_per_call 19475 iters 100
+  sweep if_convert loop-cfg rewrites 0 ns_per_call 19509 iters 100
+  sweep lower_zero_cost_abstraction memory rewrites 64 ns_per_call 81175 iters 100
+  sweep store_to_load_forwarding memory rewrites 0 ns_per_call 19727 iters 100
+  sweep opt_run_pipeline opt rewrites 435 ns_per_call 1574636 iters 100
+pass sweep: 7 loop-transform entries over counted-loop graph
+  sweep licm loop rewrites 0 ns_per_call 2815 iters 100
+  sweep iv_simplify loop rewrites 0 ns_per_call 2856 iters 100
+  sweep strength_reduce loop rewrites 0 ns_per_call 2825 iters 100
+  sweep bce loop rewrites 0 ns_per_call 2802 iters 100
+  sweep predicate loop rewrites 0 ns_per_call 2798 iters 100
+  sweep unroll loop rewrites 0 ns_per_call 2820 iters 100
+  sweep unswitch loop rewrites 0 ns_per_call 2853 iters 100
+total process wall: 121805352418 ns
